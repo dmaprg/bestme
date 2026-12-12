@@ -1,0 +1,100 @@
+.resume-screen,
+.resume-screen .stack {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.resume-screen :is(h2, p) {
+  margin: 0;
+}
+
+.resume-screen .resume-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.resume-screen .resume-steps [aria-current="step"] {
+  border-color: currentColor;
+  font-weight: 700;
+}
+
+.resume-screen .resume-editor,
+.resume-screen .resume-entry {
+  min-width: 0;
+  margin: 0;
+}
+
+.resume-screen .resume-editor {
+  border: 0;
+  padding: 0;
+}
+
+.resume-screen legend {
+  margin-bottom: .65rem;
+  font-weight: 650;
+}
+
+.resume-screen .resume-entry {
+  border: 1px solid currentColor;
+  border-radius: .55rem;
+  padding: .8rem;
+}
+
+.resume-screen .resume-entry .resume-actions {
+  margin-top: .75rem;
+}
+
+.resume-screen .resume-field {
+  display: grid;
+  align-content: start;
+  gap: .3rem;
+  min-width: 0;
+}
+
+.resume-screen .resume-field :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.resume-screen .resume-field textarea {
+  resize: vertical;
+}
+
+.resume-screen .resume-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .75rem;
+}
+
+.resume-screen .resume-wide {
+  grid-column: 1 / -1;
+}
+
+.resume-screen .resume-review {
+  padding: .75rem;
+  border: 1px solid currentColor;
+  border-radius: .55rem;
+}
+
+.resume-screen details[open] > summary {
+  margin-bottom: .7rem;
+}
+
+.resume-screen summary {
+  cursor: pointer;
+}
+
+.resume-screen .resume-preview {
+  display: block;
+  width: 100%;
+  max-width: 210mm;
+  height: clamp(24rem, 66vh, 60rem);
+  justify-self: center;
+  overflow: auto;
+  background-color: white;
+  border: 1px solid #aeb8c7;
+  border-radius: .35rem;
+}

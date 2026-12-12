@@ -1,0 +1,11 @@
+---
+description: BestMe chat shortcuts for portable Windows builds and Git pushes
+alwaysApply: true
+---
+
+# BestMe 聊天快捷指令
+
+只有当用户消息去掉首尾空白后恰好等于以下指令时自动执行；在句子或引用中出现不算触发。
+
+- `pc`：在 BestMe 仓库执行 `npm run package:win`，生成 Windows x64 单文件免安装 `.exe`。验证构建结果并提供文件路径。除非用户明确要求，否则不制作 NSIS 安装包。
+- `push`：检查 BestMe 当前分支和待提交改动，提交本次项目改动，然后推送到配置的远程上游。没有新改动时，推送尚未同步的提交即可。报告提交和推送结果。

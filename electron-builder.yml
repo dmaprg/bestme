@@ -1,0 +1,30 @@
+appId: com.bestme.desktop
+productName: BestMe
+asar: true
+npmRebuild: false
+directories:
+  output: release
+files:
+  - out/**/*
+  - resources/templates/**/*
+  - package.json
+extraResources:
+  - from: resources/icon.png
+    to: icon.png
+asarUnpack:
+  - node_modules/@github/copilot-*/**/*
+  - node_modules/@napi-rs/**/*
+win:
+  icon: resources/icon.png
+  target: portable
+  artifactName: ${productName}-${version}-Windows-${arch}.${ext}
+portable:
+  artifactName: ${productName}-${version}-Windows-${arch}-portable.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+mac:
+  icon: resources/icon.png
+  category: public.app-category.productivity
+  target: dmg
+  artifactName: ${productName}-${version}-macOS-${arch}.${ext}

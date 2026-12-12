@@ -1,0 +1,241 @@
+import { z } from 'zod'
+import type { BoardSource, Job } from '../core/jobs'
+import { assessGhost, buildReport } from '../core/insights'
+import { evaluateMatch, MATCH_RULE_VERSION } from '../core/matching'
+import { resumeSources } from '../core/matching/sources'
+import type { Resume } from '../core/resume'
+import type { SavedSearch } from '../core/settings'
+import { AiService, type AiPurpose } from './ai'
+import { jobHash, nowISO, Store } from './database'
+import { defaultSources, discoverBoard, discoverWeb, importJob } from './jobs'
+import { PublicFetchError } from './jobs/http'
+import type { Preferences } from './preferences'
+
+const hour = 3_600_000
+const later = (ms: number) => new Date(Date.now() + ms).toISOString()
+const sourceError = (error: unknown) => error instanceof Error ? error.message.slice(0, 250) : 'Unknown error'
+const stopWords = new Set('a an or and the in of for with to seeking looking want would like job jobs roles role position positions work full time remote hybrid near based'.split(' '))
+const words = (value: string) => value.toLocaleLowerCase().match(/[\p{L}\p{N}]+(?:[.+#][\p{L}\p{N}+#]*)*/gu) ?? []
+
+export function isCandidate(job: Job, search: SavedSearch, semanticTerms: string[] = []): boolean {
+  if (search.country !== 'both' && job.country !== search.country) return false
+  if (search.country === 'both' && !job.country) return false
+  const location = words(search.location)
+  const jobLocation = new Set(words(job.location))
+  if (location.length && !location.every(word => jobLocation.has(word))) return false
+  const terms = [...new Set(words(search.query).filter(word => !stopWords.has(word)))].slice(0, 16)
+  const title = new Set(words(job.title))
+  const description = new Set(words(job.description))
+  if (semanticTerms.length) {
+    const text = `${job.title} ${job.description}`.toLowerCase()
+    if (semanticTerms.some(term => text.includes(term.toLowerCase()))) return true
+  }
+  if (!terms.length) return terms.length === 0 && location.length > 0
+  return search.mode === 'keywords'
+    ? terms.every(term => title.has(term) || description.has(term))
+    : terms.some(term => title.has(term)) || terms.filter(term => description.has(term)).length >= Math.min(terms.length, 2)
+}
+
+function isExpired(job: Job, at: string): boolean {
+  if (!job.validThrough) return false
+  const hasTime = job.validThrough.includes('T')
+  const end = Date.parse(hasTime ? job.validThrough : `${job.validThrough}T23:59:59Z`)
+  return Number.isFinite(end) && end < Date.parse(at)
+}
+
+type Discover = {
+  board: (source: BoardSource) => Promise<Job[]>
+  web: typeof discoverWeb
+}
+
+export class Workflows {
+  private active?: Promise<void>
+  private timer?: ReturnType<typeof setInterval>
+  private stopping = false
+
+  constructor(
+    private readonly store: Store,
+    private readonly preferences: Preferences,
+    private readonly ai: AiService,
+    private readonly notify: (job: Job, score: number) => void,
+    private readonly discover: Discover = { board: discoverBoard, web: discoverWeb }
+  ) {}
+
+  start() {
+    this.timer = setInterval(() => { void this.tick().catch(() => undefined) }, 60_000)
+    void this.tick().catch(() => undefined)
+  }
+
+  stop() {
+    this.stopping = true
+    clearInterval(this.timer)
+  }
+
+  private session(purpose: AiPurpose) {
+    const { ai } = this.preferences.get()
+    return this.ai.session(ai, ai.provider === 'local' || ai.provider === 'copilot' ? undefined : this.preferences.key(ai.provider), purpose)
+  }
+
+  async suggest(resume: Resume): Promise<string> {
+    const session = this.session('manual')
+    const result = await session.generate(
+      'Suggest a draft replacement summary in the requested language. Use only explicit facts from the provided resume. Do not invent years, credentials, achievements, skills or employers. Omit contact details. If evidence is insufficient, keep the summary short. Return {"summary":"..."} only.',
+      { language: resume.language, evidence: resumeSources(resume).map(({ path, text }) => ({ path, text })) }
+    )
+    return z.object({ summary: z.string().trim().min(1).max(2500) }).parse(result).summary
+  }
+
+  async match(resumeVersionId: string, job: Job, purpose: AiPurpose) {
+    const resume = this.store.getResume(resumeVersionId).resume
+    const session = this.session(purpose)
+    const engine = session.label
+    // The evaluator's version is persisted with the result. Reusing the score is safe
+    // only for the same resume, job content, provider/model, and rule.
+    const cached = this.store.score(job.id, jobHash(job), resumeVersionId, engine, MATCH_RULE_VERSION)
+    if (cached) return cached
+    const result = await evaluateMatch({ resume, job, language: resume.language }, session.generate)
+    if (!result.items.length) throw new Error('No verifiable requirements were extracted. Review the job text or try another model.')
+    this.store.saveScore(job, resumeVersionId, engine, result)
+    return result
+  }
+
+  report() {
+    const at = nowISO()
+    const report = buildReport(this.store.observations(), at, 30)
+    this.store.saveReport(at, report)
+    this.store.setPreference('nextReportAt', later(7 * 24 * hour))
+    return report
+  }
+
+  ghost(jobId: string) {
+    return assessGhost(this.store.observations(jobId), nowISO())
+  }
+
+  tick(forceId?: string): Promise<void> {
+    if (this.stopping) return Promise.resolve()
+    if (this.active) {
+      return forceId ? this.active.catch(() => undefined).then(() => this.tick(forceId)) : this.active
+    }
+    const work = this.run(forceId).finally(() => { if (this.active === work) this.active = undefined })
+    this.active = work
+    return work
+  }
+
+  private async run(forceId?: string) {
+    const at = nowISO()
+    const targets = this.store.listSearches().filter(search => forceId ? search.id === forceId : search.enabled && search.nextRunAt <= at)
+    if (forceId && !targets.length) throw new Error('That saved search no longer exists.')
+    const sources = this.store.sources(defaultSources).filter(source => source.enabled)
+    const results = new Map<string, Job[]>()
+    const errors = new Map<string, string>()
+    for (const search of targets) {
+      if (this.stopping) return
+      const signature = JSON.stringify(search)
+      const messages: string[] = []
+      const found = new Set<string>()
+      let semanticTerms: string[] = []
+      if (search.mode === 'semantic') {
+        try {
+          const output = await this.session('background').generate(
+            'Extract concise job titles, close synonyms and distinctive skills from the search intent. Return {"terms":["..."]} with at most six useful phrases. Do not include common or generic terms.',
+            { query: search.query }
+          )
+          semanticTerms = z.object({ terms: z.array(z.string().trim().min(3).max(70)).max(6) }).parse(output).terms
+        } catch { messages.push('Semantic AI unavailable; used keyword interpretation.') }
+      }
+      for (const source of sources) {
+        if (this.stopping) return
+        if (source.country !== 'both' && search.country !== 'both' && source.country !== search.country) continue
+        if (!errors.has(source.id) && !results.has(source.id)) {
+          try { results.set(source.id, await this.discover.board(source)) } catch (error) {
+            errors.set(source.id, sourceError(error))
+            this.store.recordBoardUnavailable(source.id, at)
+          }
+        }
+        const jobs = results.get(source.id)
+        if (!jobs) {
+          messages.push(`${source.company}: ${errors.get(source.id)}`)
+          continue
+        }
+        const seen = new Set<string>()
+        for (const job of jobs) {
+          const known = this.store.knownId(job)
+          if (known) seen.add(known)
+          if (!isCandidate(job, search, semanticTerms) && !known) continue
+          const status = isExpired(job, at) ? 'expired' : 'active'
+          const canonical = this.store.observe({ ...job, official: true }, source.id, at, status)
+          seen.add(canonical.id)
+          if (status === 'active' && isCandidate(job, search, semanticTerms)) found.add(canonical.id)
+        }
+        this.store.reconcileBoard(source.id, seen, at)
+      }
+      try {
+        const key = this.preferences.key('search')
+        if (key) {
+          const jobs = await this.discover.web(search, key)
+          for (const job of jobs) {
+            if (!isCandidate(job, search, semanticTerms)) continue
+            const status = isExpired(job, at) ? 'expired' : 'active'
+            const canonical = this.store.observe(job, 'web-publisher', at, status)
+            if (status === 'active') found.add(canonical.id)
+          }
+        }
+      } catch (error) { messages.push(`Web discovery: ${sourceError(error)}`) }
+      if (this.stopping) return
+      const current = this.store.listSearches().find(item => item.id === search.id)
+      if (!current || JSON.stringify(current) !== signature) continue
+      const archive = this.store.archive()
+      for (const { job, status } of archive) {
+        if (status === 'active' && found.has(job.id)) this.store.enqueue(search.id, job, at)
+      }
+      this.store.updateSearch({ ...search, lastRunAt: at,
+        nextRunAt: later(messages.some(message => /:/.test(message)) ? Math.min(hour, search.hours * hour) : search.hours * hour),
+        detail: `${found.size} active matches to search filters; saved for scoring.${messages.length ? ` ${messages.join(' ')}` : ''}`.slice(0, 2000) })
+    }
+    if (targets.length && !this.stopping) {
+      for (const job of this.store.dueOfficialPages(later(-24 * hour), 6)) {
+        if (this.stopping) return
+        try {
+          const current = await importJob(job.url)
+          if (current.official && this.store.knownId(current) === job.id) {
+            this.store.observe(current, 'web-publisher', at, isExpired(current, at) ? 'expired' : 'active')
+          } else {
+            this.store.recordOfficialPage(job, at, 'unavailable')
+          }
+        } catch (error) {
+          const closed = error instanceof PublicFetchError && (error.status === 404 || error.status === 410)
+          this.store.recordOfficialPage(job, at, closed ? 'closed' : 'unavailable')
+        }
+      }
+    }
+    if (this.store.preference('nextReportAt', '') <= at) this.report()
+    for (const item of this.store.pending(nowISO(), 20, forceId)) {
+      if (this.stopping) return
+      const search = this.store.listSearches().find(value => value.id === item.searchId)
+      if (!search || (!search.enabled && search.id !== forceId)) continue
+      const currentJob = this.store.archivedVersion(item.jobId)
+      if (currentJob?.status !== 'active' || currentJob.hash !== item.hash || isExpired(item.job, nowISO())) {
+        this.store.finishMatch(item)
+        continue
+      }
+      try {
+        const result = await this.match(search.resumeVersionId, item.job, 'background')
+        if (this.stopping) return
+        const current = this.store.listSearches().find(value => value.id === search.id)
+        if (current?.resumeVersionId === search.resumeVersionId && (current.enabled || forceId === search.id)
+          && result.score >= current.threshold && this.store.markNotified(item.jobId)) {
+          try { this.notify(item.job, result.score) } catch { /* The match remains visible in the archive. */ }
+        }
+        this.store.finishMatch(item)
+      } catch (error) {
+        if (this.stopping) return
+        this.store.delayMatch(item, later(Math.min(24 * hour, 60_000 * (2 ** Math.min(item.attempts + 1, 10)))))
+        const current = this.store.listSearches().find(value => value.id === search.id)
+        if (current) {
+          const detail = current.detail?.split(' Scoring pending:')[0] ?? ''
+          this.store.updateSearch({ ...current, detail: `${detail} Scoring pending: ${sourceError(error)}` })
+        }
+      }
+    }
+  }
+}

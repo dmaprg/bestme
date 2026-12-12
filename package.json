@@ -1,0 +1,47 @@
+{
+  "name": "bestme",
+  "productName": "BestMe",
+  "version": "1.0.0",
+  "description": "A local-first resume and job discovery workspace",
+  "author": "BestMe contributors",
+  "private": true,
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "npm run typecheck && npm test && electron-vite build",
+    "smoke": "node scripts/desktop-smoke.mjs",
+    "package:win": "npm run build && electron-builder --win --x64 --publish never",
+    "package:win:installer": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "package:mac:x64": "npm run build && electron-builder --mac --x64 --publish never",
+    "package:mac:arm64": "npm run build && electron-builder --mac --arm64 --publish never"
+  },
+  "dependencies": {
+    "@github/copilot-sdk": "0.1.32",
+    "cheerio": "^1.1.2",
+    "ipaddr.js": "^2.2.0",
+    "jsonrepair": "^3.15.0",
+    "mammoth": "^1.11.0",
+    "pdf-parse": "~2.4.5",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "undici": "^7.28.0",
+    "zod": "^4.1.11"
+  },
+  "devDependencies": {
+    "@types/node": "^24.5.2",
+    "@types/react": "^19.1.16",
+    "@types/react-dom": "^19.1.9",
+    "@vitejs/plugin-react": "^5.0.4",
+    "electron": "^44.4.5",
+    "electron-builder": "^26.0.12",
+    "electron-vite": "^4.0.1",
+    "playwright": "^1.66.0",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.7",
+    "vitest": "^4.0.18"
+  }
+}
