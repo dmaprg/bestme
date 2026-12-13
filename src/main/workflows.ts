@@ -8,6 +8,8 @@ import type { SavedSearch } from '../core/settings'
 import { AiService, type AiPurpose } from './ai'
 import { jobHash, nowISO, Store } from './database'
 import { defaultSources, discoverBoard, discoverWeb, importJob } from './jobs'
+import { boardPosting } from './jobs/boards'
+import { matchesJobGeography, type WebCoverage } from './jobs/discovery'
 import { PublicFetchError } from './jobs/http'
 import type { Preferences } from './preferences'
 
@@ -18,11 +20,7 @@ const stopWords = new Set('a an or and the in of for with to seeking looking wan
 const words = (value: string) => value.toLocaleLowerCase().match(/[\p{L}\p{N}]+(?:[.+#][\p{L}\p{N}+#]*)*/gu) ?? []
 
 export function isCandidate(job: Job, search: SavedSearch, semanticTerms: string[] = []): boolean {
-  if (search.country !== 'both' && job.country !== search.country) return false
-  if (search.country === 'both' && !job.country) return false
-  const location = words(search.location)
-  const jobLocation = new Set(words(job.location))
-  if (location.length && !location.every(word => jobLocation.has(word))) return false
+  if (!matchesJobGeography(job, search)) return false
   const terms = [...new Set(words(search.query).filter(word => !stopWords.has(word)))].slice(0, 16)
   const title = new Set(words(job.title))
   const description = new Set(words(job.description))
@@ -30,7 +28,7 @@ export function isCandidate(job: Job, search: SavedSearch, semanticTerms: string
     const text = `${job.title} ${job.description}`.toLowerCase()
     if (semanticTerms.some(term => text.includes(term.toLowerCase()))) return true
   }
-  if (!terms.length) return terms.length === 0 && location.length > 0
+  if (!terms.length) return words(search.location).length > 0
   return search.mode === 'keywords'
     ? terms.every(term => title.has(term) || description.has(term))
     : terms.some(term => title.has(term)) || terms.filter(term => description.has(term)).length >= Math.min(terms.length, 2)
@@ -128,11 +126,17 @@ export class Workflows {
     const sources = this.store.sources(defaultSources).filter(source => source.enabled)
     const results = new Map<string, Job[]>()
     const errors = new Map<string, string>()
+    let recheckWebPages = false
     for (const search of targets) {
       if (this.stopping) return
       const signature = JSON.stringify(search)
       const messages: string[] = []
       const found = new Set<string>()
+      const boardMatches = new Set<string>()
+      let eligibleBoards = 0
+      let readBoards = 0
+      let boardJobs = 0
+      let retryDiscovery = false
       let semanticTerms: string[] = []
       if (search.mode === 'semantic') {
         try {
@@ -146,6 +150,7 @@ export class Workflows {
       for (const source of sources) {
         if (this.stopping) return
         if (source.country !== 'both' && search.country !== 'both' && source.country !== search.country) continue
+        eligibleBoards++
         if (!errors.has(source.id) && !results.has(source.id)) {
           try { results.set(source.id, await this.discover.board(source)) } catch (error) {
             errors.set(source.id, sourceError(error))
@@ -155,44 +160,83 @@ export class Workflows {
         const jobs = results.get(source.id)
         if (!jobs) {
           messages.push(`${source.company}: ${errors.get(source.id)}`)
+          retryDiscovery = true
           continue
         }
+        readBoards++
+        boardJobs += jobs.length
         const seen = new Set<string>()
         for (const job of jobs) {
           const known = this.store.knownId(job)
           if (known) seen.add(known)
-          if (!isCandidate(job, search, semanticTerms) && !known) continue
+          const matches = isCandidate(job, search, semanticTerms)
+          if (!matches && !known) continue
           const status = isExpired(job, at) ? 'expired' : 'active'
           const canonical = this.store.observe({ ...job, official: true }, source.id, at, status)
           seen.add(canonical.id)
-          if (status === 'active' && isCandidate(job, search, semanticTerms)) found.add(canonical.id)
+          if (status === 'active' && matches) {
+            found.add(canonical.id)
+            boardMatches.add(canonical.id)
+          }
         }
         this.store.reconcileBoard(source.id, seen, at)
       }
-      try {
-        const key = this.preferences.key('search')
-        if (key) {
-          const jobs = await this.discover.web(search, key)
-          for (const job of jobs) {
-            if (!isCandidate(job, search, semanticTerms)) continue
-            const status = isExpired(job, at) ? 'expired' : 'active'
-            const canonical = this.store.observe(job, 'web-publisher', at, status)
-            if (status === 'active') found.add(canonical.id)
+      const boardDetail = `Company boards: ${readBoards}/${eligibleBoards} eligible enabled boards read, ${boardJobs} postings, ${boardMatches.size} active matches.`
+      let webDetail = 'Web search off: Only monitored companies.'
+      if (search.scope !== 'monitored-only') {
+        try {
+          const key = this.preferences.key('search')
+          if (!key?.trim()) {
+            webDetail = 'Web search skipped: no Brave Search API key configured. This run used company boards only.'
+          } else {
+            recheckWebPages = true
+            let coverage: WebCoverage | undefined
+            const jobs = await this.discover.web(search, key, value => { coverage = value })
+            if (this.stopping) return
+            const webMatches = new Map<string, boolean>()
+            for (const job of jobs) {
+              if (!isCandidate(job, search, semanticTerms)) continue
+              const status = isExpired(job, at) ? 'expired' : 'active'
+              const known = this.store.knownId(job)
+              // Preserve the monitored board's lifecycle when the same ATS job is also found on the web.
+              const posting = job.official && boardPosting(new URL(job.url))
+              const source = posting && sources.find(item => item.kind === posting.kind && item.slug === posting.slug && !posting.eu)
+              const id = known && boardMatches.has(known) ? known : this.store.observe(job, source ? source.id : 'web-publisher', at, status).id
+              if (status === 'active') {
+                found.add(id)
+                webMatches.set(id, Boolean(job.official || webMatches.get(id)))
+              }
+            }
+            const verified = [...webMatches.values()].filter(Boolean).length
+            const inspected = coverage ? `${coverage.regions}/${search.country === 'both' ? 2 : 1} markets reached, ${coverage.checked} candidate links checked, ${coverage.published} public postings read, ` : ''
+            webDetail = `Web search: ${inspected}${webMatches.size} active matches (${verified} official, ${webMatches.size - verified} public unverified).`
+            if (coverage?.issues.length) {
+              retryDiscovery = true
+              messages.push(`Web discovery incomplete: ${coverage.issues.join('; ')}`)
+            }
           }
+        } catch (error) {
+          retryDiscovery = true
+          webDetail = 'Web search failed. This run used company boards only.'
+          messages.push(`Web discovery: ${sourceError(error)}`)
         }
-      } catch (error) { messages.push(`Web discovery: ${sourceError(error)}`) }
+      }
       if (this.stopping) return
       const current = this.store.listSearches().find(item => item.id === search.id)
       if (!current || JSON.stringify(current) !== signature) continue
       const archive = this.store.archive()
+      let queued = 0
       for (const { job, status } of archive) {
-        if (status === 'active' && found.has(job.id)) this.store.enqueue(search.id, job, at)
+        if (status === 'active' && found.has(job.id)) {
+          this.store.enqueue(search.id, job, at)
+          queued++
+        }
       }
       this.store.updateSearch({ ...search, lastRunAt: at,
-        nextRunAt: later(messages.some(message => /:/.test(message)) ? Math.min(hour, search.hours * hour) : search.hours * hour),
-        detail: `${found.size} active matches to search filters; saved for scoring.${messages.length ? ` ${messages.join(' ')}` : ''}`.slice(0, 2000) })
+        nextRunAt: later(retryDiscovery ? Math.min(hour, search.hours * hour) : search.hours * hour),
+        detail: `${queued} unique active matches saved for scoring. ${boardDetail} ${webDetail}${messages.length ? ` ${messages.join(' ')}` : ''}`.slice(0, 2000) })
     }
-    if (targets.length && !this.stopping) {
+    if (recheckWebPages && !this.stopping) {
       for (const job of this.store.dueOfficialPages(later(-24 * hour), 6)) {
         if (this.stopping) return
         try {

@@ -42,6 +42,12 @@ try {
   const page = context.pages()[0] ?? await context.waitForEvent('page', { timeout: 30_000 })
   await page.getByRole('heading', { name: 'Resume studio', exact: true }).waitFor()
   assert.equal(await page.evaluate(async () => (await window.bestme.getSettings()).ai.provider), 'local')
+  await page.getByRole('button', { name: 'Job Monitor', exact: true }).click()
+  await page.getByRole('heading', { name: 'Job Monitor', exact: true }).waitFor()
+  await page.getByText('Manage company job sources (4 enabled)', { exact: true }).waitFor()
+  assert.equal(await page.getByLabel('Companies to search').inputValue(), 'any-company')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('heading', { name: 'Settings', exact: true, level: 1 }).waitFor()
   const session = await browser.newBrowserCDPSession()
   await session.send('Browser.close').catch(error => {
     if (browser.isConnected()) throw error

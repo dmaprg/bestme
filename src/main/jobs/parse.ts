@@ -126,8 +126,10 @@ function validJob(data: Job): Job | undefined {
   return result.success ? result.data : undefined;
 }
 
-export function parseEmployerPage(html: string, fetched: URL, authorized: (url: URL) => boolean, verifiedEmployer: boolean): Job | undefined {
+export function parseEmployerPage(html: string, fetched: URL, authorized: (url: URL) => boolean, verifiedEmployer: boolean,
+  policy?: { acceptsApplication: (url: URL) => boolean; requirePublisherUrl: boolean }): Job | undefined {
   const $ = load(html);
+  if (/^(?:just a moment|access denied|request blocked|verify (?:that )?you are human|sign[ -]?in|log[ -]?in)[.!…\s]*$/i.test($("title").first().text().trim())) return;
   const postings = linkedData($).filter(item => typeIs(item, "JobPosting"));
   const samePage = postings.filter(item => {
     const url = pageUrl(string(item.url), fetched);
@@ -136,11 +138,16 @@ export function parseEmployerPage(html: string, fetched: URL, authorized: (url: 
   if (postings.length > 1 && samePage.length !== 1) return;
   const item = samePage[0] ?? postings[0];
   if (item) {
+    const declaredUrl = string(item.url);
+    if (declaredUrl && policy?.requirePublisherUrl) {
+      const target = pageUrl(declaredUrl, fetched);
+      if (!target || target.origin !== fetched.origin || !authorized(target)) return;
+    }
     const title = plainText(string(item.title) || string(item.name));
     const company = plainText(string(record(item.hiringOrganization).name) || string(item.hiringOrganization));
     const description = plainText(string(item.description));
     if (title && company && description) {
-      const url = canonicalPage($, fetched, authorized, string(item.url));
+      const url = canonicalPage($, fetched, authorized, declaredUrl);
       const pay = record(item.baseSalary);
       const values = record(pay.value);
       const amount = salary(pay.currency, values.unitText, values.minValue ?? values.value, values.maxValue ?? values.value);
@@ -179,7 +186,8 @@ export function parseEmployerPage(html: string, fetched: URL, authorized: (url: 
   const hasApplication = links.some(node => {
     const element = $(node);
     const target = pageUrl(string(element.attr("href") || element.attr("action") || element.attr("formaction")), fetched);
-    return target && (target.href !== fetched.href || !!element.attr("action") || !!element.attr("formaction"));
+    return target && (!policy || policy.acceptsApplication(target))
+      && (target.href !== fetched.href || !!element.attr("action") || !!element.attr("formaction"));
   });
   if (!title || !company || description.length < 60 || !hasApplication) return;
   const url = canonicalPage($, fetched, authorized);

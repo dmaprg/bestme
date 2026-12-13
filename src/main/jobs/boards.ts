@@ -1,4 +1,4 @@
-import { boardSlugPattern as slugPattern, jobSchema, sourceSchema, type BoardSource, type Job } from "../../core/jobs.js";
+import { boardSlugPattern as slugPattern, defaultSources, jobSchema, sourceSchema, type BoardSource, type Job } from "../../core/jobs.js";
 import { publicUrl, type PublicFetch } from "./http.js";
 import { array, countryCode, countryFromLocation, date, identifier, number, plainText, record, salary, string } from "./parse.js";
 
@@ -8,12 +8,11 @@ const greenhouseHosts = new Set(["boards.greenhouse.io", "job-boards.greenhouse.
 const leverHosts = new Set(["jobs.lever.co", "jobs.eu.lever.co", "api.lever.co", "api.eu.lever.co"]);
 export type BoardPosting = { kind: BoardSource["kind"]; slug: string; id: string; eu?: boolean };
 
-export const defaultSources: BoardSource[] = [
-  { id: "greenhouse:affirm", kind: "greenhouse", slug: "affirm", company: "Affirm", country: "both", enabled: true },
-  { id: "greenhouse:figma", kind: "greenhouse", slug: "figma", company: "Figma", country: "US", enabled: true },
-  { id: "lever:palantir", kind: "lever", slug: "palantir", company: "Palantir", country: "US", enabled: true },
-  { id: "lever:omnidian", kind: "lever", slug: "omnidian", company: "Omnidian", country: "US", enabled: true },
-];
+export { defaultSources };
+
+export function isBoardHost(url: URL): boolean {
+  return greenhouseHosts.has(url.hostname) || leverHosts.has(url.hostname);
+}
 
 export function boardPosting(url: URL): BoardPosting | undefined {
   const { hostname, pathname, searchParams } = url;

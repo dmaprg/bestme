@@ -8,6 +8,7 @@ import { resumeSchema } from '../core/resume'
 import { searchInputSchema, settingsInputSchema } from '../core/settings'
 import { channel, type BestMeApi } from '../shared/api'
 import { AiService } from './ai'
+import { openCopilotLogin } from './ai/copilot'
 import { nowISO, Store } from './database'
 import { defaultSources, findLearning, importJob, sourceSchema } from './jobs'
 import { fetchPublic } from './jobs/http'
@@ -36,6 +37,12 @@ function isRenderer(url: string) {
   } catch { return false }
 }
 
+function appIconPath() {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'icon.png')
+    : join(app.getAppPath(), 'resources', 'icon.png')
+}
+
 function createWindow(preferences: Preferences) {
   if (window) {
     window.show()
@@ -45,6 +52,7 @@ function createWindow(preferences: Preferences) {
   const instance = new BrowserWindow({
     width: 1300, height: 900, minWidth: 760, minHeight: 590, show: false,
     title: 'BestMe', backgroundColor: '#f5f4ed',
+    icon: appIconPath(),
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false }
   })
@@ -66,10 +74,7 @@ function createWindow(preferences: Preferences) {
 }
 
 function trayIcon() {
-  const filename = app.isPackaged
-    ? join(process.resourcesPath, 'icon.png')
-    : join(app.getAppPath(), 'resources', 'icon.png')
-  const image = nativeImage.createFromPath(filename)
+  const image = nativeImage.createFromPath(appIconPath())
   return image.resize({ width: 20, height: 20 })
 }
 
@@ -115,6 +120,8 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
     const { ai: config } = prefs.get()
     return ai.status(config, config.provider === 'local' || config.provider === 'copilot' ? undefined : prefs.key(config.provider))
   })
+  handle('openCopilotLogin', () => openCopilotLogin())
+  handle('checkBraveSearch', () => prefs.checkBraveSearch())
   handle('listResumes', () => store.listResumes())
   handle('saveResume', input => {
     const value = z.object({ resumeId: identifier.optional(), resume: resumeSchema }).parse(input)

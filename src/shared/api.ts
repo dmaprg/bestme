@@ -4,12 +4,15 @@ import type { MatchResult } from '../core/matching'
 import type { Resume, ResumeVersion } from '../core/resume'
 import type { AiStatus, SavedSearch, SearchInput, Settings, SettingsInput } from '../core/settings'
 import type { ArchiveEntry } from '../main/database'
+import type { BraveSearchStatus } from '../main/preferences'
 
 export type MatchInput = { resumeVersionId: string; job?: Job; description?: string; title?: string }
 export interface BestMeApi {
   getSettings(): Promise<Settings>
   saveSettings(input: SettingsInput): Promise<Settings>
   checkAi(): Promise<AiStatus>
+  openCopilotLogin(): Promise<void>
+  checkBraveSearch(): Promise<BraveSearchStatus>
   listResumes(): Promise<ResumeVersion[]>
   saveResume(input: { resumeId?: string; resume: Resume }): Promise<ResumeVersion>
   importResume(): Promise<Resume | null>
@@ -33,7 +36,8 @@ export interface BestMeApi {
 }
 
 export const methods = [
-  'getSettings', 'saveSettings', 'checkAi', 'listResumes', 'saveResume', 'importResume', 'exportResume', 'saveTemplateSample',
+  'getSettings', 'saveSettings', 'checkAi', 'openCopilotLogin', 'checkBraveSearch',
+  'listResumes', 'saveResume', 'importResume', 'exportResume', 'saveTemplateSample',
   'suggestResume', 'importJob', 'match', 'findLearning', 'listSources', 'saveSources', 'listSearches',
   'saveSearch', 'deleteSearch', 'runSearch', 'listArchive', 'getReports', 'refreshReport', 'getGhost', 'openExternal'
 ] as const satisfies readonly (keyof BestMeApi)[]

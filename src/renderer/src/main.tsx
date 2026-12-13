@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import interfaceIcon from '../../../resources/BestMe-interface.png'
 import type { Job } from '../../core/jobs'
 import type { MatchResult } from '../../core/matching'
 import type { BestMeApi } from '../../shared/api'
@@ -17,7 +18,7 @@ declare global {
 const navigation = [
   { id: 'resume', label: 'Resumes', glyph: '▤', kicker: '01 / BUILD', description: 'Build your story', title: 'Resume studio', subtitle: 'Create a resume from scratch or refine what you already have.' },
   { id: 'match', label: 'Match a role', glyph: '◎', kicker: '02 / IMPROVE', description: 'Know where you stand', title: 'Role matching', subtitle: 'Compare your resume with a real posting and see the evidence behind the score.' },
-  { id: 'search', label: 'Job watch', glyph: '⌕', kicker: '03 / DISCOVER', description: 'Find your next move', title: 'Job watch', subtitle: 'Set a search, keep a record of what you find, and hear about the roles that fit.' },
+  { id: 'search', label: 'Job Monitor', glyph: '⌕', kicker: '03 / DISCOVER', description: 'Find your next move', title: 'Job Monitor', subtitle: 'Set a search, keep a record of what you find, and hear about the roles that fit.' },
   { id: 'insights', label: 'Market insights', glyph: '▥', kicker: '04 / UNDERSTAND', description: 'Read the signals', title: 'Market insights', subtitle: 'Explore hiring, posted pay, and skills across the jobs BestMe has observed.' },
   { id: 'settings', label: 'Settings', glyph: '⚙', kicker: 'PREFERENCES', description: 'Make it yours', title: 'Settings', subtitle: 'Choose your AI provider, search access, and background behavior.' }
 ] as const
@@ -46,7 +47,7 @@ function App() {
   }, [api])
   return <div className="app-shell">
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark" aria-hidden="true">B</div>
+      <div className="brand"><img className="brand-mark" src={interfaceIcon} width={41} height={41} alt="" />
         <div><strong>BestMe</strong><small>CAREER WORKSPACE</small></div>
       </div>
       <div className="nav-label">WORKSPACE</div>

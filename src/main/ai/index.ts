@@ -1,26 +1,17 @@
 import { CopilotClient } from '@github/copilot-sdk'
-import { app } from 'electron'
 import { jsonrepair } from 'jsonrepair'
 import { createHash } from 'node:crypto'
-import { join } from 'node:path'
 import type { AiConfig, AiStatus } from '../../core/settings'
+import { copilotDirectories, copilotEnvironment, copilotPath, copilotSignInRequired, copilotUnavailable } from './copilot'
+import { providerUrl } from './endpoint'
+export { openCopilotLogin } from './copilot'
+export { providerUrl } from './endpoint'
 
 const timeout = 120_000
 export type AiPurpose = 'manual' | 'background'
 export type AiSession = {
   label: string
   generate: (system: string, payload: unknown) => Promise<unknown>
-}
-
-export function providerUrl(config: AiConfig): URL {
-  const url = new URL(config.endpoint || (config.provider === 'anthropic'
-    ? 'https://api.anthropic.com/v1'
-    : config.provider === 'openai' ? 'https://api.openai.com/v1' : 'http://127.0.0.1:11434/v1'))
-  if ((url.protocol !== 'https:' && !(config.provider === 'local' && url.protocol === 'http:'))
-    || url.username || url.password || url.search || url.hash) {
-    throw new Error('Use an HTTPS API base URL (HTTP is allowed for your local AI endpoint).')
-  }
-  return url
 }
 
 export function parseModelJson(text: string): unknown {
@@ -31,12 +22,6 @@ export function parseModelJson(text: string): unknown {
       throw new Error('AI returned invalid structured data. Try another model.')
     }
   }
-}
-
-function copilotPath(): string {
-  return join(app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked') : app.getAppPath(),
-    'node_modules', '@github', `copilot-${process.platform}-${process.arch}`,
-    process.platform === 'win32' ? 'copilot.exe' : 'copilot')
 }
 
 function extractText(data: unknown, anthropic: boolean): string {
@@ -51,16 +36,48 @@ function extractText(data: unknown, anthropic: boolean): string {
   return text
 }
 
+async function startCopilot(): Promise<CopilotClient> {
+  const { home, cwd } = await copilotDirectories()
+  const client = new CopilotClient({
+    cliPath: copilotPath(), cwd, env: copilotEnvironment(process.env, home, true),
+    cliArgs: ['--disable-builtin-mcps', '--no-custom-instructions', '--no-remote-export'],
+    useLoggedInUser: true, logLevel: 'error'
+  })
+  try {
+    await client.start()
+    return client
+  } catch (error) {
+    await client.forceStop().catch(() => undefined)
+    if (error instanceof Error && error.message.includes('SDK protocol version mismatch')) {
+      throw new Error('This BestMe build has incompatible Copilot SDK and CLI versions. Install a BestMe build with a matched pair.')
+    }
+    throw new Error(copilotUnavailable)
+  }
+}
+
+async function requireCopilotLogin(client: CopilotClient) {
+  const auth = await client.getAuthStatus()
+  // Unlike authType "user", env and gh-cli credentials were not configured
+  // through Copilot's sign-in. Never use them for a BestMe session.
+  if (!auth.isAuthenticated || auth.authType !== 'user') throw new Error(copilotSignInRequired)
+}
+
 export class AiService {
   private copilot?: Promise<CopilotClient>
 
   private client(): Promise<CopilotClient> {
     if (!this.copilot) {
-      const client = new CopilotClient({ cliPath: copilotPath(), useLoggedInUser: true, logLevel: 'error' })
-      this.copilot = client.start().then(() => client, async () => {
+      this.copilot = startCopilot().then(async client => {
+        try {
+          await requireCopilotLogin(client)
+          return client
+        } catch (error) {
+          await client.forceStop().catch(() => undefined)
+          throw error
+        }
+      }).catch(error => {
         this.copilot = undefined
-        await client.forceStop().catch(() => undefined)
-        throw new Error('Could not start GitHub Copilot. Check your local CLI login and subscription.')
+        throw error
       })
     }
     return this.copilot
@@ -85,7 +102,7 @@ export class AiService {
     }
     if (body !== undefined) headers['content-type'] = 'application/json'
     const response = await fetch(url, {
-      headers, redirect: 'error', signal: AbortSignal.timeout(timeout),
+      headers, redirect: 'error', signal: AbortSignal.timeout(body === undefined ? 12_000 : timeout),
       ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) })
     })
     if (!response.ok) {
@@ -115,17 +132,40 @@ export class AiService {
     try {
       let models: string[]
       if (config.provider === 'copilot') {
-        const client = await this.client()
-        const auth = await client.getAuthStatus()
-        if (!auth.isAuthenticated) throw new Error('Sign in to GitHub Copilot using the bundled CLI.')
-        models = (await client.listModels()).map(({ id }) => id)
+        // Start fresh so a recently completed login is visible immediately.
+        const client = await startCopilot()
+        try {
+          await requireCopilotLogin(client)
+          try { models = (await client.listModels()).filter(model => model.policy?.state !== 'disabled').map(model => model.id) } catch {
+            throw new Error('Copilot sign-in was found, but BestMe could not list models. Check your network, Copilot plan and organization CLI access.')
+          }
+        } finally {
+          await client.forceStop().catch(() => undefined)
+        }
       } else {
-        const response = await this.request(config, key, 'models') as { data?: { id?: string }[] }
-        models = (response?.data ?? []).flatMap(({ id }) => typeof id === 'string' ? [id] : [])
+        const response = await this.request(config, key, 'models') as { data?: unknown[] }
+        if (!Array.isArray(response?.data)) throw new Error('This API did not return a model list. Verify its base URL or enter the exact text model ID manually.')
+        models = response.data.flatMap(item => {
+          const id = (item as { id?: unknown } | null)?.id
+          return typeof id === 'string' && id.trim() && id.length <= 200 ? [id] : []
+        })
       }
-      return { connected: true, models, detail: 'Connected. Choose a text model to use it.' }
+      models = [...new Set(models)].sort()
+      const selectedModelAvailable = config.model ? models.includes(config.model) : undefined
+      return {
+        connected: true, models, selectedModelAvailable,
+        detail: models.length === 0 ? 'Connected, but no models were returned. Check which text models your endpoint or plan offers.'
+          : selectedModelAvailable === false ? 'Connected, but your selected model wasn’t in the returned list.'
+            : selectedModelAvailable ? 'Connected. Your selected model is listed.'
+              : 'Connected. Choose a text model to use it.'
+      }
     } catch (error) {
-      return { connected: false, models: [], detail: error instanceof Error ? error.message : 'Could not connect.' }
+      const detail = error instanceof Error ? error.message : ''
+      return {
+        connected: false, models: [],
+        detail: ['fetch failed', 'The operation was aborted due to timeout'].includes(detail) || !detail
+          ? 'Could not reach the AI service. Check the URL, network and whether the local server is running.' : detail
+      }
     }
   }
 
@@ -143,8 +183,10 @@ export class AiService {
         const user = JSON.stringify(payload)
         if (config.provider === 'copilot') {
           const client = await this.client()
+          await requireCopilotLogin(client)
           const session = await client.createSession({
             model: config.model, clientName: 'BestMe', tools: [], availableTools: [],
+            mcpServers: {}, customAgents: [], skillDirectories: [],
             infiniteSessions: { enabled: false },
             onPermissionRequest: () => ({ kind: 'denied-by-rules', rules: [] }),
             systemMessage: { mode: 'append', content: system }

@@ -1,7 +1,7 @@
 {
   "name": "bestme",
   "productName": "BestMe",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "A local-first resume and job discovery workspace",
   "author": "BestMe contributors",
   "private": true,
@@ -20,6 +20,7 @@
     "package:mac:arm64": "npm run build && electron-builder --mac --arm64 --publish never"
   },
   "dependencies": {
+    "@github/copilot": "1.0.88",
     "@github/copilot-sdk": "0.1.32",
     "cheerio": "^1.1.2",
     "ipaddr.js": "^2.2.0",

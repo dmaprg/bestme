@@ -1,14 +1,25 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import type { BoardSource, Job } from '../../core/jobs'
+import { careerShortcuts, jobSearchLinks, type BoardSource, type Job } from '../../core/jobs'
 import type { MatchResult } from '../../core/matching'
 import type { ResumeVersion } from '../../core/resume'
-import type { SavedSearch, SearchInput } from '../../core/settings'
+import { defaultSearchScope, type SavedSearch, type SearchInput } from '../../core/settings'
 import type { BestMeApi } from '../../shared/api'
 import type { ArchiveEntry } from '../../main/database'
 
-const blank: SearchInput = { query: '', mode: 'keywords', country: 'both', location: '',
+const blank: SearchInput = { query: '', mode: 'keywords', scope: defaultSearchScope, country: 'both', location: '',
   resumeVersionId: '', hours: 24, threshold: 75, enabled: true }
 const date = (value: string) => new Date(value).toLocaleString()
+const scopeLabels = {
+  'any-company': 'Any company (Web + enabled company boards)',
+  'monitored-only': 'Only monitored companies'
+}
+
+function PlatformLinks({ search }: { search: Pick<SearchInput, 'query' | 'location' | 'country'> }) {
+  const links = jobSearchLinks(search)
+  return <div className="actions">{links.map(({ region, linkedin, indeed }) =>
+    <span className="actions" key={region}><a href={linkedin}>LinkedIn {region}</a><a href={indeed}>Indeed {region}</a></span>
+  )}{links.some(link => link.shortened) && <small className="muted">Long query shortened for browser links only.</small>}</div>
+}
 
 export function SearchScreen({ api, onReview }: {
   api: BestMeApi
@@ -69,6 +80,11 @@ export function SearchScreen({ api, onReview }: {
           <label>Search mode<select value={form.mode} onChange={event => update({ mode: event.target.value as SearchInput['mode'] })}>
             <option value="keywords">Keywords</option><option value="semantic">Natural language</option>
           </select></label>
+          <label>Companies to search<select value={form.scope ?? defaultSearchScope}
+            onChange={event => update({ scope: event.target.value as SavedSearch['scope'] })}>
+            <option value="any-company">{scopeLabels['any-company']}</option>
+            <option value="monitored-only">{scopeLabels['monitored-only']}</option>
+          </select></label>
           <label>Country<select value={form.country} onChange={event => update({ country: event.target.value as SearchInput['country'] })}>
             <option value="both">United States &amp; Canada</option><option value="US">United States</option><option value="CA">Canada</option>
           </select></label>
@@ -80,18 +96,28 @@ export function SearchScreen({ api, onReview }: {
           <label>Run every (hours)<input type="number" min={1} max={168} step={1} required value={form.hours || ''} onChange={event => update({ hours: +event.target.value })} /></label>
           <label>Alert at score (%)<input type="number" min={0} max={100} step={1} required value={Number.isFinite(form.threshold) ? form.threshold : ''} onChange={event => update({ threshold: event.target.valueAsNumber })} /></label>
         </div>
+        <small className="muted">{form.scope === 'monitored-only'
+          ? 'Scheduled and manual runs read only enabled company boards in the selected markets.'
+          : 'With a Brave Search API key in Settings, BestMe also looks for public publisher and ATS postings from other companies. Without a key, it uses enabled company boards only.'}</small>
         <label className="check"><input type="checkbox" checked={form.enabled} onChange={event => update({ enabled: event.target.checked })} />Enable scheduled runs</label>
         <div className="actions"><button type="submit" className="primary" disabled={Boolean(busy) || !form.resumeVersionId}>{form.id ? 'Save changes' : 'Save search'}</button>
           {form.id && <button type="button" onClick={reset}>Cancel edit</button>}</div>
       </form>
+      <div className="stack">
+        <div><h3>Search LinkedIn and Indeed in your browser</h3>
+          <p className="muted">These are manual searches, separate from your Job Monitor runs. BestMe does not fetch postings from these platforms. To review a result, open it in your browser, copy the description, then go to Match a role → Paste job description.</p></div>
+        {form.query.trim() ? <PlatformLinks search={form} /> : <small className="muted">Enter a query to create region-specific browser links.</small>}
+      </div>
     </section>
     <section className="panel">
       <h2>Saved searches</h2>
       {!searches.length && <p className="muted">No saved searches yet.</p>}
       {searches.map(search => <div key={search.id} className="list-row">
         <div className="row-between"><strong>{search.query}</strong><span className="pill">{search.enabled ? 'Scheduled' : 'Paused'} · {search.country}</span></div>
+        <small className="muted">{scopeLabels[search.scope]}</small>
         <small className="muted">{search.lastRunAt ? `Last run ${date(search.lastRunAt)}` : 'Not run yet'}{search.enabled ? ` · Next ${date(search.nextRunAt)}` : ''}</small>
         {search.detail && <small>{search.detail}</small>}
+        <PlatformLinks search={search} />
         <div className="actions">
           <button type="button" disabled={Boolean(busy)} onClick={() => void action('Fetching and scoring jobs…', () => api.runSearch(search.id), 'Search run finished. See its status and archive below.')}>Run now</button>
           <button type="button" disabled={Boolean(busy)} onClick={() => setForm(search)}>Edit</button>
@@ -105,7 +131,9 @@ export function SearchScreen({ api, onReview }: {
     </section>
     <details className="panel">
       <summary>Manage company job sources ({sources.filter(source => source.enabled).length} enabled)</summary>
-      <p className="muted">Use the slug from a company’s public Greenhouse or Lever board. Adding a source does not send anything to the company.</p>
+      <p className="muted">Use the slug from a company’s public Greenhouse or Lever board. These are employer ATS feeds, not general job indexes. An official source gives better provenance; it does not guarantee a current vacancy.</p>
+      <p className="muted">Career sites to browse manually:</p>
+      <div className="actions">{careerShortcuts.map(({ name, url }) => <a key={name} href={url}>{name}</a>)}</div>
       {sources.map(source => <div className="list-row row-between" key={source.id}>
         <label className="check"><input type="checkbox" checked={source.enabled} disabled={Boolean(busy)} onChange={event => {
           const next = sources.map(item => item.id === source.id ? { ...item, enabled: event.target.checked } : item)
@@ -148,7 +176,9 @@ export function SearchScreen({ api, onReview }: {
         {visible.slice(currentPage * 20, currentPage * 20 + 20).map(({ job, observedAt, status, score, match, resumeVersionId, engine }) =>
           <article key={job.id} className="list-row">
             <div className="row-between"><strong>{job.title}</strong><span className="pill">{score === undefined ? 'Unscored' : `${score}/100`}</span></div>
-            <small className="muted">{[job.company, job.location, status, `Observed ${date(observedAt)}`].filter(Boolean).join(' · ')}</small>
+            <small className="muted">{[job.company, job.location, status,
+              job.official ? 'Official source' : status === 'unverified' ? 'Unverified manual review' : 'Public publisher (unverified)',
+              `Observed ${date(observedAt)}`].filter(Boolean).join(' · ')}</small>
             {engine && <small className="muted">{engine.replace(/@[a-f0-9]{12}$/, '')} · {match?.ruleVersion}</small>}
             <div className="actions"><button type="button" onClick={() => onReview(job, match, resumeVersionId)}>View match</button>
               {job.url && <button type="button" onClick={() => void api.openExternal(job.url).catch(error => setError(String(error)))}>Open original</button>}</div>

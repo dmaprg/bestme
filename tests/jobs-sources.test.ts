@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { jobSchema } from "../src/core/jobs";
+import { jobSchema, jobSearchLinks } from "../src/core/jobs";
 import { defaultSources, sourceSchema } from "../src/main/jobs";
 import { boardPosting, fetchBoard, parseBoardJob } from "../src/main/jobs/boards";
 import { discoverPublicJobs, importPublicJob } from "../src/main/jobs/discovery";
@@ -56,9 +56,10 @@ describe("public ATS sources", () => {
     const wire = vi.fn(async (url: string | URL) => ok(url, JSON.stringify({ jobs: [gh, { id: 902 }, gh] })));
     expect(defaultSources.every(source => sourceSchema.safeParse(source).success)).toBe(true);
     expect(new Set(defaultSources.map(source => source.kind))).toEqual(new Set(["greenhouse", "lever"]));
-    await expect(fetchBoard(wire, { ...defaultSources[0], enabled: false })).resolves.toEqual([]);
+    const source = { id: "greenhouse:affirm", kind: "greenhouse", slug: "affirm", company: "Affirm", country: "both", enabled: true } as const;
+    await expect(fetchBoard(wire, { ...source, enabled: false })).resolves.toEqual([]);
     expect(wire).not.toHaveBeenCalled();
-    await expect(fetchBoard(wire, defaultSources[0])).resolves.toHaveLength(1);
+    await expect(fetchBoard(wire, source)).resolves.toHaveLength(1);
     expect(String(wire.mock.calls[0][0])).toBe("https://boards-api.greenhouse.io/v1/boards/affirm/jobs?content=true");
   });
 
@@ -128,7 +129,7 @@ describe("guarded outbound requests", () => {
   });
 });
 
-describe("verified employer discovery", () => {
+describe("public publisher discovery", () => {
   it("reads JSON-LD graphs, preserves explicit facts, and ignores foreign canonicals", () => {
     const url = new URL("https://careers.example.com/backend?utm_campaign=x&utm_medium=y");
     const job = parseEmployerPage(`<link rel=canonical href="https://elsewhere.com/fake">${structured({ "@graph": [posting] })}`, url, () => true, false);
@@ -151,7 +152,7 @@ describe("verified employer discovery", () => {
     expect(parseEmployerPage("<h1>Platform Engineer</h1><a href='/apply'>Apply now</a>", url, () => true, false)).toBeUndefined();
   });
 
-  it("never fetches unapproved Brave results, rechecks canonical job paths and doesn't reuse search results", async () => {
+  it("skips non-job hints, rechecks canonical routes and doesn't reuse search results", async () => {
     const hint = "https://www.amazon.jobs/en/jobs/91/backend?utm_source=brave";
     const canonical = "https://www.amazon.jobs/en/jobs/91/backend-developer";
     const forbidden = "https://aggregator.com/imaginary-job";
@@ -178,6 +179,96 @@ describe("verified employer discovery", () => {
     expect(fetch.mock.calls.some(([url]) => String(url) === forbidden)).toBe(false);
   });
 
+  it("reads a new publisher independently and never visits restricted platforms, aggregators, or an HTML ATS listing", async () => {
+    const newcomer = "https://example-retail.com/careers/openings/backend-engineer";
+    const atsHint = `https://jobs.lever.co/other-retailer/${leverId}/apply`;
+    const excluded = [
+      "https://ca.linkedin.com/jobs/view/123", "https://jobs.indeed.co.uk/jobs/123", "https://ca.indeed.com/viewjob?jk=123",
+      "https://lnkd.in/d12345", "https://www.glassdoor.ca/jobs/backend-developer",
+      "https://www.talent.com/jobs/backend-developer", "https://jobs.lever.co/other-retailer",
+      "https://example-retail.com/careers/log-in", "https://example-retail.com/careers/jobs?search=backend",
+      "https://example-retail.com/careers/openings/123?access_token=secret",
+    ];
+    const transport = vi.fn(async (url: URL) => {
+      const brave = url.hostname === "api.search.brave.com";
+      const ats = url.hostname === "api.lever.co";
+      const robots = url.pathname === "/robots.txt";
+      const text = brave ? JSON.stringify({ web: { results: [...excluded, newcomer, atsHint].map(href => ({
+        url: href, title: "Not trusted", description: "Not trusted", location: "Not trusted", salary: "Not trusted",
+      })) } }) : ats ? JSON.stringify({
+        id: leverId, text: "Backend Developer", descriptionPlain: "Build and test our service.",
+        categories: { location: "Toronto, ON" },
+      }) : robots ? "User-agent: *\nAllow: /" : structured({ ...posting, url: newcomer });
+      return { response: new Response(text, { headers: { "content-type": brave || ats ? "application/json" : robots ? "text/plain" : "text/html" } }),
+        dispose: async () => undefined };
+    });
+    const fetch = createPublicFetcher(publicAnswers, transport, 0);
+    const coverage = vi.fn();
+    await expect(discoverPublicJobs(fetch, { query: "Backend Developer", country: "CA", location: "Toronto" }, "key", coverage))
+      .resolves.toEqual([
+        expect.objectContaining({ title: posting.title, company: "Example Employer", url: newcomer, source: "web",
+          official: undefined, description: "Build services for our product.", salary: expect.objectContaining({ currency: "CAD" }) }),
+        expect.objectContaining({ title: "Backend Developer", official: true, source: "lever" }),
+      ]);
+    expect(coverage).toHaveBeenCalledWith({ regions: 1, issues: [], checked: 2, published: 2 });
+    expect(transport.mock.calls.map(([url]) => [url.hostname, url.pathname])).toEqual(expect.arrayContaining([
+      ["example-retail.com", "/robots.txt"], ["example-retail.com", "/careers/openings/backend-engineer"],
+      ["api.lever.co", `/v0/postings/other-retailer/${leverId}`],
+    ]));
+    expect(transport).toHaveBeenCalledTimes(4);
+    await expect(importPublicJob(fetch, excluded[0])).rejects.toThrow("paste the job description");
+    await expect(importPublicJob(fetch, excluded[2])).rejects.toThrow("paste the job description");
+    expect(transport).toHaveBeenCalledTimes(4);
+  });
+
+  it("defends against cross-publisher redirects, fake canonical links, and application links to blocked sites", async () => {
+    const base = "https://jobs.new-publisher.com";
+    const detail = `<main data-job-detail><h1 data-job-title>Platform Engineer</h1><p data-job-company>New Publisher</p>
+      <p data-job-location>Toronto, Canada</p><p data-job-description>Build a robust platform that supports hundreds of customers and maintain the deployment process.</p>
+      <a href="https://ca.indeed.com/apply?job=5">Apply now</a></main>`;
+    const transport = vi.fn(async (url: URL) => {
+      const robots = url.pathname === "/robots.txt";
+      let response = new Response(robots ? "User-agent: *\nAllow: /" : detail, {
+        headers: { "content-type": robots ? "text/plain" : "text/html" },
+      });
+      if (url.pathname === "/jobs/redirecting") response = new Response(null,
+        { status: 302, headers: { location: "https://www.linkedin.com/jobs/view/5" } });
+      if (url.pathname === "/jobs/fake-canonical") response = new Response(structured({ ...posting, url: `${base}/jobs/nonexistent` }),
+        { headers: { "content-type": "text/html" } });
+      if (url.pathname === "/jobs/nonexistent") response = new Response(null, { status: 404 });
+      return { response, dispose: async () => undefined };
+    });
+    const fetch = createPublicFetcher(publicAnswers, transport, 0);
+    await expect(importPublicJob(fetch, `${base}/jobs/redirecting`, true)).rejects.toThrow("outside the permitted source");
+    await expect(importPublicJob(fetch, `${base}/jobs/fake-canonical`, true)).rejects.toThrow("canonical job URL");
+    await expect(importPublicJob(fetch, `${base}/jobs/platform-engineer`, true)).rejects.toThrow("No individual public job posting");
+    expect(transport.mock.calls.every(([url]) => url.hostname === "jobs.new-publisher.com")).toBe(true);
+  });
+
+  it("bounds and balances the URLs checked for two markets", async () => {
+    const fetch = vi.fn(async (input: string | URL) => {
+      const url = new URL(input);
+      if (url.hostname === "api.search.brave.com") {
+        const region = url.searchParams.get("country")!.toLowerCase();
+        return ok(input, JSON.stringify({ web: { results: Array.from({ length: 28 }, (_, index) => ({
+          url: `https://${index < 7 ? "repeat" : `publisher-${index}`}-${region}.example.com/jobs/backend-${index}`,
+        })) } }));
+      }
+      if (url.pathname === "/robots.txt") return ok(input, "User-agent: *\nAllow: /");
+      return ok(input, "<h1>Not a posting</h1>");
+    });
+    const guarded = async (input: string | URL, options?: Parameters<ReturnType<typeof createPublicFetcher>>[1]) => {
+      if (options?.allowed && !await options.allowed(new URL(input))) throw new Error("Not permitted");
+      return fetch(input);
+    };
+    const coverage = vi.fn();
+    await expect(discoverPublicJobs(guarded, { query: "Backend", country: "both", location: "" }, "key", coverage)).resolves.toEqual([]);
+    expect(coverage).toHaveBeenCalledWith({ regions: 2, issues: [], checked: 24, published: 0 });
+    const pages = fetch.mock.calls.map(([url]) => new URL(url)).filter(url => url.pathname.startsWith("/jobs/"));
+    expect(pages.filter(url => url.hostname.endsWith("-ca.example.com"))).toHaveLength(12);
+    expect(pages.filter(url => url.hostname.startsWith("repeat-us."))).toHaveLength(4);
+  });
+
   it("allows deliberate manual import on a new employer site but obeys its robots policy", async () => {
     expect(robotsAllows("User-agent: *\nDisallow: /jobs\nAllow: /jobs/public$\n", new URL("https://company.com/jobs/public"))).toBe(true);
     expect(robotsAllows("User-agent: *\nDisallow: /jobs/*/internal$\n", new URL("https://company.com/jobs/33/internal"))).toBe(false);
@@ -191,6 +282,28 @@ describe("verified employer discovery", () => {
     await expect(importPublicJob(fetch, "https://company.com/jobs/public")).resolves.toMatchObject({ title: posting.title });
     await expect(importPublicJob(fetch, "https://company.com/jobs/private")).rejects.toThrow("outside the permitted source");
     expect(touched).not.toHaveBeenCalledWith("/jobs/private");
+  });
+});
+
+describe("manual browser search links", () => {
+  it("encodes the current query and returns separate links for the selected markets", () => {
+    const links = jobSearchLinks({ query: "C++ & Québec", location: "Montréal", country: "both" });
+    expect(links.map(link => link.region)).toEqual(["US", "CA"]);
+    expect(links.map(link => new URL(link.indeed).hostname)).toEqual(["www.indeed.com", "ca.indeed.com"]);
+    expect(new URL(links[1].indeed).searchParams.get("q")).toBe("C++ & Québec");
+    expect(new URL(links[1].linkedin).searchParams.get("location")).toBe("Montréal, Canada");
+    expect(new URL(links[0].linkedin).searchParams.get("keywords")).toBe("C++ & Québec");
+    expect(jobSearchLinks({ query: "Platform Engineer", location: "", country: "CA" }).map(link => link.region)).toEqual(["CA"]);
+  });
+
+  it("keeps long multi-byte searches openable on Windows without damaging characters or the location", () => {
+    const [link] = jobSearchLinks({ query: "工具😀".repeat(100), location: `${"臺".repeat(130)}, Canada`, country: "CA" });
+    expect(link.shortened).toBe(true);
+    for (const [href, key] of [[link.linkedin, "keywords"], [link.indeed, "q"]]) {
+      expect(href.length).toBeLessThanOrEqual(2048);
+      expect(new URL(href).searchParams.get(key)).toMatch(/^[工具😀]+$/u);
+    }
+    expect(new URL(link.linkedin).searchParams.get("location")).toBe(`${"臺".repeat(130)}, Canada`);
   });
 });
 

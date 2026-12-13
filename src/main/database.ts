@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import type { BoardSource, Job } from '../core/jobs'
+import { migrateDefaultSources, type BoardSource, type Job } from '../core/jobs'
 import type { JobObservation, MarketReport } from '../core/insights'
 import type { MatchResult } from '../core/matching'
 import type { Resume, ResumeVersion } from '../core/resume'
-import type { SavedSearch, SearchInput } from '../core/settings'
+import { defaultSearchScope, type SavedSearch, type SearchInput } from '../core/settings'
 
 export type ArchiveEntry = {
   job: Job
@@ -149,16 +149,23 @@ export class Store {
   }
 
   sources(defaults: BoardSource[]): BoardSource[] {
-    return this.preference('sources', defaults)
+    const saved = this.preference<BoardSource[] | null>('sources', null)
+    if (!saved) return defaults
+    const migrated = migrateDefaultSources(saved)
+    if (migrated !== saved) this.setPreference('sources', migrated)
+    return migrated
   }
 
   listSearches(): SavedSearch[] {
-    return this.db.prepare('SELECT data FROM searches ORDER BY next,id').all().map(row => from<SavedSearch>(row.data as string))
+    return this.db.prepare('SELECT data FROM searches ORDER BY next,id').all().map(row => {
+      const saved = from<SavedSearch>(row.data as string)
+      return { ...saved, scope: saved.scope ?? defaultSearchScope }
+    })
   }
 
   saveSearch(input: SearchInput): SavedSearch {
     this.getResume(input.resumeVersionId)
-    const search = { ...input, id: input.id ?? randomUUID(), nextRunAt: nowISO() }
+    const search = { ...input, scope: input.scope ?? defaultSearchScope, id: input.id ?? randomUUID(), nextRunAt: nowISO() }
     this.transaction(() => {
       this.updateSearch(search)
       this.db.prepare('DELETE FROM pending WHERE search_id=?').run(search.id)

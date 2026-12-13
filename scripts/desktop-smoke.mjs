@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron } from 'playwright'
 import { PDFParse } from 'pdf-parse'
+import rpc from 'vscode-jsonrpc/node.js'
 
 const data = await mkdtemp(join(tmpdir(), 'bestme-smoke-'))
 const output = join(data, 'exported.pdf')
@@ -40,11 +42,50 @@ async function start() {
   assert.equal(resolve(userData), resolve(data), 'Test must not modify the real BestMe profile')
   const page = await desktop.firstWindow({ timeout: 45_000 })
   await page.getByRole('heading', { name: 'Resume studio' }).waitFor()
+  await page.locator('.sidebar img.brand-mark').evaluate(img => img.decode())
   return page
+}
+
+async function checkBundledCopilot(cli) {
+  const home = join(data, 'copilot-smoke')
+  const env = Object.fromEntries(Object.entries(process.env)
+    .filter(([name]) => !/^(?:GITHUB_|GH_|COPILOT_)/i.test(name)))
+  Object.assign(env, { COPILOT_HOME: home, GH_CONFIG_DIR: home, COPILOT_ALLOW_PROCESS_SPAWN: 'false' })
+  assert.match(execFileSync(cli, ['--no-auto-update', 'login', '--device-code', '--help'], {
+    encoding: 'utf8', env, timeout: 10_000, windowsHide: true
+  }), /--device-code/)
+  const child = spawn(cli, ['--headless', '--stdio', '--no-auto-login', '--no-auto-update', '--log-level', 'error',
+    '--disable-builtin-mcps', '--no-custom-instructions', '--no-remote-export'],
+  { cwd: data, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+  let diagnostics = ''
+  child.stderr.setEncoding('utf8').on('data', chunk => { diagnostics = (diagnostics + chunk).slice(-2000) })
+  const stopped = new Promise((resolve, reject) => {
+    child.once('close', resolve)
+    child.once('error', reject)
+  })
+  const connection = rpc.createMessageConnection(new rpc.StreamMessageReader(child.stdout), new rpc.StreamMessageWriter(child.stdin))
+  const timeout = setTimeout(() => child.kill(), 15_000)
+  try {
+    connection.listen()
+    const reply = await Promise.race([connection.sendRequest('ping', {}), stopped.then(() => null)])
+    // @github/copilot-sdk 0.1.32 accepts protocol 2 or 3. No login or model request is needed.
+    assert([2, 3].includes(reply?.protocolVersion), `Unsupported Copilot CLI protocol: ${reply?.protocolVersion ?? 'no reply'}. ${diagnostics}`)
+  } finally {
+    clearTimeout(timeout)
+    connection.dispose()
+    child.kill()
+    await stopped
+  }
 }
 
 try {
   let page = await start()
+  const appRoot = await desktop.evaluate(({ app }) => app.isPackaged
+    ? `${process.resourcesPath}/app.asar.unpacked`
+    : app.getAppPath())
+  const cli = join(appRoot, 'node_modules', '@github', `copilot-${process.platform}-${process.arch}`,
+    process.platform === 'win32' ? 'copilot.exe' : 'copilot')
+  await checkBundledCopilot(cli)
   const result = await page.evaluate(async ({ port }) => {
     const api = window.bestme
     await api.saveSettings({ keepRunning: false, ai: { provider: 'local', endpoint: `http://127.0.0.1:${port}/v1`,
@@ -80,17 +121,52 @@ try {
   assert.equal(sample.language, 'zh')
 
   for (const [label, heading] of [
-    ['Match a role', 'Role matching'], ['Job watch', 'Job watch'],
+    ['Match a role', 'Role matching'], ['Job Monitor', 'Job Monitor'],
     ['Market insights', 'Market insights'], ['Settings', 'Settings']
   ]) {
     await page.getByRole('button', { name: label, exact: true }).click()
     await page.getByRole('heading', { name: heading, exact: true, level: 1 }).waitFor()
+    if (label === 'Job Monitor') {
+      const scope = page.getByLabel('Companies to search')
+      assert.equal(await scope.inputValue(), 'any-company')
+      await page.getByText('Manage company job sources (4 enabled)', { exact: true }).waitFor()
+      assert.deepEqual(await page.evaluate(async () => (await window.bestme.listSources()).map(({ company }) => company)),
+        ['Stripe', 'Airbnb', 'Hermeus', 'Glossier'])
+      await page.getByLabel('Keywords', { exact: true }).fill('cloud engineer')
+      assert.equal(new URL(await page.getByRole('link', { name: 'LinkedIn US', exact: true }).getAttribute('href')).hostname, 'www.linkedin.com')
+      assert.equal(new URL(await page.getByRole('link', { name: 'Indeed US', exact: true }).getAttribute('href')).hostname, 'www.indeed.com')
+      await scope.selectOption('monitored-only')
+      await page.getByLabel('Enable scheduled runs').uncheck()
+      await page.getByRole('button', { name: 'Save search', exact: true }).click()
+      await page.getByText('Search saved.', { exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Edit', exact: true }).click()
+      assert.equal(await scope.inputValue(), 'monitored-only')
+    }
   }
+  const provider = page.getByLabel('Active provider')
+  await provider.selectOption('copilot')
+  await page.getByRole('button', { name: 'Open Copilot sign-in terminal', exact: true }).waitFor()
+  await provider.selectOption('local')
+  await page.getByRole('button', { name: 'New profile', exact: true }).click()
+  await page.getByLabel('Profile name').fill('Smoke local connection')
+  await page.getByLabel('API base URL').fill(`http://127.0.0.1:${server.address().port}/v1`)
+  await page.getByRole('button', { name: 'Save & list models', exact: true }).click()
+  await page.getByLabel('Discovered models').selectOption('fixture')
+  await page.getByRole('button', { name: 'Save settings', exact: true }).click()
+  await page.getByText('Settings saved on this device.', { exact: true }).waitFor()
+  assert.equal(await page.evaluate(async () => (await window.bestme.checkBraveSearch()).state), 'not-configured')
   await desktop.close()
   desktop = undefined
   page = await start()
   assert.equal(await page.evaluate(async () => (await window.bestme.listResumes())[0]?.resume.title), 'Native build smoke')
-  console.log(`BestMe ${process.platform}/${process.arch} smoke passed: launch, AI status, matching, PDF round trip, bundled sample, navigation, restart persistence.`)
+  assert.equal(await page.evaluate(async () => (await window.bestme.listSearches())[0]?.scope), 'monitored-only')
+  const profile = await page.evaluate(async () => {
+    const { aiProfiles } = await window.bestme.getSettings()
+    return aiProfiles.profiles.find(({ id }) => id === aiProfiles.selected.local)
+  })
+  assert.equal(profile.name, 'Smoke local connection')
+  assert.equal(profile.model, 'fixture')
+  console.log(`BestMe ${process.platform}/${process.arch} smoke passed: launch, AI and Brave status, matching, PDF round trip, bundled sample, Job Monitor and restart persistence.`)
 } finally {
   await desktop?.close().catch(() => undefined)
   server.closeAllConnections()
