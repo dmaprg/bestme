@@ -1,10 +1,11 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, session, shell, Tray } from 'electron'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { jobSchema, type Job } from '../core/jobs'
-import { resumeSchema } from '../core/resume'
+import { pdfTemplateSchema, resumeSchema, resumeTemplates } from '../core/resume'
+import { extractTemplate } from './resume/pdfTemplate'
 import { searchInputSchema, settingsInputSchema } from '../core/settings'
 import { channel, type BestMeApi } from '../shared/api'
 import { AiService } from './ai'
@@ -14,7 +15,7 @@ import { defaultSources, findLearning, importJob, sourceSchema } from './jobs'
 import { fetchPublic } from './jobs/http'
 import { extraLearning } from './jobs/learning-extra'
 import { Preferences } from './preferences'
-import { exportResume, importResume, saveTemplateSample } from './resume'
+import { exportResume, exportWord, importResume } from './resume'
 import { Workflows } from './workflows'
 
 app.setName('BestMe')
@@ -43,6 +44,22 @@ function appIconPath() {
     : join(app.getAppPath(), 'resources', 'icon.png')
 }
 
+function installMenu() {
+  const mac = process.platform === 'darwin'
+  const menu = Menu.buildFromTemplate([
+    ...(mac ? [{ role: 'appMenu' as const }] : []),
+    { label: 'File', submenu: [
+      { id: 'about-bestme', label: 'About', click: () => {
+        window?.webContents.send('bestme:about', app.getVersion())
+      } },
+      { type: 'separator' },
+      { role: mac ? 'close' : 'quit' }
+    ] },
+    { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }, { role: 'help' }
+  ])
+  Menu.setApplicationMenu(menu)
+}
+
 function createWindow(preferences: Preferences) {
   if (window) {
     window.show()
@@ -51,12 +68,14 @@ function createWindow(preferences: Preferences) {
   }
   const instance = new BrowserWindow({
     width: 1300, height: 900, minWidth: 760, minHeight: 590, show: false,
-    title: 'BestMe', backgroundColor: '#f5f4ed',
+    title: 'BestMe  [Private By Default]', backgroundColor: '#f5f4ed',
     icon: appIconPath(),
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false }
   })
   window = instance
+  // Chromium normalizes consecutive spaces in document titles.
+  instance.on('page-title-updated', event => event.preventDefault())
   instance.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   instance.webContents.on('will-navigate', event => event.preventDefault())
   instance.webContents.on('will-attach-webview', event => event.preventDefault())
@@ -112,6 +131,7 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   handle('getSettings', () => prefs.get())
   handle('saveSettings', input => {
     const result = prefs.save(settingsInputSchema.parse(input))
+    window?.webContents.send('bestme:settings-changed')
     organizeTray(prefs)
     void workflow.tick().catch(() => undefined)
     return result
@@ -123,14 +143,37 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   handle('openCopilotLogin', () => openCopilotLogin())
   handle('checkBraveSearch', () => prefs.checkBraveSearch())
   handle('listResumes', () => store.listResumes())
+  const listTemplates = () => pdfTemplateSchema.array().parse(store.preference('pdfTemplates', []))
+  handle('listPdfTemplates', listTemplates)
+  handle('importPdfTemplate', async () => {
+    const choice = await dialog.showOpenDialog(window!, {
+      properties: ['openFile'], filters: [{ name: 'PDF', extensions: ['pdf'] }]
+    })
+    if (choice.canceled || !choice.filePaths[0]) return null
+    return extractTemplate(choice.filePaths[0])
+  })
+  handle('savePdfTemplate', input => {
+    const item = pdfTemplateSchema.parse(input)
+    const others = listTemplates().filter(other => other.layout.id !== item.layout.id)
+    if ([...resumeTemplates, ...others].some(other => other.label.toLowerCase() === item.label.toLowerCase())) {
+      throw new Error('This template name is already in use.')
+    }
+    const updated = [...others, item]
+    store.setPreference('pdfTemplates', updated)
+    return updated
+  })
   handle('saveResume', input => {
     const value = z.object({ resumeId: identifier.optional(), resume: resumeSchema }).parse(input)
     return store.saveResume(value.resume, value.resumeId)
   })
   handle('importResume', () => importResume())
   handle('exportResume', input => exportResume(resumeSchema.parse(input)))
-  handle('saveTemplateSample', template => saveTemplateSample(z.enum(['classic', 'modern']).parse(template)))
+  handle('exportWord', input => exportWord(resumeSchema.parse(input)))
+  handle('renameResumeVersion', (id, name) => store.renameResumeVersion(identifier.parse(id), z.string().trim().min(1).max(100).parse(name)))
+  handle('deleteResumeVersion', id => store.deleteResumeVersion(identifier.parse(id)))
   handle('suggestResume', input => workflow.suggest(resumeSchema.parse(input)))
+  handle('suggestSkills', (title, language) => workflow.suggestSkills(
+    z.string().trim().min(1).max(500).parse(title), resumeSchema.shape.language.parse(language)))
   handle('importJob', url => importJob(z.string().trim().min(1).max(2048).parse(url)))
   handle('match', input => {
     const pastedJobSchema = jobSchema.extend({ url: z.literal(''), source: z.literal('manual') })
@@ -181,6 +224,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   void app.whenReady().then(() => {
+    installMenu()
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
     session.defaultSession.setPermissionCheckHandler(() => false)
     if (!devUrl) {

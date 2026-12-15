@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import interfaceIcon from '../../../resources/BestMe-interface.png'
+import appIcon from '../../../resources/icon.png'
 import type { Job } from '../../core/jobs'
 import type { MatchResult } from '../../core/matching'
 import type { BestMeApi } from '../../shared/api'
@@ -10,6 +11,7 @@ import { ResumeScreen } from './features/resume'
 import { SearchScreen } from './search'
 import { SettingsScreen } from './settings'
 import './styles.css'
+import { LanguageProvider, useLanguage, type Language } from './i18n'
 
 declare global {
   interface Window { bestme: BestMeApi }
@@ -24,16 +26,87 @@ const navigation = [
 ] as const
 type Page = (typeof navigation)[number]['id']
 
+const encouragements: Record<Language, string[]> = {
+  zh: [
+  '今天我的状态很好，学东西也特别快！',
+  '我值得一份能发挥自己长处的工作。',
+  '今天写好一段经历，就是向理想的工作迈进一步。',
+  '我可以从容地说出自己的优势，也可以坦然地继续学习。',
+  '每一次尝试，都让我更清楚自己想去哪里。',
+  '我有能力找到适合我的工作，今天就从一件小事开始！'
+  ],
+  en: ['One small step today brings me closer to the work I want.', 'I can put my strengths into words.', 'I learn something from every attempt.'],
+  es: ['Hoy doy un paso hacia el trabajo que quiero.', 'Sé expresar mis fortalezas.', 'Aprendo de cada intento.'],
+  ja: ['今日の一歩が理想の仕事につながる。', '自分の強みを自分の言葉で伝えられる。', '挑戦するたびに、新しいことを学べる。'],
+  ar: ['كل خطوة اليوم تقرّبني من العمل الذي أريده.', 'أستطيع التعبير عن نقاط قوتي بثقة.', 'أتعلّم من كل محاولة.'],
+  fr: ['Chaque petit pas me rapproche du métier que je souhaite exercer.', 'Je sais mettre mes atouts en valeur.', 'Chaque tentative m’apprend quelque chose.'],
+  de: ['Jeder kleine Schritt bringt mich meinem Wunschberuf näher.', 'Ich kann meine Stärken klar benennen.', 'Mit jedem Versuch lerne ich dazu.']
+}
+const draw = Math.random()
+
+function AiBar() {
+  const { t } = useLanguage()
+  const [name, setName] = useState('')
+  const [connected, setConnected] = useState<boolean>()
+  const [detail, setDetail] = useState('')
+  useEffect(() => {
+    let generation = 0
+    let timer: number
+    async function refresh() {
+      const current = ++generation
+      window.clearTimeout(timer)
+      try {
+        const { ai } = await window.bestme.getSettings()
+        if (generation !== current) return
+        setName([ai.provider, ai.model].filter(Boolean).join(' · '))
+        const status = await window.bestme.checkAi()
+        if (generation !== current) return
+        setConnected(status.connected && status.selectedModelAvailable !== false)
+        setDetail(status.detail)
+      } catch (error) {
+        if (generation !== current) return
+        setConnected(false)
+        setDetail(String(error))
+      } finally {
+        if (generation === current) timer = window.setTimeout(refresh, 120000)
+      }
+    }
+    function changed() {
+      setConnected(undefined)
+      setDetail('')
+      void refresh()
+    }
+    timer = window.setTimeout(refresh, 0)
+    window.addEventListener('bestme:settings-changed', changed)
+    return () => {
+      generation++
+      window.clearTimeout(timer)
+      window.removeEventListener('bestme:settings-changed', changed)
+    }
+  }, [])
+  return <footer className="ai-bar" role="status" aria-label={t('AI status')} title={detail}>
+    <bdi>AI · {name}</bdi>
+    <strong data-connected={String(connected)}>● {t(connected === undefined ? 'Checking' : connected ? 'Connected' : 'Disconnected')}</strong>
+  </footer>
+}
+
 function App() {
+  const { language, t } = useLanguage()
+  const greeting = encouragements[language][Math.floor(draw * encouragements[language].length)]
   const [page, setPage] = useState<Page>('resume')
+  const [navigationVisible, setNavigationVisible] = useState(true)
+  const [templatesVisible, setTemplatesVisible] = useState(true)
   const [review, setReview] = useState<{ job: Job; match?: MatchResult; resumeVersionId?: string }>()
-  const [aiName, setAiName] = useState('Local workspace')
+  const [aboutVersion, setAboutVersion] = useState('')
+  useEffect(() => {
+    function openAbout(event: Event) {
+      if (event instanceof CustomEvent && typeof event.detail === 'string') setAboutVersion(event.detail)
+    }
+    window.addEventListener('bestme:about', openAbout)
+    return () => window.removeEventListener('bestme:about', openAbout)
+  }, [])
   const api = window.bestme
   const view = navigation.find(item => item.id === page)!
-  useEffect(() => {
-    api.getSettings().then(({ ai }) => setAiName(ai.provider === 'local' ? 'Local workspace' : `${ai.provider} · configured`))
-      .catch(() => undefined)
-  }, [api, page])
   useEffect(() => {
     function handleLink(event: MouseEvent) {
       if (!(event.target instanceof Element)) return
@@ -45,31 +118,46 @@ function App() {
     document.addEventListener('click', handleLink, true)
     return () => document.removeEventListener('click', handleLink, true)
   }, [api])
-  return <div className="app-shell">
-    <aside className="sidebar">
+  return <div className={navigationVisible ? 'app-shell' : 'app-shell navigation-hidden'}>
+    {aboutVersion && <dialog className="studio-dialog about" aria-label="About BestMe"
+      ref={node => { if (node && !node.open) node.showModal() }} onClose={() => setAboutVersion('')}>
+      <img src={appIcon} width="68" height="68" alt="" />
+      <h2>BestMe</h2>
+      <div>{t('Version')} {aboutVersion}</div>
+      <p><strong>{greeting}</strong></p>
+      <form method="dialog"><button className="primary">OK</button></form>
+    </dialog>}
+    <aside className="sidebar" id="workspace-navigation" hidden={!navigationVisible}>
       <div className="brand"><img className="brand-mark" src={interfaceIcon} width={41} height={41} alt="" />
-        <div><strong>BestMe</strong><small>CAREER WORKSPACE</small></div>
+        <div><strong>BestMe</strong><small>{t('CAREER WORKSPACE')}</small></div>
       </div>
-      <div className="nav-label">WORKSPACE</div>
+      <div className="nav-label">{t('WORKSPACE')}</div>
       <nav aria-label="Workspace">
         {navigation.map(item => <button key={item.id} className={page === item.id ? 'nav-item selected' : 'nav-item'}
           aria-current={page === item.id ? 'page' : undefined}
           onClick={() => { if (item.id === 'match') setReview(undefined); setPage(item.id) }}>
-          <span aria-hidden="true" className="nav-icon">{item.glyph}</span><span>{item.label}</span>
+          <span aria-hidden="true" className="nav-icon">{item.glyph}</span><span>{t(item.label)}</span>
         </button>)}
       </nav>
       <div className="sidebar-footer">
-        <span className="status-dot" />
-        <div>{aiName}<small>Resume and history stored on this device</small></div>
+        <small>{t('Resume and history stored on this device')}</small>
       </div>
     </aside>
     <main className="workspace">
       <header className="workspace-header">
-        <div className="overline"><span />{view.kicker}</div>
-        <div className="heading-row"><h1>{view.title}</h1><span className="header-chip">PRIVATE BY DEFAULT</span></div>
-        <p>{view.subtitle}</p>
+        <div className="overline"><span />{t(view.kicker)}</div>
+        <div className="heading-row">
+          <h1>{t(view.title)}</h1>
+          {page === 'resume' && <div className="studio-controls">
+            <button type="button" aria-controls="workspace-navigation" aria-expanded={navigationVisible}
+              onClick={() => setNavigationVisible(!navigationVisible)}>{t(navigationVisible ? 'Hide Navigation' : 'Show Navigation')}</button>
+            <button type="button" aria-controls="template-gallery" aria-expanded={templatesVisible}
+              onClick={() => setTemplatesVisible(!templatesVisible)}>{t(templatesVisible ? 'Hide Templates' : 'Show Templates')}</button>
+          </div>}
+        </div>
+        {page === 'resume' ? <p className="studio-greeting"><strong>{greeting}</strong></p> : <p>{t(view.subtitle)}</p>}
       </header>
-      {page === 'resume' && <ResumeScreen api={api} />}
+      {page === 'resume' && <ResumeScreen api={api} templatesVisible={templatesVisible} />}
       {page === 'match' && <MatchingScreen api={api} initialJob={review?.job} initialMatch={review?.match}
         initialResumeVersionId={review?.resumeVersionId} />}
       {page === 'search' && <SearchScreen api={api} onReview={(job, match, resumeVersionId) => {
@@ -78,7 +166,8 @@ function App() {
       {page === 'insights' && <InsightsScreen api={api} />}
       {page === 'settings' && <SettingsScreen api={api} />}
     </main>
+    <AiBar />
   </div>
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode><LanguageProvider><App /></LanguageProvider></StrictMode>)

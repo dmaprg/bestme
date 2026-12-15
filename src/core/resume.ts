@@ -1,9 +1,48 @@
 import { z } from 'zod'
 
 export const resumeTemplates = [
+  { id: 'atlas', label: 'Atlas' },
   { id: 'classic', label: 'Classic' },
-  { id: 'modern', label: 'Modern' }
+  { id: 'ember', label: 'Ember' },
+  { id: 'folio', label: 'Folio' },
+  { id: 'grove', label: 'Grove' },
+  { id: 'harbor', label: 'Harbor' },
+  { id: 'index', label: 'Index' },
+  { id: 'ledger', label: 'Ledger' },
+  { id: 'linen', label: 'Linen' },
+  { id: 'modern', label: 'Modern' },
+  { id: 'mosaic', label: 'Mosaic' },
+  { id: 'muse', label: 'Muse' },
+  { id: 'orbit', label: 'Orbit' },
+  { id: 'prism', label: 'Prism' },
+  { id: 'pulse', label: 'Pulse' },
+  { id: 'quartz', label: 'Quartz' },
+  { id: 'relay', label: 'Relay' },
+  { id: 'summit', label: 'Summit' }
 ] as const
+
+export const galleryTemplates = resumeTemplates
+
+export const pdfLayoutSchema = z.object({
+  id: z.string().uuid(),
+  base: z.enum(['classic', 'grove', 'harbor']),
+  align: z.enum(['left', 'center', 'right']),
+  serif: z.boolean(),
+  accent: z.string().regex(/^[0-9A-F]{6}$/),
+  nameSize: z.number().int().min(15).max(36)
+})
+export const pdfTemplateSchema = z.object({
+  label: z.string().trim().min(1).max(255),
+  layout: pdfLayoutSchema
+})
+export type PdfTemplate = z.infer<typeof pdfTemplateSchema>
+export type TemplateChoice = { id: string; label: string; base: Resume['template']; layout?: PdfTemplate['layout'] }
+export function templateChoices(imported: PdfTemplate[]): TemplateChoice[] {
+  return [
+    ...resumeTemplates.map(item => ({ ...item, base: item.id })),
+    ...imported.map(({ label, layout }) => ({ id: layout.id, label, base: layout.base, layout }))
+  ].sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }))
+}
 
 const experienceSchema = z.object({
   role: z.string(),
@@ -34,13 +73,14 @@ export const resumeSchema = z.object({
   experience: z.array(experienceSchema),
   education: z.array(educationSchema),
   language: z.enum(['en', 'zh']),
-  template: z.enum(['classic', 'modern']),
+  template: z.enum(resumeTemplates.map(({ id }) => id)),
+  pdfLayout: pdfLayoutSchema.optional(),
   // Used for import review only; the editor omits this when saving or requesting a draft.
   sourceText: z.string().optional()
 })
 
 export type Resume = z.infer<typeof resumeSchema>
-export type ResumeVersion = { id: string; resumeId: string; version: number; createdAt: string; resume: Resume }
+export type ResumeVersion = { id: string; resumeId: string; version: number; createdAt: string; resume: Resume; displayName?: string }
 
 export function emptyResume(): Resume {
   return {
@@ -209,25 +249,40 @@ function renderEntry(heading: string, organization: string, location: string, st
   return `<div class="entry">${title ? `<h3>${title}</h3>` : ''}${meta ? `<p class="meta">${meta}</p>` : ''}${details ? `<ul>${details}</ul>` : ''}</div>`
 }
 
-function resumeMarkup(resume: Resume) {
+function portrait(resume: Resume, photo?: string) {
+  if (resume.template !== 'muse' && resume.template !== 'atlas') return ''
+  const initials = resume.name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('')
+  if (photo) return `<img class="portrait" alt="" src="${escapeHtml(photo)}">`
+  return initials ? `<span class="portrait" aria-hidden="true">${escapeHtml(initials)}</span>` : ''
+}
+
+function resumeMarkup(resume: Resume, sample?: string) {
   const words = labels[resume.language]
   const documentTitle = escapeHtml(resume.name.trim() || resume.title.trim() || words.document)
   const contact = joinText([resume.email, resume.phone, resume.location], ' · ')
   const header = [
+    portrait(resume, sample),
     resume.name.trim() ? `<h1>${escapeHtml(resume.name.trim())}</h1>` : '',
     resume.title.trim() ? `<p class="headline">${escapeHtml(resume.title.trim())}</p>` : '',
     contact ? `<p class="contact">${contact}</p>` : ''
   ].join('')
-  const markup = `${header ? `<header>${header}</header>` : ''}
-${section(words.summary, paragraph(resume.summary))}
-${section(words.skills, paragraph(cleaned(resume.skills).join(' · ')))}
-${section(words.experience, resume.experience.map((entry) => renderEntry(entry.role, entry.company, entry.location, entry.startDate, entry.endDate, entry.highlights)).join(''))}
-${section(words.education, resume.education.map((entry) => renderEntry(entry.degree, entry.school, entry.location, entry.startDate, entry.endDate, entry.details)).join(''))}`
+  const summary = section(words.summary, paragraph(resume.summary))
+  const skills = section(words.skills, ['mosaic', 'pulse', 'orbit'].includes(resume.template)
+    ? cleaned(resume.skills).map(skill => `<span class="skill">${escapeHtml(skill)}</span>`).join('')
+    : paragraph(cleaned(resume.skills).join(' · ')))
+  const experience = section(words.experience, resume.experience.map((entry) => renderEntry(entry.role, entry.company, entry.location, entry.startDate, entry.endDate, entry.highlights)).join(''))
+  const education = section(words.education, resume.education.map((entry) => renderEntry(entry.degree, entry.school, entry.location, entry.startDate, entry.endDate, entry.details)).join(''))
+  const split = ['harbor', 'grove', 'atlas', 'mosaic'].includes(resume.template)
+  const body = split && (skills || education) && (summary || experience)
+    ? `<div class="columns"><div>${summary}${experience}</div><aside>${skills}${education}</aside></div>`
+    : [summary, skills, experience, education].join('\n')
+  const markup = `${header ? `<header>${header}</header>` : ''}\n${body}`
   return { documentTitle, markup }
 }
 
 const resumePrintStyles = `<style>
-  @page { size: A4; margin: 15mm 17mm; }
+  @page { size: Letter; margin: 15mm 17mm; }
+  img.portrait { object-fit: cover; }
   * { box-sizing: border-box; }
   .resume-document { margin: 0; color: #172033; background: #fff; font: 10.5pt/1.45 Arial, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; text-align: start; overflow-wrap: anywhere; }
   main { max-width: 210mm; margin: auto; }
@@ -246,16 +301,113 @@ const resumePrintStyles = `<style>
   .modern header { border-bottom: 3px solid var(--accent); }
   .modern h1, .modern h2 { color: var(--accent); }
   .modern h2 { border-bottom: 1px solid #c1d9d7; padding-bottom: 2px; }
+  .columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 18px; }
+  .columns aside { margin-top: 12px; padding: 0 12px 14px; }
+  .columns aside h3 { font-size: 10pt; }
+  :is(.harbor,.orbit,.grove,.relay,.ember,.summit) h2 {
+    color: var(--ink); text-transform: uppercase; font-size: 10pt; letter-spacing: 1.6px; margin-top: 18px;
+  }
+  :is(.harbor,.summit) header { color: white; background: var(--ink); padding: 24px; border: 0; }
+  :is(.harbor,.summit) .contact { color: white; }
+  .harbor { --ink: #193854; }
+  .harbor .headline { color: #9ee3ee; }
+  .harbor aside { background: #eaf2f7; border-top: 4px solid #258394; }
+  :is(.folio,.linen,.ledger) { font-family: Georgia, "Songti SC", serif; }
+  .folio header { text-align: center; border-block: 4px double #482337; padding: 16px 0; }
+  .folio h1 { letter-spacing: 2px; color: #662746; }
+  .folio h2 { font-variant: small-caps; letter-spacing: 1px; color: #662746; border-bottom: 1px solid #ccb7c1; }
+  .relay { --ink: #135c8a; }
+  .relay header { border: 0; padding-left: 16px; border-left: 8px solid var(--ink); }
+  .relay .entry { margin-left: 5px; padding-left: 16px; border-left: 2px solid #94c6e5; }
+  .relay h3::before { content: ""; float: left; margin: 5px 0 0 -22px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
+  .orbit { --ink: #503b97; }
+  .orbit header { border: 0; text-align: center; background: #eeeaff; border-radius: 28px 0; padding: 22px; }
+  .orbit h1 { color: var(--ink); font-size: 29pt; }
+  .skill { display: inline-block; max-width: 100%; padding: 3px 9px; margin: 2px 5px 2px 0; border-radius: 18px; background: #eeeaff; }
+  .orbit .entry { padding: 9px 14px; border-left: 4px solid var(--ink); background: #f8f6ff; }
+  .quartz header { border-bottom: 2px solid #24282d; }
+  .quartz h2 { font: bold 10pt/1.6 Consolas, monospace; text-transform: uppercase; letter-spacing: 1px; }
+  .quartz section { border-bottom: 1px solid #d5d8df; padding-bottom: 10px; }
+  .quartz .meta { font-family: Consolas, monospace; }
+  .grove { --ink: #245544; }
+  .grove header { border: 0; border-top: 6px solid var(--ink); padding-top: 15px; }
+  .grove h1 { font: 30pt Georgia, serif; color: var(--ink); }
+  .grove .columns { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .grove aside { grid-area: 1 / 1; background: #e4efe5; border-radius: 12px; }
+  .ledger header { border-bottom: 3px double #253141; }
+  .ledger h1 { text-transform: uppercase; font-size: 21pt; letter-spacing: 2px; }
+  .ledger h2 { background: #edf0f3; padding: 3px 8px; border-left: 3px solid #253141; }
+  .ember { --ink: #a33e21; }
+  .ember header { border-bottom: 5px solid #dd6336; }
+  .ember h1 { font-size: 32pt; letter-spacing: -1px; }
+  .ember .headline { color: var(--ink); font-size: 14pt; }
+  .ember section { display: grid; grid-template-columns: 25% minmax(0,1fr); gap: 8px; }
+  .ember section > :not(h2) { grid-column: 2; }
+  .ember h2 { margin: 0; }
+  .summit { --ink: #293442; }
+  .summit header { text-align: right; border-bottom: 6px solid #caa25c; }
+  .summit section { padding-left: 16px; border-left: 2px solid #caa25c; }
+  .summit h2 { border-bottom: 1px solid #caa25c; padding-bottom: 4px; }
+  .linen header { background: #f6efe6; padding: 18px; border: 0; }
+  .linen h1, .linen h2 { color: #76472c; font-weight: normal; }
+  .linen h2 { font-style: italic; font-size: 15pt; }
+  .linen section { padding-inline: 18px; }
+  .linen h2 { display: flex; align-items: center; gap: 14px; }
+  .linen h2::before, .linen h2::after { content: ""; flex: 1; height: 1px; background: #c7a590; }
+  .portrait { display: grid; place-items: center; width: 96px; height: 112px; background: #e2ebe9; color: #23424c; font: bold 22pt Georgia, serif; }
+  :is(.muse,.atlas) header { display: flow-root; padding: 16px; border: 0; }
+  .muse header { background: #faeceb; text-align: right; }
+  .muse .portrait { float: right; margin-left: 20px; border-radius: 50%; width: 102px; height: 102px; background: #fffcfb; }
+  .muse h1, .muse h2 { color: #782e48; font-family: Georgia, serif; }
+  .muse h2 { border-bottom: 2px dotted #c998a4; }
+  .atlas header { background: #133e52; color: white; }
+  .atlas .contact { color: #c9f0f6; }
+  .atlas .portrait { float: left; margin-right: 20px; border: 2px solid white; width: 84px; height: 84px; border-radius: 6px; }
+  .atlas aside { background: #133e52; color: white; }
+  .atlas aside .meta, .atlas aside h2 { color: #c9f0f6; }
+  .atlas h2 { color: #096977; text-transform: uppercase; }
+  .mosaic header { border: 0; border-left: 16px solid #f9b632; padding: 14px; background: #fff1d3; }
+  .mosaic .columns { grid-template-columns: minmax(0,3fr) minmax(0,2fr); }
+  .mosaic section { background: #e1f3ef; padding: 14px; border-radius: 0 18px; }
+  .mosaic aside { padding: 0; margin: 0; }
+  .mosaic aside section { background: #fbe4da; }
+  .mosaic .skill { background: white; }
+  .pulse header { color: #085751; border-bottom: 4px solid #18a19b; }
+  .pulse h2 { color: #085751; }
+  .pulse h2::before { content: "+"; display: inline-block; margin-right: 8px; background: #085751; color: white; width: 21px; text-align: center; }
+  .pulse .skill { border: 1px solid #6fb6ad; border-radius: 3px; background: #eafffa; }
+  .prism header { padding: 26px 20px; background: linear-gradient(115deg,#3c2362 70%,#a03972 70% 85%,#a84a34 85%); color: white; border: 0; }
+  .prism .contact { color: white; }
+  .prism h2 { display: inline-block; padding: 2px 10px; background: #3c2362; color: white; transform: skew(-8deg); }
+  .prism h2 + p { display: block; }
+  .index main { counter-reset: chapter; border-left: 1px solid #272727; padding-left: 22px; }
+  .index header { border: 0; }
+  .index h1 { font: bold 26pt Consolas, monospace; }
+  .index h2 { display: flex; gap: 12px; align-items: center; text-transform: uppercase; letter-spacing: 2px; }
+  .index h2::before { counter-increment: chapter; content: counter(chapter, decimal-leading-zero); margin-left: -23px; padding: 3px 9px; font-family: monospace; background: #252525; color: white; }
   @media screen {
     .resume-document { padding: clamp(16px, 5vw, 42px); }
+    :host(.template-sheet) .resume-document { padding: 15mm 17mm; }
   }
   @media print { .resume-document { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
 </style>`
 
+function layoutStyles(resume: Resume) {
+  if (!resume.pdfLayout) return resumePrintStyles
+  const { accent, align, serif, nameSize } = pdfLayoutSchema.parse(resume.pdfLayout)
+  return `${resumePrintStyles}<style>
+    .resume-document { font-family: ${serif ? 'Georgia, serif' : 'Arial, sans-serif'}; }
+    .resume-document header { text-align: ${align}; background: white; color: #${accent}; border: 0; border-bottom: 2pt solid #${accent}; padding: 0 0 12px; }
+    .resume-document header h1 { font: bold ${nameSize}pt/1.12 ${serif ? 'Georgia, serif' : 'Arial, sans-serif'}; color: #${accent}; }
+    .resume-document header :is(.headline,.contact) { color: #253141; }
+    .resume-document h2 { color: #${accent}; }
+  </style>`
+}
+
 /** CSS and escaped document markup for use inside an isolated shadow root. */
-export function renderResumePreview(resume: Resume): string {
-  const { markup } = resumeMarkup(resume)
-  return `${resumePrintStyles}<div class="${resume.template} resume-document" lang="${resume.language}"><main>${markup}</main></div>`
+export function renderResumePreview(resume: Resume, sample?: string): string {
+  const { markup } = resumeMarkup(resume, sample)
+  return `${layoutStyles(resume)}<div class="${resume.template} resume-document" lang="${resume.language}"><main>${markup}</main></div>`
 }
 
 /** Self-contained, escaped HTML for selectable-text PDF output. */
@@ -266,9 +418,9 @@ export function renderResumeHtml(resume: Resume): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
 <title>${documentTitle}</title>
-${resumePrintStyles}
+${layoutStyles(resume)}
 </head>
 <body class="${resume.template} resume-document"><main>${markup}</main></body></html>`
 }

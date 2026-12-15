@@ -55,6 +55,12 @@ export class Store {
         id TEXT PRIMARY KEY, resume_id TEXT NOT NULL, version INTEGER NOT NULL,
         created TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(resume_id,version)
       );
+      CREATE TABLE IF NOT EXISTS resume_version_names (
+        id TEXT PRIMARY KEY REFERENCES resume_versions(id) ON DELETE CASCADE, display_name TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS resume_deleted_versions (
+        resume_id TEXT PRIMARY KEY, highest INTEGER NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS job_archive (
         id TEXT PRIMARY KEY, hash TEXT NOT NULL, data TEXT NOT NULL, seen TEXT NOT NULL,
         status TEXT NOT NULL, source_id TEXT NOT NULL, official INTEGER NOT NULL
@@ -126,26 +132,56 @@ export class Store {
   }
 
   saveResume(resume: Resume, resumeId = randomUUID() as string): ResumeVersion {
-    const row = this.db.prepare('SELECT COALESCE(MAX(version),0) AS version FROM resume_versions WHERE resume_id=?').get(resumeId)
-    const value = { id: randomUUID(), resumeId, version: Number(row?.version) + 1, createdAt: nowISO(), resume }
-    this.db.prepare('INSERT INTO resume_versions VALUES (?,?,?,?,?)')
-      .run(value.id, value.resumeId, value.version, value.createdAt, json(resume))
-    return value
+    const id = randomUUID()
+    const createdAt = nowISO()
+    // Allocate in the insert so concurrent saves cannot claim the same number.
+    const row = this.db.prepare(`INSERT INTO resume_versions (id,resume_id,version,created,data)
+      SELECT ?,?,COALESCE(MAX(version),0)+1,?,? FROM (
+        SELECT MAX(version) AS version FROM resume_versions WHERE resume_id=?
+        UNION ALL SELECT highest FROM resume_deleted_versions WHERE resume_id=?
+      ) RETURNING version`).get(id, resumeId, createdAt, json(resume), resumeId, resumeId)
+    return { id, resumeId, version: Number(row!.version), createdAt, resume }
+  }
+
+  renameResumeVersion(id: string, displayName: string): void {
+    const name = displayName.trim()
+    if (!name) throw new Error('Enter a resume version name.')
+    const result = this.db.prepare(`INSERT INTO resume_version_names (id,display_name)
+      SELECT id,? FROM resume_versions WHERE id=?
+      ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name`).run(name, id)
+    if (!result.changes) throw new Error('That resume version does not exist.')
+  }
+
+  deleteResumeVersion(id: string): void {
+    this.transaction(() => {
+      const version = this.getResume(id)
+      // Pending matches belong to searches, including disabled ones.
+      if (this.db.prepare("SELECT 1 FROM searches WHERE json_extract(data,'$.resumeVersionId')=? LIMIT 1").get(id)) {
+        throw new Error('This resume version is used by a saved search. Update or delete the saved search first.')
+      }
+      this.db.prepare(`INSERT INTO resume_deleted_versions (resume_id,highest) VALUES (?,?)
+        ON CONFLICT(resume_id) DO UPDATE SET highest=MAX(highest,excluded.highest)`)
+        .run(version.resumeId, version.version)
+      this.db.prepare('DELETE FROM scores WHERE resume_version=?').run(id)
+      this.db.prepare('DELETE FROM resume_versions WHERE id=?').run(id)
+    })
   }
 
   private resumeRow(row: Record<string, unknown>): ResumeVersion {
     return { id: row.id as string, resumeId: row.resume_id as string, version: Number(row.version),
+      ...(typeof row.display_name === 'string' ? { displayName: row.display_name } : {}),
       createdAt: row.created as string, resume: from<Resume>(row.data as string) }
   }
 
   getResume(id: string): ResumeVersion {
-    const row = this.db.prepare('SELECT * FROM resume_versions WHERE id=?').get(id)
+    const row = this.db.prepare('SELECT * FROM resume_versions LEFT JOIN resume_version_names USING(id) WHERE id=?').get(id)
     if (!row) throw new Error('That resume version does not exist.')
     return this.resumeRow(row)
   }
 
   listResumes(): ResumeVersion[] {
-    return this.db.prepare('SELECT * FROM resume_versions ORDER BY created DESC, version DESC').all().map(row => this.resumeRow(row))
+    return this.db.prepare(`SELECT * FROM resume_versions LEFT JOIN resume_version_names USING(id)
+      ORDER BY created DESC, version DESC`).all().map(row => this.resumeRow(row))
   }
 
   sources(defaults: BoardSource[]): BoardSource[] {
@@ -164,7 +200,6 @@ export class Store {
   }
 
   saveSearch(input: SearchInput): SavedSearch {
-    this.getResume(input.resumeVersionId)
     const search = { ...input, scope: input.scope ?? defaultSearchScope, id: input.id ?? randomUUID(), nextRunAt: nowISO() }
     this.transaction(() => {
       this.updateSearch(search)
@@ -174,8 +209,10 @@ export class Store {
   }
 
   updateSearch(search: SavedSearch) {
-    this.db.prepare('INSERT INTO searches VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET next=excluded.next,data=excluded.data')
-      .run(search.id, search.nextRunAt, json(search))
+    const result = this.db.prepare(`INSERT INTO searches SELECT ?,?,? FROM resume_versions WHERE id=?
+      ON CONFLICT(id) DO UPDATE SET next=excluded.next,data=excluded.data`)
+      .run(search.id, search.nextRunAt, json(search), search.resumeVersionId)
+    if (!result.changes) throw new Error('That resume version does not exist.')
   }
 
   deleteSearch(id: string) { this.db.prepare('DELETE FROM searches WHERE id=?').run(id) }

@@ -1,7 +1,7 @@
 import type { BoardSource, Job, LearningResource } from '../core/jobs'
 import type { GhostAssessment, MarketReport } from '../core/insights'
 import type { MatchResult } from '../core/matching'
-import type { Resume, ResumeVersion } from '../core/resume'
+import type { PdfTemplate, Resume, ResumeVersion } from '../core/resume'
 import type { AiStatus, SavedSearch, SearchInput, Settings, SettingsInput } from '../core/settings'
 import type { ArchiveEntry } from '../main/database'
 import type { BraveSearchStatus } from '../main/preferences'
@@ -14,11 +14,17 @@ export interface BestMeApi {
   openCopilotLogin(): Promise<void>
   checkBraveSearch(): Promise<BraveSearchStatus>
   listResumes(): Promise<ResumeVersion[]>
+  listPdfTemplates(): Promise<PdfTemplate[]>
+  importPdfTemplate(): Promise<PdfTemplate | null>
+  savePdfTemplate(template: PdfTemplate): Promise<PdfTemplate[]>
   saveResume(input: { resumeId?: string; resume: Resume }): Promise<ResumeVersion>
   importResume(): Promise<Resume | null>
   exportResume(resume: Resume): Promise<boolean>
-  saveTemplateSample(template: Resume['template']): Promise<boolean>
+  exportWord(resume: Resume): Promise<boolean>
+  renameResumeVersion(id: string, displayName: string): Promise<void>
+  deleteResumeVersion(id: string): Promise<void>
   suggestResume(resume: Resume): Promise<string>
+  suggestSkills(title: string, language: Resume['language']): Promise<string[]>
   importJob(url: string): Promise<Job>
   match(input: MatchInput): Promise<MatchResult>
   findLearning(skill: string, trainingCity?: string): Promise<LearningResource[]>
@@ -37,8 +43,9 @@ export interface BestMeApi {
 
 export const methods = [
   'getSettings', 'saveSettings', 'checkAi', 'openCopilotLogin', 'checkBraveSearch',
-  'listResumes', 'saveResume', 'importResume', 'exportResume', 'saveTemplateSample',
-  'suggestResume', 'importJob', 'match', 'findLearning', 'listSources', 'saveSources', 'listSearches',
+  'listResumes', 'saveResume', 'importResume', 'exportResume', 'exportWord', 'renameResumeVersion', 'deleteResumeVersion',
+  'listPdfTemplates', 'importPdfTemplate', 'savePdfTemplate',
+  'suggestResume', 'suggestSkills', 'importJob', 'match', 'findLearning', 'listSources', 'saveSources', 'listSearches',
   'saveSearch', 'deleteSearch', 'runSearch', 'listArchive', 'getReports', 'refreshReport', 'getGhost', 'openExternal'
 ] as const satisfies readonly (keyof BestMeApi)[]
 export const channel = (name: keyof BestMeApi) => `bestme:${name}`

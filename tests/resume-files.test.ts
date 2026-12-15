@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { PDFParse } from 'pdf-parse'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyResume } from '../src/core/resume'
-import { exportResume, importResume } from '../src/main/resume'
+import { exportResume, exportWord, importResume } from '../src/main/resume'
 
 const dialogs = vi.hoisted(() => ({ open: vi.fn(), save: vi.fn() }))
 const printer = vi.hoisted(() => ({ create: vi.fn(), load: vi.fn(), print: vi.fn(), destroy: vi.fn() }))
@@ -59,7 +59,27 @@ describe('resume files', () => {
     dialogs.save.mockResolvedValue({ canceled: true })
     await expect(importResume()).resolves.toBeNull()
     await expect(exportResume(emptyResume())).resolves.toBe(false)
+    await expect(exportWord(emptyResume())).resolves.toBe(false)
     expect(printer.create).not.toHaveBeenCalled()
+  })
+
+  it('saves editable DOCX through the Word chooser and reads it back without printing', async () => {
+    const path = join(temp, 'export.docx')
+    dialogs.save.mockResolvedValue({ canceled: false, filePath: path })
+    await expect(exportWord({
+      ...emptyResume(), title: 'Writer: R&D', name: '林晓宁', language: 'zh',
+      template: 'modern', skills: ['编辑', '研究'], sourceText: 'private import notes'
+    })).resolves.toBe(true)
+    expect(dialogs.save).toHaveBeenCalledWith({
+      title: 'Export resume as Word', defaultPath: 'BestMe - 林晓宁.docx',
+      filters: [{ name: 'Word document', extensions: ['docx'] }]
+    })
+    expect(printer.create).not.toHaveBeenCalled()
+    dialogs.open.mockResolvedValue({ canceled: false, filePaths: [path] })
+    await expect(importResume()).resolves.toMatchObject({
+      name: '林晓宁', title: 'Writer: R&D', skills: ['编辑', '研究'],
+      sourceText: expect.not.stringContaining('private import notes')
+    })
   })
 
   it.each([

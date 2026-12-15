@@ -1,7 +1,52 @@
 import { describe, expect, it } from 'vitest'
-import { emptyResume, parseResumeText, renderResumeHtml, renderResumePreview, resumeSchema } from '../src/core/resume'
+import { emptyResume, galleryTemplates, parseResumeText, renderResumeHtml, renderResumePreview, resumeSchema, resumeTemplates } from '../src/core/resume'
+import { templateSample } from '../src/core/templateSamples'
 
 describe('resume documents', () => {
+  it('renders distinct fictional examples and keeps user content separate', () => {
+    expect(new Set(resumeTemplates.map(t => t.id)).size).toBe(18)
+    const samples = galleryTemplates.map(({ id }) => resumeSchema.parse(templateSample(id)))
+    expect(galleryTemplates).toEqual(resumeTemplates)
+    const labels = galleryTemplates.map(t => t.label)
+    expect(labels).toEqual([...labels].sort())
+    expect(labels).toEqual(expect.arrayContaining(['Classic', 'Modern']))
+    expect(new Set(samples.map(sample => sample.name)).size).toBe(18)
+    expect(new Set(samples.map(sample => sample.title)).size).toBe(18)
+    expect(new Set(samples.map(sample => sample.education[0].school)).size).toBe(18)
+    for (const sample of samples) {
+      expect(sample.experience).toHaveLength(3)
+      expect(sample.experience.flatMap(entry => entry.highlights)).toHaveLength(10)
+      expect(sample.skills.length).toBeGreaterThanOrEqual(7)
+      expect(sample.experience.every(entry => entry.highlights.length >= 2)).toBe(true)
+      expect(sample.email).toMatch(/@example\.com$/)
+      expect(renderResumePreview(sample)).toContain(sample.name)
+      const html = renderResumeHtml({ ...emptyResume(), template: sample.template, name: '李明', language: 'zh' })
+      expect(html).toContain(`<body class="${sample.template} resume-document">`)
+      expect(html).toContain('李明')
+      expect(html).not.toContain(sample.name)
+      expect(html).not.toContain('<img')
+      expect(html).toContain('size: Letter')
+      if (sample.template === 'muse' || sample.template === 'atlas') {
+        expect(renderResumePreview(sample, 'sample.jpg')).toContain('src="sample.jpg"')
+        expect(renderResumeHtml(sample)).not.toContain('<img')
+        expect(html).toContain('>李</span>')
+      }
+    }
+  })
+
+  it('escapes portrait attributes, initials and example text without sharing mutable data', () => {
+    const sample = templateSample('atlas')
+    sample.name = '<Ada & Co'
+    sample.experience[0].highlights.push('<script>')
+    sample.education[0].details.push('<iframe>')
+    const preview = renderResumePreview(sample, 'photo.jpg" onload="x')
+    expect(preview).toContain('src="photo.jpg&quot; onload=&quot;x"')
+    expect(preview).toContain('&lt;script&gt;')
+    expect(preview).toContain('&lt;iframe&gt;')
+    expect(renderResumeHtml(sample)).toContain('>&lt;&amp;</span>')
+    expect(renderResumePreview(templateSample('atlas'))).not.toContain('&lt;')
+  })
+
   it('creates independent valid drafts and rejects invalid settings or unstructured entries', () => {
     const first = emptyResume()
     first.skills.push('Writing')

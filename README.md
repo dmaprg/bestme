@@ -1,12 +1,19 @@
 # BestMe
 
-BestMe 是一个本机优先的桌面简历和求职工作台。首版覆盖美国和加拿大；应用界面使用英文，简历模板支持英文和中文内容。
+BestMe 是一个本机优先的桌面简历和求职工作台，覆盖美国和加拿大。可在 **Settings → Software language** 切换中文、英文、西班牙文、日文、阿拉伯文、法文和德文。界面语言和简历语言分别设置。
 
 [1.2.0 版本说明](docs/releases/v1.2.0.md) · [项目进展](docs/progress.md)
 
 ## 开始使用
 
 1. 在 **Resumes** 按步骤建立简历，或导入有文字层的 PDF／DOCX。核对导入后的字段，再保存版本或导出 PDF。扫描版请粘贴可用文本。
+   - 单击右侧模板放大预览，按 Esc 退出。双击或在预览中选择 **Apply template** 应用版式，不会覆盖个人内容。拖动分隔条调整宽度，滚动浏览按名称排序的 18 个 Letter 比例示例。
+   - **Templates → Import PDF template** 从不超过 25 MB 的 PDF 首页文字层估算分栏、标题对齐和字号、字体类别及强调色。不是逐像素复制；扫描件需先做 OCR。默认名称为不含扩展名的文件名，可在保存前或单击预览后重命名。应用仅保存名称与版式参数，不存入原文或照片；卡片显示虚构履历，双击将版式用于当前简历。导出支持 PDF 和 Word。
+   - 填写职位标题后，可用 **Suggest a summary draft** 和 **Suggest Skills** 生成摘要与常见技能。技能会合并去重，请删除不符合实际的建议。空格或 Enter 确认标签，Shift+空格输入词间空格，点击 × 删除。支持粘贴用逗号、分号或换行分隔的列表。
+   - 在 **Preview** 使用 **Export PDF** 或 **Export Word** 导出 PDF 或可编辑的 DOCX。Muse 和 Atlas 的人像只用于示例，个人简历显示姓名缩写。
+   - 在 **Saved resume versions** 选择版本后可改名或删除。默认版本名为 v1、v2 等；改名不改变简历标题或正文。请先解除职位监测对该版本的引用再删除。
+   - Ctrl++ / Ctrl+- 缩放页面，Ctrl+0 还原。底栏显示当前 AI 服务、模型和连接状态，启动、保存配置后及每两分钟检查一次。
+   - 启动时工作台随机显示一句中文鼓励语。选择 **File → About** 查看应用图标、当前版本和加粗的本次启动寄语。
 2. 在 **Settings** 选择或保存 AI 配置，测试连接后选择模型。支持本地 Ollama／OpenAI 兼容端点、自带密钥的 OpenAI 兼容／Anthropic API，以及具有 CLI 访问权限的 GitHub Copilot 账号。见 [AI 配置和 Copilot 登录](docs/ai-setup.md)。
 3. 在 **Match a role** 导入公开职位 URL，或粘贴职位描述。匹配详情列出必备项与加分项、原文依据和改进建议。学习资源可按技能搜索，也可填城市查找可核验的线下培训。
 4. 在 **Job Monitor** 选择简历版本、搜索范围、频率和提醒阈值。可选择跨公司公开网页搜索加公司源，或仅搜索已启用的公司源。跨公司搜索需配置独立的 Brave Search API 密钥；没有密钥仍可使用公开公司源。见 [职位来源与搜索范围](docs/job-monitor.md)。定时任务在应用或托盘运行期间执行，完全退出后暂停，下次启动时补跑。
@@ -32,7 +39,7 @@ npm run smoke
 
 `npm run build` 运行类型检查和测试，再打包主进程、preload 和界面。`npm run smoke` 启动实际 Electron、使用独立临时数据目录及本地假模型，验证匹配、PDF 导入导出和重启持久化。可用 `BESTME_EXECUTABLE` 指向编译后的 BestMe 可执行文件再运行测试。
 
-- Windows x64：默认在 Windows 上执行 `npm run package:win`，生成 `BestMe-<版本>-Windows-x64-portable.exe`。双击即可运行，不需要安装。简历和设置仍保存在当前用户的数据目录。可运行 `node scripts/windows-portable-smoke.mjs` 验证该文件能独立启动。
+- Windows x64：默认在 Windows 上执行 `npm run package:win`，固定生成 `release/BestMe.exe`。快捷方式可直接指向该文件，更新前请退出旧版。运行 `node scripts/windows-portable-smoke.mjs` 可验证独立启动。
 - Windows NSIS 安装包：明确需要安装包时执行 `npm run package:win:installer`。
 - Intel Mac：在 x64 Mac 上执行 `npm run package:mac:x64`，生成对应 DMG。
 - Apple Silicon Mac：在 arm64 Mac 上执行 `npm run package:mac:arm64`，生成对应 DMG。

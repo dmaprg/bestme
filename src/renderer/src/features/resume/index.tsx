@@ -1,16 +1,25 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  emptyResume, parseResumeText, renderResumePreview, resumeTemplates, type Resume, type ResumeVersion
+  emptyResume, parseResumeText, renderResumePreview, templateChoices, type PdfTemplate, type Resume, type ResumeVersion
 } from '../../../../core/resume'
 import './resume.css'
+import { TemplateGallery } from './TemplateGallery'
+import { mergeSkills, Skills } from './Skills'
+import { useLanguage } from '../../i18n'
 
 type ResumeApi = {
   listResumes(): Promise<ResumeVersion[]>
+  listPdfTemplates(): Promise<PdfTemplate[]>
+  importPdfTemplate(): Promise<PdfTemplate | null>
+  savePdfTemplate(template: PdfTemplate): Promise<PdfTemplate[]>
   saveResume(input: { resumeId?: string; resume: Resume }): Promise<ResumeVersion>
   importResume(): Promise<Resume | null>
   exportResume(resume: Resume): Promise<boolean>
-  saveTemplateSample(template: Resume['template']): Promise<boolean>
+  exportWord(resume: Resume): Promise<boolean>
+  renameResumeVersion(id: string, name: string): Promise<void>
+  deleteResumeVersion(id: string): Promise<void>
   suggestResume(resume: Resume): Promise<string>
+  suggestSkills(title: string, language: Resume['language']): Promise<string[]>
 }
 
 const steps = ['Profile', 'Experience', 'Education', 'Preview'] as const
@@ -41,8 +50,9 @@ function documentFields({ sourceText: _reviewOnly, ...resume }: Resume): Resume 
 function TextField({ label, value, onChange, type = 'text', placeholder }: {
   label: string; value: string; onChange(value: string): void; type?: 'text' | 'email' | 'tel'; placeholder?: string
 }) {
+  const { t } = useLanguage()
   return <label className="resume-field">
-    <span>{label}</span>
+    <span>{t(label)}</span>
     <input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
   </label>
 }
@@ -50,8 +60,9 @@ function TextField({ label, value, onChange, type = 'text', placeholder }: {
 function TextArea({ label, value, onChange, rows = 4 }: {
   label: string; value: string; onChange(value: string): void; rows?: number
 }) {
+  const { t } = useLanguage()
   return <label className="resume-field">
-    <span>{label}</span>
+    <span>{t(label)}</span>
     <textarea rows={rows} value={value} onChange={(event) => onChange(event.target.value)} />
   </label>
 }
@@ -71,11 +82,12 @@ function Entries<T extends { location: string; startDate: string; endDate: strin
   singular: string; entries: T[]; create(): T; onChange(entries: T[]): void
   fields: (entry: T, update: (entry: Partial<T>) => void) => ReactNode
 }) {
+  const { t } = useLanguage()
   return <div className="stack resume-entries">
     {entries.map((entry, index) => {
       const update = (patch: Partial<T>) => onChange(entries.map((item, position) => position === index ? { ...item, ...patch } : item))
       return <fieldset className="resume-entry" key={index}>
-        <legend>{singular} {index + 1}</legend>
+        <legend>{t(singular)} {index + 1}</legend>
         <div className="fields resume-fields">
           {fields(entry, update)}
           <TextField label="Location" value={entry.location} onChange={(location) => update({ ...entry, location })} />
@@ -84,27 +96,32 @@ function Entries<T extends { location: string; startDate: string; endDate: strin
         </div>
         <div className="actions resume-actions">
           <button type="button" onClick={() => onChange(entries.filter((_, position) => position !== index))}>
-            Remove {singular.toLowerCase()} {index + 1}
+            {t(`Remove ${singular.toLowerCase()}`)} {index + 1}
           </button>
         </div>
       </fieldset>
     })}
-    {!entries.length && <p>No {singular.toLowerCase()} entries yet.</p>}
+    {!entries.length && <p>{t(`No ${singular.toLowerCase()} entries yet.`)}</p>}
     <div className="actions resume-actions">
-      <button type="button" onClick={() => onChange([...entries, create()])}>Add {singular.toLowerCase()}</button>
+      <button type="button" onClick={() => onChange([...entries, create()])}>{t(`Add ${singular.toLowerCase()}`)}</button>
     </div>
   </div>
 }
 
 const versionLabel = (version: ResumeVersion) => {
   const date = new Date(version.createdAt)
-  return `v${version.version}${Number.isNaN(date.getTime()) ? '' : ` · ${date.toLocaleString()}`}`
+  return `${version.displayName ? `${version.displayName} · ` : ''}v${version.version}${Number.isNaN(date.getTime()) ? '' : ` · ${date.toLocaleString()}`}`
 }
 
-export function ResumeScreen({ api }: { api: ResumeApi }) {
+export function ResumeScreen({ api, templatesVisible = true }: { api: ResumeApi; templatesVisible?: boolean }) {
+  const { t } = useLanguage()
+  const [rename, setRename] = useState<string>()
   const [versions, setVersions] = useState<ResumeVersion[]>([])
   const [selected, setSelected] = useState<ResumeVersion>()
   const [draft, setDraft] = useState<Resume>(emptyResume)
+  const [imports, setImports] = useState<PdfTemplate[]>([])
+  const templates = templateChoices(imports)
+  const templateId = draft.pdfLayout?.id ?? draft.template
   const [step, setStep] = useState<Step>('Profile')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string>()
@@ -114,6 +131,13 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
   const [suggestion, setSuggestion] = useState('')
   const suggestionField = useRef<HTMLTextAreaElement>(null)
   const disabled = loading || !!busy
+
+  useEffect(() => {
+    let active = true
+    api.listPdfTemplates().then(items => { if (active) setImports(items) })
+      .catch(error => { if (active) setFeedback({ message: String(error), error: true }) })
+    return () => { active = false }
+  }, [api])
 
   useEffect(() => {
     let active = true
@@ -137,6 +161,10 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
   }, [api])
 
   const update = (patch: Partial<Resume>) => setDraft((resume) => ({ ...resume, ...patch }))
+  function selectTemplate(id: string) {
+    const choice = templates.find(template => template.id === id)
+    if (choice) update({ template: choice.base, pdfLayout: choice.layout })
+  }
   const preparedResume = documentFields(draft)
   const hasContent = [draft.title, draft.name, draft.email, draft.phone, draft.location, draft.summary].some((value) => value.trim())
     || !!(preparedResume.skills.length || preparedResume.experience.length || preparedResume.education.length)
@@ -144,10 +172,11 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
     || !!draft.sourceText && !selected
 
   function canReplaceDraft() {
-    return !dirty || window.confirm('Discard unsaved changes to this resume?')
+    return !dirty || window.confirm(t('Discard unsaved changes to this resume?'))
   }
 
   function replaceDraft(resume: Resume, version?: ResumeVersion) {
+    setRename(undefined)
     setSelected(version)
     setDraft(resume)
     setStep('Profile')
@@ -162,7 +191,7 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
     try {
       await operation()
     } catch (error) {
-      setFeedback({ message: error instanceof Error ? error.message : `Could not ${label.toLowerCase()}.`, error: true })
+      setFeedback({ message: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': Error: /, '') : `Could not ${label.toLowerCase()}.`, error: true })
     } finally {
       setBusy(undefined)
     }
@@ -213,9 +242,32 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
     if (await api.exportResume(preparedResume)) setFeedback({ message: 'PDF exported.' })
   })
 
-  const saveSample = () => runAction('Save sample', async () => {
-    if (await api.saveTemplateSample(draft.template)) setFeedback({ message: 'Sample PDF saved.' })
+  const exportWord = () => runAction('Export Word', async () => {
+    if (await api.exportWord(preparedResume)) setFeedback({ message: 'Word document exported.' })
   })
+
+  function renameVersion(version: ResumeVersion, name: string) {
+    return runAction('Rename', async () => {
+      await api.renameResumeVersion(version.id, name.trim())
+      const renamed = { ...version, displayName: name.trim() }
+      setVersions(current => current.map(item => item.id === version.id ? renamed : item))
+      setSelected(renamed)
+      setRename(undefined)
+    })
+  }
+
+  function deleteVersion(version: ResumeVersion) {
+    if (!window.confirm(`${t('Delete')} ${versionLabel(version)}?`)) return
+    return runAction('Delete', async () => {
+      await api.deleteResumeVersion(version.id)
+      const remaining = versions.filter(item => item.id !== version.id)
+      setVersions(remaining)
+      if (dirty) {
+        setSelected(undefined)
+        setRename(undefined)
+      } else replaceDraft(remaining[0]?.resume ?? emptyResume(), remaining[0])
+    })
+  }
 
   const suggest = () => runAction('Draft summary', async () => {
     const text = (await api.suggestResume(preparedResume)).trim()
@@ -223,7 +275,16 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
       setFeedback({ message: 'No draft was returned. You can try again or write a summary manually.', error: true })
       return
     }
-    setSuggestion(text)
+    if (!draft.sourceText && !draft.summary.trim() && draft.title.trim()) {
+      update({ summary: text })
+      setFeedback({ message: 'Summary drafted. Review it before saving.' })
+    } else setSuggestion(text)
+  })
+
+  const suggestSkills = () => runAction('Suggest skills', async () => {
+    const skills = await api.suggestSkills(draft.title.trim(), draft.language)
+    update({ skills: mergeSkills(draft.skills, skills) })
+    setFeedback({ message: 'Review the suggestions and remove any skills you do not have before saving.' })
   })
 
   async function copySuggestion() {
@@ -249,42 +310,55 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
   }
   const stepIndex = steps.indexOf(step)
 
-  return <div className="resume-screen stack">
+  return <div className="resume-studio">
+    <div className="resume-screen stack">
     <section className="panel stack">
       <div>
-        <h2>Resume workspace</h2>
-        <p>Start from scratch or import a resume, then edit, preview, and export a PDF.</p>
+        <h2>{t('Resume workspace')}</h2>
+        <p>{t('Start from scratch or import a resume, then edit, preview, and export a PDF.')}</p>
       </div>
       <div className="actions resume-actions">
-        <button type="button" disabled={disabled} onClick={() => { if (canReplaceDraft()) replaceDraft(emptyResume()) }}>New resume</button>
-        <button type="button" disabled={disabled} onClick={() => void importFile()}>Import PDF or DOCX</button>
-        <button type="button" disabled={disabled} aria-expanded={showPaste} onClick={() => setShowPaste(!showPaste)}>Paste resume text</button>
+        <button type="button" disabled={disabled} onClick={() => { if (canReplaceDraft()) replaceDraft(emptyResume()) }}>{t('New resume')}</button>
+        <button type="button" disabled={disabled} onClick={() => void importFile()}>{t('Import PDF or DOCX')}</button>
+        <button type="button" disabled={disabled} aria-expanded={showPaste} onClick={() => setShowPaste(!showPaste)}>{t('Paste resume text')}</button>
       </div>
       <label className="resume-field">
-        <span>Saved resume versions</span>
+        <span>{t('Saved resume versions')}</span>
         <select value={selected?.id ?? ''} disabled={disabled} onChange={(event) => switchVersion(event.target.value)}>
-          <option value="">{loading ? 'Loading versions…' : 'New draft'}</option>
-          {[...groups].map(([resumeId, group]) => <optgroup key={resumeId} label={group[0].resume.title || group[0].resume.name || 'Untitled resume'}>
+          <option value="">{t(loading ? 'Loading versions…' : 'New draft')}</option>
+          {[...groups].map(([resumeId, group]) => <optgroup key={resumeId} label={group[0].resume.title || group[0].resume.name || t('Untitled resume')}>
             {group.map((version) => <option key={version.id} value={version.id}>{versionLabel(version)}</option>)}
           </optgroup>)}
         </select>
       </label>
+      {selected && (rename === undefined ? <div className="resume-actions">
+        <button type="button" disabled={disabled} onClick={() => setRename(selected.displayName ?? `v${selected.version}`)}>{t('Rename')}</button>
+        <button type="button" disabled={disabled} onClick={() => void deleteVersion(selected)}>{t('Delete')}</button>
+      </div> : <form className="resume-actions" onSubmit={event => {
+        event.preventDefault()
+        if (!disabled && rename.trim()) void renameVersion(selected, rename)
+      }}>
+        <label>{t('Version name')} <input autoFocus aria-label={t('Version name')} maxLength={100} value={rename} disabled={disabled}
+          onChange={event => setRename(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') setRename(undefined) }} /></label>
+        <button disabled={disabled || !rename.trim() || rename.trim().length > 100}>{t('Save')}</button>
+        <button type="button" disabled={disabled} onClick={() => setRename(undefined)}>{t('Cancel')}</button>
+      </form>)}
       {showPaste && <div className="stack resume-review">
-        <p>For a scanned PDF, copy text from an OCR tool or enter the details in the editor below.</p>
+        <p>{t('For a scanned PDF, copy text from an OCR tool or enter the details in the editor below.')}</p>
         <TextArea label="Plain text to import" value={pastedText} onChange={setPastedText} rows={6} />
         <div className="actions resume-actions">
-          <button type="button" disabled={disabled || !pastedText.trim()} onClick={importText}>Start new draft from text</button>
+          <button type="button" disabled={disabled || !pastedText.trim()} onClick={importText}>{t('Start new draft from text')}</button>
         </div>
       </div>}
       {draft.sourceText && <details className="resume-review">
-        <summary>Review extracted text</summary>
+        <summary>{t('Review extracted text')}</summary>
         <label className="resume-field">
-          <span>Import reference (not saved or sent for suggestions)</span>
+          <span>{t('Import reference (not saved or sent for suggestions)')}</span>
           <textarea rows={8} value={draft.sourceText} readOnly />
         </label>
       </details>}
-      {busy && <p role="status">{busy}…</p>}
-      {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
+      {busy && <p role="status">{t(busy)}…</p>}
+      {feedback && <p role={feedback.error ? 'alert' : 'status'}>{t(feedback.message)}</p>}
     </section>
 
     <section className="panel stack" aria-label="Resume editor">
@@ -292,10 +366,10 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
         {steps.map((name, index) => <button
           type="button" key={name} disabled={disabled} aria-current={step === name ? 'step' : undefined}
           onClick={() => setStep(name)}
-        >{index + 1}. {name}</button>)}
+        >{index + 1}. {t(name)}</button>)}
       </nav>
       <fieldset className="resume-editor stack" disabled={disabled}>
-        <legend>{step}</legend>
+        <legend>{t(step)}</legend>
         {step === 'Profile' && <>
           <div className="fields resume-fields">
             <TextField label="Resume title or headline" value={draft.title} onChange={(title) => update({ title })} />
@@ -304,33 +378,34 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
             <TextField label="Phone" type="tel" value={draft.phone} onChange={(phone) => update({ phone })} />
             <TextField label="Location" value={draft.location} onChange={(location) => update({ location })} />
             <label className="resume-field">
-              <span>Resume language</span>
+              <span>{t('Resume language')}</span>
               <select value={draft.language} onChange={(event) => update({ language: event.target.value === 'zh' ? 'zh' : 'en' })}>
                 <option value="en">English</option>
                 <option value="zh">中文 (Chinese)</option>
               </select>
             </label>
           </div>
-          <TextArea label="Professional summary" value={draft.summary} onChange={(summary) => update({ summary })} />
           <div className="actions resume-actions">
-            <button type="button" disabled={!hasContent} onClick={() => void suggest()}>Suggest a summary draft</button>
+            <button type="button" disabled={!hasContent} onClick={() => void suggest()}>{t('Suggest a summary draft')}</button>
+            <button type="button" disabled={!draft.title.trim()} onClick={() => void suggestSkills()}>{t('Suggest Skills')}</button>
           </div>
+          <TextArea label="Professional summary" value={draft.summary} onChange={(summary) => update({ summary })} />
           {suggestion && <div className="stack resume-review">
             <label className="resume-field">
-              <span>AI summary draft — review before using</span>
+              <span>{t('AI summary draft — review before using')}</span>
               <textarea ref={suggestionField} rows={6} value={suggestion} readOnly />
             </label>
             <div className="actions resume-actions">
-              <button type="button" onClick={() => void copySuggestion()}>Copy draft</button>
+              <button type="button" onClick={() => void copySuggestion()}>{t('Copy draft')}</button>
               <button type="button" onClick={() => {
                 update({ summary: suggestion })
                 setSuggestion('')
                 setFeedback({ message: 'Draft applied to the summary. Save a version to keep it.' })
-              }}>Use as summary</button>
-              <button type="button" onClick={() => setSuggestion('')}>Dismiss</button>
+              }}>{t('Use as summary')}</button>
+              <button type="button" onClick={() => setSuggestion('')}>{t('Dismiss')}</button>
             </div>
           </div>}
-          <TextArea label="Skills (one per line)" value={draft.skills.join('\n')} onChange={(skills) => update({ skills: skills.split('\n') })} />
+          <Skills skills={draft.skills} onChange={skills => update({ skills })} />
         </>}
         {step === 'Experience' && <Entries
           singular="Experience" entries={draft.experience} create={blankExperience} onChange={(experience) => update({ experience })}
@@ -354,23 +429,27 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
         />}
         {step === 'Preview' && <>
           <label className="resume-field">
-            <span>Template</span>
-            <select value={draft.template} onChange={(event) => update({ template: event.target.value === 'modern' ? 'modern' : 'classic' })}>
-              {resumeTemplates.map((template) => <option key={template.id} value={template.id}>{template.label}</option>)}
+            <span>{t('Template')}</span>
+            <select value={templateId} onChange={event => selectTemplate(event.target.value)}>
+              {templates.map(template => <option key={template.id} value={template.id}>{template.label}</option>)}
             </select>
           </label>
           {hasContent
             ? <ResumePreview resume={preparedResume} />
-            : <p>Add content to see a preview.</p>}
+            : <p>{t('Add content to see a preview.')}</p>}
         </>}
       </fieldset>
       <div className="actions resume-actions">
-        <button type="button" disabled={disabled || stepIndex === 0} onClick={() => setStep(steps[stepIndex - 1])}>Back</button>
-        {stepIndex < steps.length - 1 && <button type="button" disabled={disabled} onClick={() => setStep(steps[stepIndex + 1])}>Next</button>}
-        <button type="button" disabled={disabled || !hasContent} onClick={() => void save()}>{selected ? 'Save new version' : 'Save resume'}</button>
-        {step === 'Preview' && <button type="button" disabled={disabled || !hasContent} onClick={() => void exportPdf()}>Export PDF</button>}
-        {step === 'Preview' && <button type="button" disabled={disabled} onClick={() => void saveSample()}>Save sample PDF</button>}
+        <button type="button" disabled={disabled || stepIndex === 0} onClick={() => setStep(steps[stepIndex - 1])}>{t('Back')}</button>
+        {stepIndex < steps.length - 1 && <button type="button" disabled={disabled} onClick={() => setStep(steps[stepIndex + 1])}>{t('Next')}</button>}
+        <button type="button" disabled={disabled || !hasContent} onClick={() => void save()}>{t(selected ? 'Save new version' : 'Save resume')}</button>
+        {step === 'Preview' && <button type="button" disabled={disabled || !hasContent} onClick={() => void exportPdf()}>{t('Export PDF')}</button>}
+        {step === 'Preview' && <button type="button" disabled={disabled || !hasContent} onClick={() => void exportWord()}>{t('Export Word')}</button>}
       </div>
     </section>
+    </div>
+    <TemplateGallery visible={templatesVisible} selected={templateId} disabled={disabled}
+      templates={templates} onSelect={selectTemplate} onImport={() => api.importPdfTemplate()}
+      onSave={async template => setImports(await api.savePdfTemplate(template))} />
   </div>
 }

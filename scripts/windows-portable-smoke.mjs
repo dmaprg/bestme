@@ -7,8 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 
 assert.equal(process.platform, 'win32', 'Run the standalone executable test on Windows.')
-const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
-const executable = resolve(process.argv[2] ?? `release/BestMe-${version}-Windows-x64-portable.exe`)
+const executable = resolve(process.argv[2] ?? 'release/BestMe.exe')
 const profile = await mkdtemp(join(tmpdir(), 'bestme-portable-smoke-'))
 
 // The GUI wrapper does not forward the Electron child's debugger output to
@@ -44,7 +43,7 @@ try {
   assert.equal(await page.evaluate(async () => (await window.bestme.getSettings()).ai.provider), 'local')
   await page.getByRole('button', { name: 'Job Monitor', exact: true }).click()
   await page.getByRole('heading', { name: 'Job Monitor', exact: true }).waitFor()
-  await page.getByText('Manage company job sources (4 enabled)', { exact: true }).waitFor()
+  await page.getByText('Manage company job sources (Enabled: 4)', { exact: true }).waitFor()
   assert.equal(await page.getByLabel('Companies to search').inputValue(), 'any-company')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('heading', { name: 'Settings', exact: true, level: 1 }).waitFor()

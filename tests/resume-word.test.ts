@@ -1,0 +1,40 @@
+import { load } from 'cheerio'
+import JSZip from 'jszip'
+import { describe, expect, it } from 'vitest'
+import { emptyResume, resumeTemplates } from '../src/core/resume'
+import { renderResumeWord } from '../src/main/resume/word'
+
+describe('native Word layouts', () => {
+  it.each(resumeTemplates)('exports $label with Letter geometry and editable multilingual content', async ({ id }) => {
+    const dates = { startDate: '2020', endDate: '至今', location: '上海' }
+    const buffer = await renderResumeWord({
+      ...emptyResume(), template: id, language: 'zh', name: '李 Chen', email: 'me@example.org',
+      summary: '資料 <研究> & 분석\r\n東京\u0000', skills: ['SQL', '简体中文'],
+      experience: [{ ...dates, role: '运营', company: 'A&B', highlights: ['增长 40%', '  '] }],
+      education: [{ ...dates, degree: '学士', school: '大学', details: ['数学'] }]
+    })
+    const zip = await JSZip.loadAsync(buffer)
+    const xml = await zip.file('word/document.xml')!.async('string')
+    const $ = load(xml, { xml: true })
+    const text = $('w\\:t').text()
+    for (const value of ['李 Chen', 'me@example.org', '个人简介', '資料 <研究> & 분석', '東京',
+      '专业技能', '简体中文', '工作经历', '运营 · A&B', '2020 – 至今 · 上海', '增长 40%', '教育背景', '学士 · 大学', '数学']) {
+      expect(text).toContain(value)
+    }
+    expect($('w\\:pgSz').attr()).toMatchObject({ 'w:w': '12240', 'w:h': '15840' })
+    expect($('w\\:br')).toHaveLength(1)
+    expect($('w\\:numPr')).toHaveLength(2)
+    expect($('w\\:altChunk, w\\:drawing')).toHaveLength(0)
+    const styles = await zip.file('word/styles.xml')!.async('string')
+    expect(styles).toContain('w:eastAsia="zh-CN"')
+    expect(styles).toMatch(/w:eastAsia="(Microsoft YaHei|SimSun)"/)
+    if (['grove', 'mosaic', 'harbor', 'atlas'].includes(id)) {
+      const cells = $('w\\:tbl').last().find('w\\:tc')
+      expect(cells).toHaveLength(3)
+      expect(cells.eq(id === 'grove' ? 0 : 2).text()).toContain('专业技能')
+      expect(cells.eq(id === 'grove' ? 2 : 0).text()).toContain('工作经历')
+    }
+    if (id === 'modern') expect(styles).toContain('136B68')
+    if (id === 'ember') expect($('w\\:tbl').last().find('w\\:tc')).toHaveLength(2)
+  })
+})

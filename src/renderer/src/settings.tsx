@@ -1,3 +1,4 @@
+import { useLanguage, languages, type Language } from './i18n'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   defaultAiEndpoints, defaultAiProfiles, maxAiProfiles, newAiConfig, providers, usesAiKey,
@@ -16,6 +17,7 @@ const braveDashboard = 'https://api-dashboard.search.brave.com/'
 type BraveStatus = Awaited<ReturnType<BestMeApi['checkBraveSearch']>>
 
 export function SettingsScreen({ api }: { api: BestMeApi }) {
+  const { t, language, setLanguage } = useLanguage()
   const [settings, setSettings] = useState<Settings>()
   const [aiProfiles, setProfiles] = useState<AiProfiles>()
   const [activeProvider, setActiveProvider] = useState<Provider>('local')
@@ -37,7 +39,7 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
       .catch(error => { if (active) setError(String(error)) })
     return () => { active = false }
   }, [api])
-  if (!settings || !aiProfiles) return <p role={error ? 'alert' : 'status'}>{error || 'Loading settings…'}</p>
+  if (!settings || !aiProfiles) return <p role={error ? 'alert' : 'status'}>{error || t("Loading settings…")}</p>
   const profileId = aiProfiles.selected[activeProvider]
   const config = aiProfiles.profiles.find(profile => profile.id === profileId)!
   const provider = providerChoices[config.provider]
@@ -75,7 +77,7 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
     }))
     changeKey(undefined)
     setStatus(undefined)
-    setMessage('Profile will be deleted when you save.')
+    setMessage(t("Profile will be deleted when you save."))
   }
   function changeKey(value: string | undefined) {
     setApiKeyUpdates(previous => {
@@ -94,7 +96,7 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
       const saved = await api.saveSettings({ aiProfiles, ai: config, keepRunning: settings.keepRunning, apiKeyUpdates, searchKey })
       setSettings(saved); setProfiles(saved.aiProfiles ?? defaultAiProfiles(saved.ai))
       setApiKeyUpdates({}); setSearchKey(undefined)
-      setMessage('Settings saved on this device.')
+      setMessage(t("Settings saved on this device."))
       if (check) setStatus(await api.checkAi())
     } catch (error) { setError(String(error)) } finally { setBusy(undefined) }
   }
@@ -102,7 +104,7 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
     setBusy('copilot'); setError(''); setMessage(''); setStatus(undefined)
     try {
       await api.openCopilotLogin()
-      setMessage('Complete GitHub sign-in in the terminal, then use Save & list models.')
+      setMessage(t("Complete GitHub sign-in in the terminal, then use Save & list models."))
     } catch (error) { setError(String(error)) } finally { setBusy(undefined) }
   }
   async function checkBrave() {
@@ -111,99 +113,107 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
     catch (error) { setError(String(error)) } finally { setBusy(undefined) }
   }
   function submit(event: FormEvent) { event.preventDefault(); void save(false) }
-  return <form onSubmit={submit}>
-    <fieldset className="settings-fields stack" disabled={Boolean(busy)} aria-busy={Boolean(busy)} aria-label="BestMe settings">
+  return <form onSubmit={submit} lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    <fieldset className="settings-fields stack" disabled={Boolean(busy)} aria-busy={Boolean(busy)} aria-label={t("BestMe settings")}>
     <section className="panel form-section">
-      <h2>AI connection</h2>
-      <label>Active provider<select value={activeProvider} onChange={event => {
+      <label>{t('Software language')}
+        <select value={language} onChange={event => setLanguage(event.target.value as Language)}>
+          {Object.entries(languages).map(([code, label]) =>
+            <option key={code} value={code} lang={code} dir="auto">{label}</option>)}
+        </select>
+      </label>
+    </section>
+    <section className="panel form-section">
+      <h2>{t("AI connection")}</h2>
+      <label>{t("Active provider")}<select value={activeProvider} onChange={event => {
         setActiveProvider(event.target.value as Provider)
         setStatus(undefined); setMessage('')
       }}>
-        {providers.map(id => <option key={id} value={id}>{providerChoices[id].label}</option>)}
+        {providers.map(id => <option key={id} value={id}>{t(providerChoices[id].label)}</option>)}
       </select></label>
-      <div className="hint">{provider.description}</div>
+      <div className="hint">{t(provider.description)}</div>
       <div className="fields">
-        <label>Connection profile<select value={profileId} onChange={event => selectProfile(event.target.value)}>
+        <label>{t("Connection profile")}<select value={profileId} onChange={event => selectProfile(event.target.value)}>
           {aiProfiles.profiles.filter(item => item.provider === config.provider).map(item =>
             <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
-        <label>Profile name<input required maxLength={80} value={config.name} onChange={e => change({ name: e.target.value })} /></label>
+        <label>{t("Profile name")}<input required maxLength={80} value={config.name} onChange={e => change({ name: e.target.value })} /></label>
       </div>
       <div className="actions">
-        {activeProvider !== 'copilot' && <button type="button" disabled={aiProfiles.profiles.length >= maxAiProfiles} onClick={addProfile}>New profile</button>}
-        {profileId !== activeProvider && <button type="button" onClick={removeProfile}>Delete this profile on save</button>}
+        {activeProvider !== 'copilot' && <button type="button" disabled={aiProfiles.profiles.length >= maxAiProfiles} onClick={addProfile}>{t("New profile")}</button>}
+        {profileId !== activeProvider && <button type="button" onClick={removeProfile}>{t("Delete this profile on save")}</button>}
         <small className="muted">{activeProvider === 'copilot'
-          ? 'Models and consent are saved here; sign-in is shared for BestMe.'
-          : aiProfiles.profiles.length >= maxAiProfiles ? `Profile limit reached (${maxAiProfiles}).`
-            : 'Each profile remembers its endpoint, model, key, and sharing preferences.'}</small>
+          ? t("Models and consent are saved here; sign-in is shared for BestMe.")
+          : aiProfiles.profiles.length >= maxAiProfiles ? `${t('Profile limit reached')} (${maxAiProfiles}).`
+            : t("Each profile remembers its endpoint, model, key, and sharing preferences.")}</small>
       </div>
       {activeProvider === 'copilot' && <div className="inset form-section">
-        <h3>Sign in to GitHub Copilot</h3>
+        <h3>{t("Sign in to GitHub Copilot")}</h3>
         <ol className="settings-steps">
-          <li>Open the sign-in terminal and follow the GitHub device-code instructions. Use the account that has Copilot CLI access.</li>
-          <li>Keep BestMe open until sign-in finishes, especially with the portable Windows app.</li>
-          <li>Return here, use Save &amp; list models, select a model, and save again.</li>
+          <li>{t("Open the sign-in terminal and follow the GitHub device-code instructions. Use the account that has Copilot CLI access.")}</li>
+          <li>{t("Keep BestMe open until sign-in finishes, especially with the portable Windows app.")}</li>
+          <li>{t("Return here, use Save & list models, select a model, and save again.")}</li>
         </ol>
         <div className="actions"><button type="button" onClick={() => void openCopilot()}>
-          {busy === 'copilot' ? 'Opening terminal…' : 'Open Copilot sign-in terminal'}
+          {busy === 'copilot' ? t("Opening terminal…") : t("Open Copilot sign-in terminal")}
         </button></div>
       </div>}
       <div className="fields">
-        {config.provider !== 'copilot' && <label>API base URL<input maxLength={512} value={config.endpoint} placeholder={defaultAiEndpoints[activeProvider]} onChange={e => change({ endpoint: e.target.value })} /></label>}
-        <label>Text model ID<input maxLength={200} value={config.model} placeholder="Choose a model or enter its exact ID"
+        {config.provider !== 'copilot' && <label>{t("API base URL")}<input maxLength={512} value={config.endpoint} placeholder={defaultAiEndpoints[activeProvider]} onChange={e => change({ endpoint: e.target.value })} /></label>}
+        <label>{t("Text model ID")}<input maxLength={200} value={config.model} placeholder={t("Choose a model or enter its exact ID")}
           onChange={e => change({ model: e.target.value })} />
         </label>
-        {usesAiKey(config.provider) && <label>API key
-          <input type="password" autoComplete="new-password" maxLength={4096} placeholder={keyConfigured ? 'Saved • leave blank to keep' : 'Paste your API key'}
+        {usesAiKey(config.provider) && <label>{t("API key")}
+          <input type="password" autoComplete="new-password" maxLength={4096} placeholder={keyConfigured ? t("Saved • leave blank to keep") : t("Paste your API key")}
             value={apiKey ?? ''} onChange={e => changeKey(e.target.value || undefined)} />
         </label>}
       </div>
-      {Boolean(status?.models.length) && <label>Discovered models<select value={status!.models.includes(config.model) ? config.model : ''} onChange={e => change({ model: e.target.value })}>
-        <option value="" disabled>Choose a model</option>
+      {Boolean(status?.models.length) && <label>{t("Discovered models")}<select value={status!.models.includes(config.model) ? config.model : ''} onChange={e => change({ model: e.target.value })}>
+        <option value="" disabled>{t("Choose a model")}</option>
         {status!.models.map(model => <option key={model} value={model}>{model}</option>)}
       </select></label>}
       {usesAiKey(config.provider) && keyConfigured && <div className="actions">
         <button type="button" onClick={() => changeKey(apiKey === '' ? undefined : '')}>
-          {apiKey === '' ? 'Undo key removal' : 'Remove saved AI key on save'}
+          {apiKey === '' ? t("Undo key removal") : t("Remove saved AI key on save")}
         </button>
-        {apiKey === '' && <small className="muted">Key removal pending</small>}
-        {apiKey === undefined && <small className="muted">Changing the endpoint host clears the saved key.</small>}
+        {apiKey === '' && <small className="muted">{t("Key removal pending")}</small>}
+        {apiKey === undefined && <small className="muted">{t("Changing the endpoint host clears the saved key.")}</small>}
       </div>}
       {config.provider !== 'local' && <div className="inset form-section">
-        <h3>Cloud AI data sharing</h3>
-        <div className="hint">Matching sends the job text and relevant resume sections: summary, skills, work and education. BestMe excludes dedicated name, email and phone fields; remove any contact details typed into free-text sections. Resume drafting sends summary, skills, work and education only.</div>
-        <label className="check"><input type="checkbox" checked={config.cloudManual} onChange={e => change({ cloudManual: e.target.checked })} />Allow manual matching and resume drafting with this cloud provider</label>
-        <label className="check"><input type="checkbox" checked={config.cloudBackground} onChange={e => change({ cloudBackground: e.target.checked })} />Allow automatic matching and search interpretation with this cloud provider</label>
+        <h3>{t("Cloud AI data sharing")}</h3>
+        <div className="hint">{t("Matching sends the job text and relevant resume sections: summary, skills, work and education. BestMe excludes dedicated name, email and phone fields; remove any contact details typed into free-text sections. Resume drafting sends summary, skills, work and education only.")}</div>
+        <label className="check"><input type="checkbox" checked={config.cloudManual} onChange={e => change({ cloudManual: e.target.checked })} />{t("Allow manual matching and resume drafting with this cloud provider")}</label>
+        <label className="check"><input type="checkbox" checked={config.cloudBackground} onChange={e => change({ cloudBackground: e.target.checked })} />{t("Allow automatic matching and search interpretation with this cloud provider")}</label>
       </div>}
-      <div className="actions"><button type="button" onClick={() => void save(true)}>{busy === 'ai' ? 'Checking…' : 'Save & list models'}</button>
+      <div className="actions"><button type="button" onClick={() => void save(true)}>{busy === 'ai' ? t("Checking…") : t("Save & list models")}</button>
         {status && <span className={status.connected ? 'notice' : 'error'} role="status">{status.connected && status.models.length
-          ? `${status.models.length} models found.${config.model && !status.models.includes(config.model) ? ' The selected model is not listed.' : ''}`
+          ? `${t('Models found')}: ${status.models.length}.${config.model && !status.models.includes(config.model) ? t(" The selected model is not listed.") : ''}`
           : status.detail}</span>}
       </div>
     </section>
     <section className="panel form-section">
-      <h2>Search and background</h2>
-      <label>Brave Search API key (optional)<input type="password" autoComplete="new-password"
+      <h2>{t("Search and background")}</h2>
+      <label>{t("Brave Search API key (optional)")}<input type="password" autoComplete="new-password"
         value={searchKey ?? ''} maxLength={4096} onChange={e => { setSearchKey(e.target.value || undefined); setBraveStatus(undefined) }}
-        placeholder={settings.searchKeyConfigured ? 'Saved • leave blank to keep' : 'Paste your search key'} /></label>
-      <div className="hint">This is separate from your AI provider key. It adds cross-company discovery on public job sites and web search for learning resources. It cannot cover every job site. Company boards and built-in learning resources work without Brave.</div>
-      <div className="hint">Create a Web Search API key in the official Brave dashboard, paste it above, and save. Brave receives search terms and requested skills, never your resume. Avoid personal details in searches. Your Brave plan sets quotas, rate limits, and possible charges.</div>
+        placeholder={settings.searchKeyConfigured ? t("Saved • leave blank to keep") : t("Paste your search key")} /></label>
+      <div className="hint">{t("This is separate from your AI provider key. It adds cross-company discovery on public job sites and web search for learning resources. It cannot cover every job site. Company boards and built-in learning resources work without Brave.")}</div>
+      <div className="hint">{t("Create a Web Search API key in the official Brave dashboard, paste it above, and save. Brave receives search terms and requested skills, never your resume. Avoid personal details in searches. Your Brave plan sets quotas, rate limits, and possible charges.")}</div>
       <div className="actions">
-        <button type="button" onClick={() => { void api.openExternal(braveDashboard).catch(error => setError(String(error))) }}>Open Brave Search API dashboard</button>
+        <button type="button" onClick={() => { void api.openExternal(braveDashboard).catch(error => setError(String(error))) }}>{t("Open Brave Search API dashboard")}</button>
         <button type="button" disabled={!settings.searchKeyConfigured || searchKey !== undefined}
-          onClick={() => void checkBrave()}>{busy === 'brave' ? 'Checking…' : 'Check saved Brave key'}</button>
+          onClick={() => void checkBrave()}>{busy === 'brave' ? t("Checking…") : t("Check saved Brave key")}</button>
       </div>
       <small role="status" className={braveStatus?.state === 'unavailable' ? 'error' : 'muted'}>
-        {searchKey !== undefined ? 'Save settings before testing the changed key.'
-          : braveStatus?.detail ?? (settings.searchKeyConfigured ? 'Configured · connection not checked.' : 'Not configured · Brave web discovery is off.')}
+        {searchKey !== undefined ? t("Save settings before testing the changed key.")
+          : braveStatus?.detail ?? (settings.searchKeyConfigured ? t("Configured · connection not checked.") : t("Not configured · Brave web discovery is off."))}
       </small>
       {settings.searchKeyConfigured && <div className="actions"><button type="button" onClick={() => {
         setSearchKey(searchKey === '' ? undefined : ''); setBraveStatus(undefined)
-      }}>{searchKey === '' ? 'Undo key removal' : 'Remove saved search key on save'}</button>{searchKey === '' && <small className="muted">Key removal pending</small>}</div>}
-      <label className="check"><input type="checkbox" checked={settings.keepRunning} onChange={event => setSettings({ ...settings, keepRunning: event.target.checked })} />Keep BestMe running in the tray or menu bar after closing the window</label>
-      <small className="muted">If you quit or shut down, searches pause and catch up when BestMe restarts.</small>
+      }}>{searchKey === '' ? t("Undo key removal") : t("Remove saved search key on save")}</button>{searchKey === '' && <small className="muted">{t("Key removal pending")}</small>}</div>}
+      <label className="check"><input type="checkbox" checked={settings.keepRunning} onChange={event => setSettings({ ...settings, keepRunning: event.target.checked })} />{t("Keep BestMe running in the tray or menu bar after closing the window")}</label>
+      <small className="muted">{t("If you quit or shut down, searches pause and catch up when BestMe restarts.")}</small>
     </section>
-    <div className="actions"><button className="primary" type="submit">{busy === 'save' ? 'Saving…' : 'Save settings'}</button>
+    <div className="actions"><button className="primary" type="submit">{busy === 'save' ? t("Saving…") : t("Save settings")}</button>
       {message && <span role="status" className="notice">{message}</span>}
     </div>
     {error && <div role="alert" className="error">{error}</div>}

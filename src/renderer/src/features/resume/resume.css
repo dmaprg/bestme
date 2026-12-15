@@ -1,3 +1,82 @@
+.resume-studio { display: flex; align-items: flex-start; }
+.resume-studio .resume-screen { flex: 1; grid-template-columns: minmax(0, 1fr); }
+#template-gallery:not([hidden]) {
+  display: flex;
+  flex: none;
+  position: sticky;
+  top: 16px;
+  height: calc(100vh - 186px);
+  min-height: 280px;
+  min-width: 154px;
+  max-width: calc(100% - 320px);
+}
+.template-divider {
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.template-divider::before { content: ""; width: 4px; height: 58px; border-radius: 3px; background: #a7b6a8; }
+.template-divider:is(:hover, :active, :focus-visible)::before { background: var(--accent); }
+.template-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #e8ede5;
+}
+.template-panel h2 { margin: 0; padding: 9px 10px; display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; font-size: 14px; font-weight: 700; }
+.template-panel h2 span { color: #135bb2; font-weight: 400; white-space: nowrap; }
+.template-scroll { overflow-y: scroll; overscroll-behavior: contain; padding: 5px 10px; scrollbar-color: #809989 transparent; }
+.template-scroll button.template-card {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  font-size: 11px;
+  line-height: 14px;
+  background: white;
+  border: 2px solid transparent;
+  padding: 0 0 3px;
+  margin-bottom: 10px;
+  box-shadow: 0 2px 7px #2031291a;
+}
+.template-scroll button.template-card[aria-pressed=true] { border-color: var(--accent); background: var(--accent); color: white; }
+.template-paper {
+  direction: ltr;
+  display: block;
+  aspect-ratio: 17 / 22;
+  container-type: inline-size;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 6px 6px 0 0;
+  background: white;
+}
+.template-sheet {
+  display: block;
+  pointer-events: none;
+}
+.studio-dialog.template-zoom { width: min(92vw, 820px); max-height: 94vh; padding: 0; background: #edf1ec; }
+.template-zoom > .zoom-page { padding: 0 12px 12px; }
+.zoom-controls { position: sticky; top: 0; z-index: 1; background: #edf1ec; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; overflow-wrap: anywhere; }
+.template-panel .template-import { margin: 0 9px 6px; padding: 5px; }
+.template-panel .template-card { overflow-wrap: anywhere; }
+.template-panel h2 span { white-space: normal; overflow-wrap: anywhere; }
+.template-naming { width: min(92vw, 380px); }
+.template-naming form { display: grid; gap: 12px; }
+.template-naming input { min-width: 0; width: 100%; }
+.zoom-controls strong { margin-right: auto; }
+.skill-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; background: white; border: 1px solid var(--line); border-radius: 8px; }
+.skill-box:focus-within { outline: 2px solid var(--accent); }
+.resume-screen .resume-field .skill-box input { flex: 1 1 115px; min-width: 90px; padding: 4px; border: none; outline: none; }
+.skill-tag { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; overflow-wrap: anywhere; border: 1px solid currentColor; border-radius: 4px; padding: 2px 4px 2px 8px; font-size: 13px; }
+.skill-tag button:not(.nav-item) { color: inherit; padding: 0 3px; font-size: 17px; border: none; background: transparent; }
+#skill-help { color: var(--muted); font-size: 12px; }
+
 .resume-screen,
 .resume-screen .stack {
   display: grid;
@@ -88,6 +167,7 @@
 }
 
 .resume-screen .resume-preview {
+  direction: ltr;
   display: block;
   width: 100%;
   max-width: 210mm;
