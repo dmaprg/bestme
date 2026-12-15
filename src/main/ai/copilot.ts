@@ -5,7 +5,7 @@ import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-export const copilotSignInRequired = 'Sign in using “Open Copilot sign-in terminal”, then check the connection again.'
+export const copilotSignInRequired = 'No Copilot CLI sign-in was found. Run “copilot login” for your desktop user or use “Open Copilot sign-in terminal”, then recheck.'
 export const copilotUnavailable = 'Could not start the bundled GitHub Copilot CLI. Verify the BestMe build includes the CLI for this platform.'
 export const copilotLoginArgs = ['--no-auto-update', 'login', '--device-code'] as const
 
@@ -15,11 +15,11 @@ export function copilotPath(): string {
     process.platform === 'win32' ? 'copilot.exe' : 'copilot')
 }
 
-export function copilotEnvironment(base: NodeJS.ProcessEnv, home: string, generation = false): NodeJS.ProcessEnv {
+export function copilotEnvironment(base: NodeJS.ProcessEnv, home: string, generation = false, reuseCliLogin = false): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(base).filter(([name]) =>
     !/^(?:COPILOT_|GITHUB_|GH_|OTEL_|BASH_ENV$|ENV$|NODE_OPTIONS$)/i.test(name)))
   return {
-    ...env, COPILOT_HOME: home, GH_CONFIG_DIR: join(home, 'gh'), COPILOT_AUTO_UPDATE: 'false',
+    ...env, ...(reuseCliLogin ? {} : { COPILOT_HOME: home }), GH_CONFIG_DIR: join(home, 'gh'), COPILOT_AUTO_UPDATE: 'false',
     COPILOT_DISABLE_LOGIN_SHELL_ENV: 'true', COPILOT_PLUGIN_DIR_ONLY: 'true',
     ...(generation ? { COPILOT_ALLOW_PROCESS_SPAWN: 'false' } : {})
   }

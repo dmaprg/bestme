@@ -1,26 +1,38 @@
 # BestMe AI and Brave Search setup
 
-Open **Settings → AI connection**. Local Ollama is the initial provider, with the
+Open **Settings → AI connections**. Local Ollama is the initial provider, with the
 standard loopback address and no preselected model. BestMe does not silently
 switch to a cloud model if your selected provider is unavailable.
 
-Choose the provider and connection profile you want BestMe to use. You can save
-several named profiles for Ollama or compatible servers, OpenAI-compatible APIs,
-and Anthropic. Each keeps its own endpoint, model, key (if needed), and sharing
+Choose a provider card, then choose or create a named connection profile. Each
+profile keeps its own endpoint, model, key (if needed), and sharing
 preferences. **Save & list models** saves the active connection and queries its
 catalog; it does not send a generation prompt. Pick an available **text chat**
 model, or enter its exact ID when a compatible server does not list models.
-Save again after choosing it. A model listing does not verify how well the
-selected model can produce structured text.
+Save again after choosing it in Settings. Or use the bottom status bar to
+choose a discovered model and save it immediately for the active connection.
+The bar shows the saved connection name and whether its catalog is reachable.
+Use **Check connection** after changes outside BestMe and **View → Status
+Bar** to show or hide the bar. A model listing does not verify how well
+the selected model can produce structured text.
 
 ### Ollama or another local server
 
-1. Install and start [Ollama](https://ollama.com/download) yourself. BestMe does
-   not install, launch, or download models for it.
-2. In your terminal, run `ollama pull qwen2.5:3b` (or choose another text model
-   that fits your hardware).
-3. Keep `http://127.0.0.1:11434/v1` as the API base URL, then use **Save & list
-   models**, choose the pulled model, and save. No API key is needed.
+1. In **Settings → Local AI / Ollama**, choose **Download & run** next to one of
+   the four recommended models. The 2B option needs the least disk space and
+   memory. No terminal or API key is needed.
+2. BestMe reuses Ollama if it is already running. Otherwise it starts an
+   installed copy or downloads and verifies the official Windows/macOS runtime.
+   The initial runtime and model downloads require internet access and several
+   GB of disk space. Progress appears in Settings.
+3. When the model is ready, select **Save settings** to use it in BestMe. On
+   subsequent launches, BestMe can start the saved Ollama connection without
+   downloading it again. It stops only the Ollama process it started.
+
+The runtime downloaded by BestMe stores its models in `local-ai` under the
+BestMe data directory. An existing Ollama service keeps its own storage.
+If the model registry returns HTTP 403, check whether your network permits
+`registry.ollama.ai` or use a model that is already downloaded.
 
 For another server or port, set its OpenAI-compatible base URL (typically
 ending in `/v1`, without `/models` or `/chat/completions`). BestMe sends requests
@@ -52,22 +64,23 @@ You need a GitHub account with Copilot CLI access. An organization's Copilot
 policy can disable CLI access or particular models. BestMe does not require
 an OpenAI or Anthropic key when using GitHub Copilot.
 
-1. Choose **GitHub Copilot subscription** and click **Open Copilot sign-in
-   terminal**. BestMe launches only its bundled CLI's device-code login, not an
-   interactive coding session.
-2. Follow the URL and code shown in the terminal. Authorize the CLI in your
-   browser using the GitHub account with CLI access. The CLI normally uses the
-   OS credential store. If that store is unavailable, the bundled CLI may
-   write its token to BestMe's local Copilot configuration in plaintext.
-3. Return to BestMe and use **Save & list models**. Choose a model, enable only
-   the cloud sharing options you intend to use, and save.
+1. If you have already signed in with `copilot login`, pick **GitHub Copilot**
+   and **Use my existing Copilot CLI login**, then **Save & list models**.
+   The bundled CLI reads the standard Copilot sign-in for your desktop user.
+2. To use a separate account, pick **Use the separate BestMe login**, open the
+   **Copilot sign-in terminal**, and authorize the displayed device code in
+   your browser. The CLI normally uses the OS credential store; if unavailable,
+   it may save the token in plaintext under the local Copilot configuration.
+3. Use **Save & list models** after signing in. The result identifies the login
+   source. Choose a model and enable only the cloud sharing options you intend
+   to use. **Automatic** keeps using the separate BestMe login if present,
+   otherwise tries the existing CLI login.
 
-BestMe keeps a separate Copilot CLI configuration under its app data, ignores
-inherited GitHub tokens, and does not use a `gh` login for inference. Signing in
-to GitHub in a browser, VS Code or the ordinary Copilot CLI is not a substitute
-for this setup. Copilot is a cloud service and may use your plan allowance or
-incur plan charges. BestMe disables Copilot agent tools and session sync; the
-CLI may still maintain local session data in its app data folder.
+BestMe ignores inherited GitHub tokens and does not use a `gh` login for
+inference. A browser or VS Code login alone is not a Copilot CLI login.
+Copilot may use your plan allowance or incur plan charges. BestMe disables
+Copilot agent tools and session sync; the CLI may still maintain local data
+under its selected Copilot configuration.
 
 If models cannot be listed after sign-in, retry the connection and verify your
 GitHub account, network, plan, and organization policy. The bundled CLI is

@@ -5,6 +5,22 @@
   padding: 0;
 }
 
+.ai-settings-intro { margin: 0; }
+.provider-cards { display: grid; gap: 8px; }
+.provider-card { border: 1px solid var(--line); border-radius: 9px; background: #fafbf6; min-width: 0; }
+.provider-card-active { border-color: #9eb8a1; background: #f5f8ef; }
+.provider-choice { display: flex; align-items: center; gap: 9px; padding: 11px 12px; cursor: pointer; }
+.provider-choice input { accent-color: var(--accent); margin: 0; }
+.provider-choice .pill { margin-left: auto; }
+.provider-options { padding: 0 12px 12px; }
+
+.ollama-setup p { margin: 0; }
+.ollama-models { display: grid; gap: 7px; }
+.ollama-model { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+.ollama-model strong, .ollama-model small { font-size: 13px; }
+.ollama-model small { color: var(--muted); }
+.ollama-setup progress { width: 100%; accent-color: var(--accent); }
+
 .settings-steps {
   margin: 0;
   padding-inline-start: 1.4rem;

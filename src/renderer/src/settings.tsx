@@ -1,24 +1,30 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ollamaEndpoint } from '../../core/ollama'
 import {
-  defaultAiEndpoints, defaultAiProfiles, maxAiProfiles, newAiConfig, providers, usesAiKey,
+  activeAiProfile, defaultAiEndpoints, defaultAiProfiles, maxAiProfiles, newAiConfig, providerNames, providers, usesAiKey,
   type AiProfile, type AiProfiles, type AiStatus, type Provider, type Settings, type SettingsInput
 } from '../../core/settings'
 import type { BestMeApi } from '../../shared/api'
+import { OllamaSetup } from './ollama-setup'
 import './settings.css'
 
-const providerChoices: Record<Provider, { label: string; description: string }> = {
-  local: { label: 'Local Ollama / OpenAI-compatible', description: 'Install and run Ollama yourself, then pull a text model (for example, ollama pull qwen2.5:3b). BestMe does not install or start Ollama. For another trusted local server, use its OpenAI-compatible API base URL, typically ending in /v1. BestMe sends data directly to that address; it is only local if the server is local.' },
-  openai: { label: 'OpenAI-compatible API', description: 'Use an API key from the service that owns this URL and select a text chat model. ChatGPT and other web subscriptions do not include separate API billing.' },
-  anthropic: { label: 'Anthropic API', description: 'Use an Anthropic Console API key and a Claude model available to that API account. A Claude web subscription does not include API usage.' },
-  copilot: { label: 'GitHub Copilot subscription', description: 'Use the bundled GitHub Copilot CLI with a GitHub account that has Copilot CLI access. No API key is needed. Available models and usage limits depend on your plan and organization policy.' }
+const providerChoices: Record<Provider, string> = {
+  local: 'Set up Ollama below, or connect to a trusted OpenAI-compatible server using the advanced settings. Processing stays local only when both the server and model are local.',
+  openai: 'Connect to OpenAI or another service that supports OpenAI Chat Completions. Use an API key from that service. ChatGPT web subscriptions are separate from API billing.',
+  anthropic: 'Use an Anthropic Console API key and a Claude text model. A Claude web subscription does not include API usage.',
+  copilot: 'Use your GitHub Copilot subscription through the bundled CLI. No API key is needed. Available models depend on your plan and organization policy.'
 }
 const braveDashboard = 'https://api-dashboard.search.brave.com/'
 type BraveStatus = Awaited<ReturnType<BestMeApi['checkBraveSearch']>>
 
-export function SettingsScreen({ api }: { api: BestMeApi }) {
-  const [settings, setSettings] = useState<Settings>()
-  const [aiProfiles, setProfiles] = useState<AiProfiles>()
-  const [activeProvider, setActiveProvider] = useState<Provider>('local')
+export function SettingsScreen({ api, savedSettings, onSaved }: {
+  api: BestMeApi
+  savedSettings: Settings
+  onSaved: (settings: Settings) => Promise<AiStatus>
+}) {
+  const [keepRunning, setKeepRunning] = useState(savedSettings.keepRunning)
+  const [aiProfiles, setProfiles] = useState<AiProfiles>(() => savedSettings.aiProfiles ?? defaultAiProfiles(savedSettings.ai))
+  const [activeProvider, setActiveProvider] = useState<Provider>(savedSettings.ai.provider)
   const [apiKeyUpdates, setApiKeyUpdates] = useState<NonNullable<SettingsInput['apiKeyUpdates']>>({})
   const [searchKey, setSearchKey] = useState<string>()
   const [status, setStatus] = useState<AiStatus>()
@@ -26,34 +32,33 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
   const [busy, setBusy] = useState<'save' | 'ai' | 'brave' | 'copilot'>()
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const previousSettings = useRef(savedSettings)
   useEffect(() => {
-    let active = true
-    api.getSettings().then(value => {
-      if (!active) return
-      setSettings(value)
-      setProfiles(value.aiProfiles ?? defaultAiProfiles(value.ai))
-      setActiveProvider(value.ai.provider)
-    })
-      .catch(error => { if (active) setError(String(error)) })
-    return () => { active = false }
-  }, [api])
-  if (!settings || !aiProfiles) return <p role={error ? 'alert' : 'status'}>{error || 'Loading settings…'}</p>
+    const before = activeAiProfile(previousSettings.current)
+    const after = activeAiProfile(savedSettings)
+    previousSettings.current = savedSettings
+    // A status bar model change should not erase any unsaved connection edits.
+    if (before.id === after.id && before.model !== after.model) {
+      setProfiles(value => ({ ...value, profiles: value.profiles.map(profile =>
+        profile.id === before.id && profile.model === before.model ? { ...profile, model: after.model } : profile) }))
+    }
+  }, [savedSettings])
+  const settings = savedSettings
   const profileId = aiProfiles.selected[activeProvider]
   const config = aiProfiles.profiles.find(profile => profile.id === profileId)!
-  const provider = providerChoices[config.provider]
   const apiKey = apiKeyUpdates[profileId]
   const keyConfigured = settings.configuredAiProfileIds?.includes(profileId)
     ?? (settings.ai.provider === activeProvider && settings.apiKeyConfigured)
 
   function change(patch: Partial<AiProfile>) {
     // An edited destination requires an explicit sharing decision.
-    const updated = 'endpoint' in patch && activeProvider !== 'local'
-      ? { ...patch, cloudManual: false, cloudBackground: false }
+    const updated = 'endpoint' in patch
+      ? activeProvider === 'local' ? { managedLocal: false, ...patch } : { ...patch, cloudManual: false, cloudBackground: false }
       : patch
     setProfiles(previous => previous && ({
       ...previous, profiles: previous.profiles.map(profile => profile.id === profileId ? { ...profile, ...updated } : profile)
     }))
-    if ('endpoint' in patch) setStatus(undefined)
+    if ('endpoint' in patch || 'copilotLogin' in patch) setStatus(undefined)
   }
   function selectProfile(id: string) {
     setProfiles(previous => previous && ({ ...previous, selected: { ...previous.selected, [activeProvider]: id } }))
@@ -61,7 +66,8 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
     setMessage('')
   }
   function addProfile() {
-    const profile: AiProfile = { ...newAiConfig(activeProvider), id: crypto.randomUUID(), name: 'New connection' }
+    const num = aiProfiles.profiles.filter(item => item.provider === activeProvider).length + 1
+    const profile: AiProfile = { ...newAiConfig(activeProvider), id: crypto.randomUUID(), name: `${providerNames[activeProvider]} ${num}` }
     setProfiles(previous => previous && ({
       selected: { ...previous.selected, [activeProvider]: profile.id }, profiles: [...previous.profiles, profile]
     }))
@@ -87,21 +93,22 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
     setStatus(undefined)
   }
   async function save(check: boolean) {
-    if (!settings || !aiProfiles) return
     setBusy(check ? 'ai' : 'save'); setError(''); setMessage('')
     if (check) setStatus(undefined)
     try {
-      const saved = await api.saveSettings({ aiProfiles, ai: config, keepRunning: settings.keepRunning, apiKeyUpdates, searchKey })
-      setSettings(saved); setProfiles(saved.aiProfiles ?? defaultAiProfiles(saved.ai))
+      const saved = await api.saveSettings({ aiProfiles, ai: config, keepRunning, apiKeyUpdates, searchKey })
+      setProfiles(saved.aiProfiles ?? defaultAiProfiles(saved.ai))
       setApiKeyUpdates({}); setSearchKey(undefined)
       setMessage('Settings saved on this device.')
-      if (check) setStatus(await api.checkAi())
+      const checking = onSaved(saved)
+      if (check) setStatus(await checking)
     } catch (error) { setError(String(error)) } finally { setBusy(undefined) }
   }
   async function openCopilot() {
     setBusy('copilot'); setError(''); setMessage(''); setStatus(undefined)
     try {
       await api.openCopilotLogin()
+      if (config.copilotLogin === 'cli') change({ copilotLogin: 'bestme' })
       setMessage('Complete GitHub sign-in in the terminal, then use Save & list models.')
     } catch (error) { setError(String(error)) } finally { setBusy(undefined) }
   }
@@ -114,14 +121,19 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
   return <form onSubmit={submit}>
     <fieldset className="settings-fields stack" disabled={Boolean(busy)} aria-busy={Boolean(busy)} aria-label="BestMe settings">
     <section className="panel form-section">
-      <h2>AI connection</h2>
-      <label>Active provider<select value={activeProvider} onChange={event => {
-        setActiveProvider(event.target.value as Provider)
-        setStatus(undefined); setMessage('')
-      }}>
-        {providers.map(id => <option key={id} value={id}>{providerChoices[id].label}</option>)}
-      </select></label>
-      <div className="hint">{provider.description}</div>
+      <h2>AI connections</h2>
+      <p className="hint ai-settings-intro">Select the AI BestMe should use. Save your choice, then switch models from the status bar.</p>
+      <div className="provider-cards" role="group" aria-label="AI providers">
+      {providers.map(id => <section key={id} className={`provider-card ${activeProvider === id ? 'provider-card-active' : ''}`}>
+        <label className="provider-choice">
+          <input type="radio" name="ai-provider" checked={activeProvider === id} onChange={() => {
+            setActiveProvider(id); setStatus(undefined); setMessage('')
+          }} />
+          <span>{providerNames[id]}</span>
+          {settings.ai.provider === id && <small className="pill">In use</small>}
+        </label>
+      {activeProvider === id && <div className="form-section provider-options">
+      <div className="hint">{providerChoices[id]}</div>
       <div className="fields">
         <label>Connection profile<select value={profileId} onChange={event => selectProfile(event.target.value)}>
           {aiProfiles.profiles.filter(item => item.provider === config.provider).map(item =>
@@ -130,19 +142,26 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
         <label>Profile name<input required maxLength={80} value={config.name} onChange={e => change({ name: e.target.value })} /></label>
       </div>
       <div className="actions">
-        {activeProvider !== 'copilot' && <button type="button" disabled={aiProfiles.profiles.length >= maxAiProfiles} onClick={addProfile}>New profile</button>}
+        <button type="button" disabled={aiProfiles.profiles.length >= maxAiProfiles} onClick={addProfile}>New profile</button>
         {profileId !== activeProvider && <button type="button" onClick={removeProfile}>Delete this profile on save</button>}
         <small className="muted">{activeProvider === 'copilot'
-          ? 'Models and consent are saved here; sign-in is shared for BestMe.'
+          ? 'Each profile remembers its model, sign-in source, and sharing preferences.'
           : aiProfiles.profiles.length >= maxAiProfiles ? `Profile limit reached (${maxAiProfiles}).`
             : 'Each profile remembers its endpoint, model, key, and sharing preferences.'}</small>
       </div>
+      {activeProvider === 'local' && <OllamaSetup api={api} key={profileId} model={config.model}
+        onPrepared={model => change({ endpoint: ollamaEndpoint, model, managedLocal: true })} />}
       {activeProvider === 'copilot' && <div className="inset form-section">
-        <h3>Sign in to GitHub Copilot</h3>
+        <h3>GitHub Copilot sign-in</h3>
+        <label>Sign-in source<select value={config.copilotLogin ?? 'auto'}
+          onChange={e => change({ copilotLogin: e.target.value as AiProfile['copilotLogin'] })}>
+          <option value="auto">Automatic (BestMe login or existing CLI login)</option>
+          <option value="cli">Use my existing Copilot CLI login</option>
+          <option value="bestme">Use the separate BestMe login</option>
+        </select></label>
         <ol className="settings-steps">
-          <li>Open the sign-in terminal and follow the GitHub device-code instructions. Use the account that has Copilot CLI access.</li>
-          <li>Keep BestMe open until sign-in finishes, especially with the portable Windows app.</li>
-          <li>Return here, use Save &amp; list models, select a model, and save again.</li>
+          <li>If you already ran <code>copilot login</code>, choose the existing CLI login and use Save &amp; list models.</li>
+          <li>For a separate BestMe login, open the sign-in terminal below and follow the GitHub device-code instructions. Keep BestMe open while you sign in.</li>
         </ol>
         <div className="actions"><button type="button" onClick={() => void openCopilot()}>
           {busy === 'copilot' ? 'Opening terminal…' : 'Open Copilot sign-in terminal'}
@@ -176,9 +195,10 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
         <label className="check"><input type="checkbox" checked={config.cloudBackground} onChange={e => change({ cloudBackground: e.target.checked })} />Allow automatic matching and search interpretation with this cloud provider</label>
       </div>}
       <div className="actions"><button type="button" onClick={() => void save(true)}>{busy === 'ai' ? 'Checking…' : 'Save & list models'}</button>
-        {status && <span className={status.connected ? 'notice' : 'error'} role="status">{status.connected && status.models.length
-          ? `${status.models.length} models found.${config.model && !status.models.includes(config.model) ? ' The selected model is not listed.' : ''}`
-          : status.detail}</span>}
+        {status && <span className={status.connected ? 'notice' : 'error'} role="status">{status.detail}</span>}
+      </div>
+      </div>}
+      </section>)}
       </div>
     </section>
     <section className="panel form-section">
@@ -200,7 +220,7 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
       {settings.searchKeyConfigured && <div className="actions"><button type="button" onClick={() => {
         setSearchKey(searchKey === '' ? undefined : ''); setBraveStatus(undefined)
       }}>{searchKey === '' ? 'Undo key removal' : 'Remove saved search key on save'}</button>{searchKey === '' && <small className="muted">Key removal pending</small>}</div>}
-      <label className="check"><input type="checkbox" checked={settings.keepRunning} onChange={event => setSettings({ ...settings, keepRunning: event.target.checked })} />Keep BestMe running in the tray or menu bar after closing the window</label>
+      <label className="check"><input type="checkbox" checked={keepRunning} onChange={event => setKeepRunning(event.target.checked)} />Keep BestMe running in the tray or menu bar after closing the window</label>
       <small className="muted">If you quit or shut down, searches pause and catch up when BestMe restarts.</small>
     </section>
     <div className="actions"><button className="primary" type="submit">{busy === 'save' ? 'Saving…' : 'Save settings'}</button>

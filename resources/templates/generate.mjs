@@ -1,8 +1,8 @@
 import { app, BrowserWindow } from 'electron'
 import { writeFile } from 'node:fs/promises'
-import { emptyResume, renderResumeHtml } from '../../src/core/resume.ts'
+import { emptyResume, renderResumeHtml, resumeTemplates, resumeTemplateSample } from '../../src/core/resume.ts'
 
-const samples = [
+const originalSamples = [
   ['classic-en.pdf', {
     ...emptyResume(),
     title: 'Product Operations Manager',
@@ -61,6 +61,10 @@ const samples = [
     }]
   }]
 ]
+const newSamples = resumeTemplates.slice(2).map(({ id, filename }) => [filename, resumeTemplateSample(id)])
+const samples = process.argv.includes('--designs-only')
+  ? resumeTemplates.filter(template => 'design' in template).map(({ id, filename }) => [filename, resumeTemplateSample(id)])
+  : process.argv.includes('--new-only') ? newSamples : [...originalSamples, ...newSamples]
 
 void app.whenReady().then(async () => {
   const window = new BrowserWindow({

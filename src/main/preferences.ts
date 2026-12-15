@@ -2,7 +2,7 @@ import { safeStorage } from 'electron'
 import type { Store } from './database'
 import {
   aiConfigSchema, defaultAiConfig, defaultAiProfiles, providers, usesAiKey,
-  type AiProfiles, type Provider, type Settings, type SettingsInput
+  type AiProfiles, type ModelSelection, type Provider, type Settings, type SettingsInput
 } from '../core/settings'
 import { providerUrl } from './ai/endpoint'
 import { braveLinks } from './jobs/brave'
@@ -60,6 +60,17 @@ export class Preferences {
       return decrypt(encryptedKeys[selected[name]])
     }
     return undefined
+  }
+
+  selectAiModel({ profileId, model }: ModelSelection): Settings {
+    const state = this.aiState()
+    if (state.selected[state.activeProvider] !== profileId) {
+      throw new Error('The active AI connection changed. Open the model list again.')
+    }
+    this.store.setPreference(aiStatePreference, {
+      ...state, profiles: state.profiles.map(profile => profile.id === profileId ? { ...profile, model } : profile)
+    } satisfies AiState)
+    return this.get()
   }
 
   save(input: SettingsInput): Settings {

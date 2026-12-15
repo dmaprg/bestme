@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { load, type CheerioAPI } from "cheerio";
+import { createRequire } from "node:module";
+import type { CheerioAPI, load } from "cheerio";
 import { jobSchema, type Job } from "../../core/jobs.js";
 import { publicUrl } from "./http.js";
 
@@ -14,8 +15,12 @@ export const number = (value: unknown): number | undefined =>
 export const identifier = (value: unknown): string | undefined =>
   string(value) || (typeof value === "number" && Number.isSafeInteger(value) ? String(value) : undefined);
 
+const require = createRequire(import.meta.url);
+// The parser is only needed when a job or learning page is actually opened.
+export const loadHtml: typeof load = (...args) => (require("cheerio") as typeof import("cheerio")).load(...args);
+
 export function plainText(html: string): string {
-  const $ = load(html, {}, false);
+  const $ = loadHtml(html, {}, false);
   $("script,style,noscript,template,svg,iframe").remove();
   $("br").replaceWith("\n");
   $("p,li,div,section,blockquote,h1,h2,h3,h4,dd,dt,tr").append("\n");
@@ -128,7 +133,7 @@ function validJob(data: Job): Job | undefined {
 
 export function parseEmployerPage(html: string, fetched: URL, authorized: (url: URL) => boolean, verifiedEmployer: boolean,
   policy?: { acceptsApplication: (url: URL) => boolean; requirePublisherUrl: boolean }): Job | undefined {
-  const $ = load(html);
+  const $ = loadHtml(html);
   if (/^(?:just a moment|access denied|request blocked|verify (?:that )?you are human|sign[ -]?in|log[ -]?in)[.!…\s]*$/i.test($("title").first().text().trim())) return;
   const postings = linkedData($).filter(item => typeIs(item, "JobPosting"));
   const samePage = postings.filter(item => {

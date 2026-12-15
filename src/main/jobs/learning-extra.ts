@@ -1,8 +1,7 @@
-import { load } from 'cheerio'
 import type { LearningResource } from '../../core/jobs'
 import { boundedMap, braveLinks } from './brave'
 import { type PublicFetch, publicUrl } from './http'
-import { array, date, linkedData, number, record, string, typeIs } from './parse'
+import { array, date, linkedData, loadHtml, number, record, string, typeIs } from './parse'
 import { createRobotsGate } from './robots'
 
 const fold = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[\s_-]+/g, ' ').trim()
@@ -78,7 +77,7 @@ function publicTrainingUrl(url: URL) {
 export function verifiedInPerson(html: string, url: URL, skill: string, location: string, asOf: string): LearningResource | undefined {
   const city = location.trim().split(',')[0].trim()
   if (!city || !publicTrainingUrl(url)) return undefined
-  for (const event of linkedData(load(html))) {
+  for (const event of linkedData(loadHtml(html))) {
     if (!typeIs(event, 'Event', 'EducationEvent', 'CourseInstance') || /cancelled|postponed|movedonline/i.test(string(event.eventStatus))) continue
     const venue = record(event.location)
     const address = record(venue.address)

@@ -39,4 +39,13 @@ describe('AI provider boundaries', () => {
     expect(() => providerUrl({ ...defaultAiConfig, endpoint: 'http://user:pass@127.0.0.1:11434/' })).toThrow()
     expect(parseModelJson('```json\n{"score":0}\n```')).toEqual({ score: 0 })
   })
+
+  it('distinguishes an empty managed Ollama catalog from a broken model API', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ object: 'list', data: null })))
+    const service = new AiService()
+    await expect(service.status({ ...defaultAiConfig, managedLocal: true })).resolves.toMatchObject({
+      connected: true, models: []
+    })
+    await expect(service.status(defaultAiConfig)).resolves.toMatchObject({ connected: false })
+  })
 })

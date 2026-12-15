@@ -1,17 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  emptyResume, parseResumeText, renderResumePreview, resumeTemplates, type Resume, type ResumeVersion
+  emptyResume, parseResumeText, renderResumePreview, resumeLanguages, resumeLanguageSchema, resumeTemplateKey,
+  resumeTemplateLabel, templateSelection, type Resume, type ResumeVersion, type TemplateCard
 } from '../../../../core/resume'
+import type { BestMeApi } from '../../../../shared/api'
+import { TemplateGallery } from './TemplateGallery'
 import './resume.css'
 
-type ResumeApi = {
-  listResumes(): Promise<ResumeVersion[]>
-  saveResume(input: { resumeId?: string; resume: Resume }): Promise<ResumeVersion>
-  importResume(): Promise<Resume | null>
-  exportResume(resume: Resume): Promise<boolean>
-  saveTemplateSample(template: Resume['template']): Promise<boolean>
-  suggestResume(resume: Resume): Promise<string>
-}
+type ResumeApi = Pick<BestMeApi, 'listResumes' | 'saveResume' | 'importResume' | 'exportResume' |
+  'saveTemplateSample' | 'suggestResume' | 'suggestSkills' | 'listTemplates' | 'importTemplate' | 'deleteTemplate'>
 
 const steps = ['Profile', 'Experience', 'Education', 'Preview'] as const
 type Step = typeof steps[number]
@@ -96,13 +93,21 @@ function Entries<T extends { location: string; startDate: string; endDate: strin
   </div>
 }
 
-const versionLabel = (version: ResumeVersion) => {
+const resumeLabel = (resume: Resume) => `${resume.title || resume.name || 'Untitled resume'} [模板: ${resumeTemplateLabel(resume)}]`
+const versionLabel = (version: ResumeVersion, draft?: Resume) => {
   const date = new Date(version.createdAt)
-  return `v${version.version}${Number.isNaN(date.getTime()) ? '' : ` · ${date.toLocaleString()}`}`
+  return `${resumeLabel(draft ? { ...version.resume, template: draft.template, customTemplate: draft.customTemplate } : version.resume)} · v${version.version}${Number.isNaN(date.getTime()) ? '' : ` · ${date.toLocaleString()}`}`
 }
+const aDefault = (templates: TemplateCard[]) => templates[0] ? templateSelection(templates[0].sample) : { template: 'classic' as const, customTemplate: undefined }
 
-export function ResumeScreen({ api }: { api: ResumeApi }) {
+export function ResumeScreen({ api, templatesVisible, templatePaneId, onTemplatesVisible }: {
+  api: ResumeApi
+  templatesVisible: boolean
+  templatePaneId: string
+  onTemplatesVisible: (visible: boolean) => void
+}) {
   const [versions, setVersions] = useState<ResumeVersion[]>([])
+  const [templates, setTemplates] = useState<TemplateCard[]>([])
   const [selected, setSelected] = useState<ResumeVersion>()
   const [draft, setDraft] = useState<Resume>(emptyResume)
   const [step, setStep] = useState<Step>('Profile')
@@ -112,20 +117,32 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
   const [showPaste, setShowPaste] = useState(false)
   const [pastedText, setPastedText] = useState('')
   const [suggestion, setSuggestion] = useState('')
+  const [skillSuggestions, setSkillSuggestions] = useState<string[]>([])
   const suggestionField = useRef<HTMLTextAreaElement>(null)
+  const templatePane = useRef<HTMLElement>(null)
+  const focusTemplateOnOpen = useRef(false)
   const disabled = loading || !!busy
+
+  useEffect(() => {
+    if (templatesVisible && focusTemplateOnOpen.current) {
+      focusTemplateOnOpen.current = false
+      templatePane.current?.focus()
+    }
+  }, [templatesVisible])
 
   useEffect(() => {
     let active = true
     async function loadVersions() {
       try {
-        const saved = sortedVersions(await api.listResumes())
+        const [versions, available] = await Promise.all([api.listResumes(), api.listTemplates()])
         if (!active) return
+        const saved = sortedVersions(versions)
         setVersions(saved)
+        setTemplates(available)
         if (saved[0]) {
           setSelected(saved[0])
           setDraft(saved[0].resume)
-        }
+        } else setDraft({ ...emptyResume(), ...aDefault(available) })
       } catch (error) {
         if (active) setFeedback({ message: error instanceof Error ? error.message : 'Could not load saved resumes.', error: true })
       } finally {
@@ -136,11 +153,17 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
     return () => { active = false }
   }, [api])
 
-  const update = (patch: Partial<Resume>) => setDraft((resume) => ({ ...resume, ...patch }))
+  const update = (patch: Partial<Resume>) => {
+    if ('title' in patch || 'language' in patch) {
+      setSuggestion('')
+      setSkillSuggestions([])
+    }
+    setDraft((resume) => ({ ...resume, ...patch }))
+  }
   const preparedResume = documentFields(draft)
   const hasContent = [draft.title, draft.name, draft.email, draft.phone, draft.location, draft.summary].some((value) => value.trim())
     || !!(preparedResume.skills.length || preparedResume.experience.length || preparedResume.education.length)
-  const dirty = JSON.stringify(preparedResume) !== JSON.stringify(documentFields(selected?.resume ?? emptyResume()))
+  const dirty = JSON.stringify(preparedResume) !== JSON.stringify(documentFields(selected?.resume ?? { ...emptyResume(), ...aDefault(templates) }))
     || !!draft.sourceText && !selected
 
   function canReplaceDraft() {
@@ -152,6 +175,7 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
     setDraft(resume)
     setStep('Profile')
     setSuggestion('')
+    setSkillSuggestions([])
     setFeedback(undefined)
     setShowPaste(false)
   }
@@ -171,7 +195,7 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
   function switchVersion(id: string) {
     if (id === (selected?.id ?? '') || !canReplaceDraft()) return
     const version = versions.find((candidate) => candidate.id === id)
-    replaceDraft(version?.resume ?? emptyResume(), version)
+    replaceDraft(version?.resume ?? { ...emptyResume(), ...aDefault(templates) }, version)
   }
 
   async function importFile() {
@@ -184,7 +208,7 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
         throw error
       }
       if (!imported || !canReplaceDraft()) return
-      replaceDraft(imported)
+      replaceDraft({ ...imported, ...aDefault(templates) })
       if (imported.sourceText) {
         setFeedback({ message: 'File imported. Review the fields and check the extracted text for anything that did not map.' })
       } else {
@@ -196,7 +220,7 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
 
   function importText() {
     if (!pastedText.trim() || !canReplaceDraft()) return
-    replaceDraft(parseResumeText(pastedText))
+    replaceDraft({ ...parseResumeText(pastedText), ...aDefault(templates) })
     setPastedText('')
     setFeedback({ message: 'Text mapped to a new draft. Review each section before saving.' })
   }
@@ -214,16 +238,44 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
   })
 
   const saveSample = () => runAction('Save sample', async () => {
-    if (await api.saveTemplateSample(draft.template)) setFeedback({ message: 'Sample PDF saved.' })
+    const sample = draft.template === 'custom' ? draft.customTemplate! : draft.template
+    if (await api.saveTemplateSample(sample)) setFeedback({ message: 'Sample PDF saved.' })
   })
 
+  async function addTemplate(label: string) {
+    let added = false
+    await runAction('Add template', async () => {
+      const card = await api.importTemplate(label)
+      if (!card) return
+      setTemplates(current => [card, ...current])
+      update(templateSelection(card.sample))
+      setFeedback({ message: `Template “${card.label}” added.` })
+      added = true
+    })
+    return added
+  }
+
+  function removeTemplate(card: TemplateCard) {
+    return runAction('Delete template', async () => {
+      const next = await api.deleteTemplate(card.id)
+      setTemplates(next)
+      if (!selected && resumeTemplateKey(draft) === card.id) update(aDefault(next))
+      setFeedback({ message: `Template “${card.label}” removed from the gallery.` })
+    })
+  }
+
   const suggest = () => runAction('Draft summary', async () => {
-    const text = (await api.suggestResume(preparedResume)).trim()
+    const text = (await api.suggestResume({ title: draft.title.trim(), language: draft.language })).trim()
     if (!text) {
       setFeedback({ message: 'No draft was returned. You can try again or write a summary manually.', error: true })
       return
     }
     setSuggestion(text)
+  })
+
+  const suggestSkills = () => runAction('Suggest skills', async () => {
+    const skills = await api.suggestSkills({ title: draft.title.trim(), language: draft.language })
+    setSkillSuggestions(skills)
   })
 
   async function copySuggestion() {
@@ -249,14 +301,22 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
   }
   const stepIndex = steps.indexOf(step)
 
-  return <div className="resume-screen stack">
+  return <div className="resume-screen">
+    <TemplateGallery templates={templates} selected={resumeTemplateKey(draft)} disabled={disabled} visible={templatesVisible} pane={templatePane}
+      paneId={templatePaneId} onSelect={sample => update(templateSelection(sample))}
+      onImport={addTemplate} onDelete={card => void removeTemplate(card)}>
     <section className="panel stack">
       <div>
         <h2>Resume workspace</h2>
         <p>Start from scratch or import a resume, then edit, preview, and export a PDF.</p>
       </div>
       <div className="actions resume-actions">
-        <button type="button" disabled={disabled} onClick={() => { if (canReplaceDraft()) replaceDraft(emptyResume()) }}>New resume</button>
+        <button type="button" className="primary" aria-controls={templatePaneId}
+          aria-expanded={templatesVisible} onClick={() => {
+            if (templatesVisible) templatePane.current?.focus()
+            else { focusTemplateOnOpen.current = true; onTemplatesVisible(true) }
+          }}>Choose template</button>
+        <button type="button" disabled={disabled} onClick={() => { if (canReplaceDraft()) replaceDraft({ ...emptyResume(), ...aDefault(templates) }) }}>New resume</button>
         <button type="button" disabled={disabled} onClick={() => void importFile()}>Import PDF or DOCX</button>
         <button type="button" disabled={disabled} aria-expanded={showPaste} onClick={() => setShowPaste(!showPaste)}>Paste resume text</button>
       </div>
@@ -265,7 +325,9 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
         <select value={selected?.id ?? ''} disabled={disabled} onChange={(event) => switchVersion(event.target.value)}>
           <option value="">{loading ? 'Loading versions…' : 'New draft'}</option>
           {[...groups].map(([resumeId, group]) => <optgroup key={resumeId} label={group[0].resume.title || group[0].resume.name || 'Untitled resume'}>
-            {group.map((version) => <option key={version.id} value={version.id}>{versionLabel(version)}</option>)}
+            {group.map((version) => <option key={version.id} value={version.id}>
+              {versionLabel(version, version.id === selected?.id ? draft : undefined)}
+            </option>)}
           </optgroup>)}
         </select>
       </label>
@@ -305,16 +367,16 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
             <TextField label="Location" value={draft.location} onChange={(location) => update({ location })} />
             <label className="resume-field">
               <span>Resume language</span>
-              <select value={draft.language} onChange={(event) => update({ language: event.target.value === 'zh' ? 'zh' : 'en' })}>
-                <option value="en">English</option>
-                <option value="zh">中文 (Chinese)</option>
+              <select value={draft.language} onChange={(event) => update({ language: resumeLanguageSchema.parse(event.target.value) })}>
+                {resumeLanguageSchema.options.map(language => <option key={language} value={language}>{resumeLanguages[language].label}</option>)}
               </select>
             </label>
           </div>
-          <TextArea label="Professional summary" value={draft.summary} onChange={(summary) => update({ summary })} />
           <div className="actions resume-actions">
-            <button type="button" disabled={!hasContent} onClick={() => void suggest()}>Suggest a summary draft</button>
+            <button type="button" disabled={!draft.title.trim()} onClick={() => void suggest()}>Suggest a summary draft</button>
+            <button type="button" disabled={!draft.title.trim()} onClick={() => void suggestSkills()}>Suggest skills</button>
           </div>
+          <TextArea label="Professional summary" value={draft.summary} onChange={(summary) => update({ summary })} />
           {suggestion && <div className="stack resume-review">
             <label className="resume-field">
               <span>AI summary draft — review before using</span>
@@ -331,6 +393,15 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
             </div>
           </div>}
           <TextArea label="Skills (one per line)" value={draft.skills.join('\n')} onChange={(skills) => update({ skills: skills.split('\n') })} />
+          {skillSuggestions.length > 0 && <div className="stack resume-review">
+            <p>AI-suggested skills — add only the ones you have.</p>
+            <div className="actions resume-actions">
+              {skillSuggestions.map(skill => <button key={skill} type="button"
+                disabled={draft.skills.some(value => value.trim().normalize('NFKC').toLowerCase() === skill.normalize('NFKC').toLowerCase())}
+                onClick={() => update({ skills: [...normalizeLines(draft.skills), skill] })}>Add {skill}</button>)}
+              <button type="button" onClick={() => setSkillSuggestions([])}>Dismiss skills</button>
+            </div>
+          </div>}
         </>}
         {step === 'Experience' && <Entries
           singular="Experience" entries={draft.experience} create={blankExperience} onChange={(experience) => update({ experience })}
@@ -353,12 +424,7 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
           </>}
         />}
         {step === 'Preview' && <>
-          <label className="resume-field">
-            <span>Template</span>
-            <select value={draft.template} onChange={(event) => update({ template: event.target.value === 'modern' ? 'modern' : 'classic' })}>
-              {resumeTemplates.map((template) => <option key={template.id} value={template.id}>{template.label}</option>)}
-            </select>
-          </label>
+          <p>Template: <strong>{resumeTemplateLabel(draft)}</strong></p>
           {hasContent
             ? <ResumePreview resume={preparedResume} />
             : <p>Add content to see a preview.</p>}
@@ -372,5 +438,6 @@ export function ResumeScreen({ api }: { api: ResumeApi }) {
         {step === 'Preview' && <button type="button" disabled={disabled} onClick={() => void saveSample()}>Save sample PDF</button>}
       </div>
     </section>
+    </TemplateGallery>
   </div>
 }

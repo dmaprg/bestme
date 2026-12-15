@@ -2,7 +2,6 @@ import { lookup } from "node:dns/promises";
 import { isIP, type LookupFunction } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import ipaddr from "ipaddr.js";
-import { Agent, fetch } from "undici";
 
 type Address = { address: string; family: number };
 type Resolve = (hostname: string) => Promise<Address[]>;
@@ -101,6 +100,8 @@ type Transport = (url: URL, signal: AbortSignal, headers: Record<string, string>
   Promise<{ response: WireResponse; dispose: () => Promise<void> }>;
 
 const request: Transport = async (url, signal, headers, pinned) => {
+  const { Agent, fetch } = await import("undici");
+  signal.throwIfAborted();
   // Don't inherit proxy or global dispatcher configuration: the socket must use our pin.
   const dispatcher = new Agent({ connect: { lookup: pinned }, connections: 1 });
   try {

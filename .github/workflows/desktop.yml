@@ -38,11 +38,15 @@ jobs:
       - name: Smoke test the standalone Windows executable
         if: runner.os == 'Windows'
         run: node scripts/windows-portable-smoke.mjs
+      - name: Start BestMe from its Windows shortcut
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\scripts\windows-launch-timing.ps1 .\release\BestMe-Latest.lnk
       - name: Run the Windows desktop workflow tests
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $env:BESTME_EXECUTABLE = Join-Path $PWD 'release/win-unpacked/BestMe.exe'
+          $env:BESTME_EXECUTABLE = Join-Path $PWD 'release/pc-vLatest/win-unpacked/BestMe.exe'
           npm run smoke
       - name: Mount, copy and smoke test on macOS
         if: runner.os == 'macOS'
@@ -59,6 +63,6 @@ jobs:
         with:
           name: bestme-${{ matrix.name }}
           path: |
-            release/BestMe-*-Windows-x64-portable.exe
+            release/pc-vLatest/BestMe-*-Windows-x64-portable.exe
             release/BestMe-*.dmg
           if-no-files-found: error

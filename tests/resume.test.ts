@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { emptyResume, parseResumeText, renderResumeHtml, renderResumePreview, resumeSchema } from '../src/core/resume'
+import { defaultTemplateCards, emptyResume, parseResumeText, renderResumeHtml, renderResumePreview, resumeSchema, resumeTemplates, resumeTemplateSample } from '../src/core/resume'
+import { builtInDesigns } from '../src/core/resume-designs'
 
 describe('resume documents', () => {
   it('creates independent valid drafts and rejects invalid settings or unstructured entries', () => {
@@ -74,7 +75,7 @@ An extra project not represented in the form.`
     expect(parseResumeText('\n  \r\n')).toEqual({ ...emptyResume(), sourceText: '' })
   })
 
-  it('renders two self-contained templates and treats imported or edited fields as text', () => {
+  it('renders self-contained templates and treats imported or edited fields as text', () => {
     const content = {
       ...emptyResume(),
       name: `Name <script>alert("x")</script>`,
@@ -100,5 +101,34 @@ An extra project not represented in the form.`
     expect(modern).toContain('<body class="modern resume-document">')
     expect(modern).toContain('<h2>工作经历</h2>')
     expect(renderResumePreview({ ...content, template: 'modern', language: 'zh' })).toContain('<h2>工作经历</h2>')
+  })
+
+  it('keeps legacy layouts and supplies 12 new templates with seven layout structures', () => {
+    expect(new Set(resumeTemplates.map(item => item.id)).size).toBe(22)
+    expect(new Set(resumeTemplates.map(item => item.filename)).size).toBe(22)
+    expect(defaultTemplateCards).toHaveLength(12)
+    expect(new Set(builtInDesigns.map(item => item.design.layout)).size).toBe(7)
+    for (const { id } of resumeTemplates) {
+      const sample = resumeSchema.parse(resumeTemplateSample(id))
+      const html = renderResumeHtml(sample)
+      expect(html).toContain(`<body class="${id} resume-document`)
+      expect(html).toContain('<h1>Jordan Lee</h1>')
+      expect(renderResumePreview(sample, true)).toContain(`class="${id} resume-document thumbnail`)
+    }
+    const graduate = renderResumeHtml(resumeTemplateSample('graduate'))
+    expect(graduate.indexOf('<h2>Education</h2>')).toBeLessThan(graduate.indexOf('<h2>Experience</h2>'))
+    expect(renderResumeHtml(resumeTemplateSample('canopy'))).toMatch(/design-sidebar-grid"><div class="design-sidebar"/)
+    expect(renderResumeHtml(resumeTemplateSample('summit'))).toMatch(/design-sidebar-grid"><div class="design-career"/)
+    expect(renderResumeHtml(resumeTemplateSample('folio'))).toContain('class="design-columns"')
+  })
+
+  it.each([
+    ['ja', '職務要約'], ['ar', 'الملخص المهني'], ['fr', 'Profil professionnel'], ['de', 'Kurzprofil']
+  ])('renders the %s resume headings and document direction', (language, heading) => {
+    const resume = resumeSchema.parse({ ...emptyResume(), language, summary: 'Test' })
+    for (const html of [renderResumeHtml(resume), renderResumePreview(resume)]) {
+      expect(html).toContain(`lang="${language}"${language === 'ar' ? ' dir="rtl"' : ''}`)
+      expect(html).toContain(`<h2>${heading}</h2>`)
+    }
   })
 })

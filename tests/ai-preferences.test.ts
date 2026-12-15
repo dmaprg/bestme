@@ -90,6 +90,16 @@ describe('SQLite AI preferences', () => {
     expect(prefs.get().ai.endpoint).toBe(openai.endpoint)
   })
 
+  it('updates just the active profile model and leaves keys and consent alone', () => {
+    const saved = prefs.save({ ...prefs.get(), aiProfiles: undefined,
+      ai: { ...newAiConfig('anthropic'), model: 'old', cloudManual: true }, apiKey: 'fixture-key' })
+    expect(() => prefs.selectAiModel({ profileId: 'local', model: 'wrong-profile' })).toThrow('active AI connection changed')
+    const updated = prefs.selectAiModel({ profileId: 'anthropic', model: 'new' })
+    expect(updated.ai).toEqual({ ...saved.ai, model: 'new' })
+    expect(updated.configuredAiProfileIds).toEqual(['anthropic'])
+    expect(prefs.key('anthropic')).toBe('fixture-key')
+  })
+
   it('checks Brave independently with a fixed non-personal query only when configured', async () => {
     await expect(prefs.checkBraveSearch()).resolves.toMatchObject({ state: 'not-configured' })
     expect(brave).not.toHaveBeenCalled()

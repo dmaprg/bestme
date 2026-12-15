@@ -7,6 +7,7 @@ export default defineConfig({
   main: { plugins: [externalizeDepsPlugin({ exclude: ['@github/copilot-sdk'] })] },
   preload: { build: { rollupOptions: { output: { format: 'cjs', entryFileNames: 'index.cjs' } } } },
   renderer: {
+    build: { minify: 'esbuild' },
     plugins: [react(), {
       name: 'bestme-content-policy',
       apply: 'build',

@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PDFParse } from 'pdf-parse'
+import JSZip from 'jszip'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { emptyResume } from '../src/core/resume'
-import { exportResume, importResume } from '../src/main/resume'
+import { emptyResume, resumeTemplates, templateSelection } from '../src/core/resume'
+import { exportResume, importResume, importTemplate, saveTemplateSample } from '../src/main/resume'
 
 const dialogs = vi.hoisted(() => ({ open: vi.fn(), save: vi.fn() }))
 const printer = vi.hoisted(() => ({ create: vi.fn(), load: vi.fn(), print: vi.fn(), destroy: vi.fn() }))
@@ -58,6 +59,7 @@ describe('resume files', () => {
     dialogs.open.mockResolvedValue({ canceled: true, filePaths: [] })
     dialogs.save.mockResolvedValue({ canceled: true })
     await expect(importResume()).resolves.toBeNull()
+    await expect(importTemplate('Test template')).resolves.toBeNull()
     await expect(exportResume(emptyResume())).resolves.toBe(false)
     expect(printer.create).not.toHaveBeenCalled()
   })
@@ -72,11 +74,56 @@ describe('resume files', () => {
     })
   })
 
+  it.each(resumeTemplates.slice(2))('bundles a selectable-text $label PDF sample', async ({ filename }) => {
+    dialogs.open.mockResolvedValue({ canceled: false, filePaths: [samplePath(filename)] })
+    await expect(importResume()).resolves.toMatchObject({
+      name: 'Jordan Lee', language: 'en', skills: expect.arrayContaining(['SQL']),
+      experience: expect.arrayContaining([expect.objectContaining({ company: 'Harbor Studio' })])
+    })
+  })
+
   it('returns a blank editable resume when a scanned PDF has no text layer', async () => {
     const path = join(temp, 'scanned.pdf')
     await writeFile(path, imageOnlyPdf())
     dialogs.open.mockResolvedValue({ canceled: false, filePaths: [path] })
     await expect(importResume()).resolves.toEqual({ ...emptyResume(), sourceText: '' })
+    await expect(importTemplate('A scan')).rejects.toThrow('No selectable text')
+  })
+
+  it('derives a PDF template without copying the original sample text', async () => {
+    dialogs.open.mockResolvedValue({ canceled: false, filePaths: [samplePath('editorial-en.pdf')] })
+    const template = await importTemplate('My PDF template')
+    expect(template).toMatchObject({ label: 'My PDF template', design: { layout: 'linear', headings: 'rule' } })
+    expect(template?.design.accent).not.toBe('#384857')
+    expect(JSON.stringify(template)).not.toMatch(/Jordan Lee|Harbor Studio|example\.com/)
+  })
+
+  it('infers named Word styles, table columns and colour without retaining the contents', async () => {
+    const path = join(temp, 'private.docx')
+    const zip = new JSZip()
+    zip.file('word/document.xml', `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+      <w:p><w:pPr><w:pStyle w:val="Name"/></w:pPr><w:r><w:t>Private Person</w:t></w:r></w:p>
+      <w:tbl><w:tr>
+        <w:tc><w:tcPr><w:tcW w:w="1000"/></w:tcPr><w:p/></w:tc>
+        <w:tc><w:tcPr><w:tcW w:w="4000"/></w:tcPr><w:p/></w:tc>
+      </w:tr></w:tbl></w:body></w:document>`)
+    zip.file('word/styles.xml', `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      <w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="18"/></w:rPr></w:rPrDefault></w:docDefaults>
+      <w:style w:styleId="Name"><w:pPr><w:jc w:val="center"/></w:pPr>
+      <w:rPr><w:rFonts w:ascii="Georgia"/><w:color w:val="904030"/></w:rPr></w:style></w:styles>`)
+    await writeFile(path, await zip.generateAsync({ type: 'nodebuffer' }))
+    dialogs.open.mockResolvedValue({ canceled: false, filePaths: [path] })
+    const template = (await importTemplate('My Word template'))!
+    expect(template.design).toEqual({ layout: 'left', header: 'center', accent: '#904030', font: 'serif', density: 'compact', headings: 'rule' })
+    expect(JSON.stringify(template)).not.toContain('Private Person')
+    dialogs.save.mockResolvedValue({ canceled: false, filePath: join(temp, 'custom.pdf') })
+    printer.print.mockResolvedValue(Buffer.from('pdf'))
+    await expect(saveTemplateSample(template)).resolves.toBe(true)
+    await expect(exportResume({ ...emptyResume(), ...templateSelection(template), name: 'Another Person' })).resolves.toBe(true)
+    const decoded = printer.load.mock.calls.map(([url]) => Buffer.from(url.split(',')[1], 'base64').toString('utf8'))
+    expect(decoded[0]).toContain('<h1>Jordan Lee</h1>')
+    expect(decoded[1]).toContain('<h1>Another Person</h1>')
+    expect(decoded[1]).toContain('layout-left header-center font-serif')
   })
 
   it('extracts DOCX paragraphs and surfaces a paste fallback on unreadable files', async () => {

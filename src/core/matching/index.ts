@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { Job } from '../jobs'
 import { jobSources, looksLikeInstruction, resumeSources, type Source } from './sources'
 
-const languageSchema = z.enum(['en', 'zh'])
+import { resumeLanguageSchema, type ResumeLanguage } from '../resume'
 const priorities = z.enum(['required', 'preferred'])
 const categories = z.enum(['skill', 'experience', 'qualification', 'other'])
 const statuses = z.enum(['met', 'missing', 'contradicted'])
@@ -24,7 +24,6 @@ const decisionSchema = z.object({
 })
 
 type Requirement = z.infer<typeof requirementSchema>
-type Language = z.infer<typeof languageSchema>
 type Status = z.infer<typeof statuses>
 type Citation = { origin: 'job' | 'resume'; path: string; quote: string }
 type Suggestion = { kind: 'learning'; text: string; skill: string } | { kind: 'presentation'; text: string }
@@ -200,7 +199,7 @@ function judgments(output: unknown, requirements: ReturnType<typeof extracted>, 
   return decisions
 }
 
-function explain(language: Language, requirement: Requirement, status: Status): { reason: string; suggestion?: Suggestion } {
+function explain(language: ResumeLanguage, requirement: Requirement, status: Status): { reason: string; suggestion?: Suggestion } {
   const zh = language === 'zh'
   if (status === 'met') return {
     reason: zh ? '以下简历原文支持这项要求。' : 'The cited resume text supports this requirement.',
@@ -238,10 +237,10 @@ function explain(language: Language, requirement: Requirement, status: Status): 
 }
 
 export async function evaluateMatch(
-  input: { resume: unknown; job: Job; language: 'en' | 'zh' },
+  input: { resume: unknown; job: Job; language: ResumeLanguage },
   generate: (system: string, payload: unknown) => Promise<unknown>
 ): Promise<MatchResult> {
-  const language = languageSchema.parse(input.language)
+  const language = resumeLanguageSchema.parse(input.language)
   const job = jobSources(z.string().parse(input.job.description))
   const resume = resumeSources(input.resume)
   const requirements = job.length

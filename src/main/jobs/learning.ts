@@ -1,8 +1,7 @@
-import { load } from "cheerio";
 import type { LearningKind, LearningPrice, LearningResource } from "../../core/jobs.js";
 import { boundedMap, braveLinks } from "./brave.js";
 import type { PublicFetch } from "./http.js";
-import { array, canonicalPage, date, htmlTypes, linkedData, number, plainText, record, string, typeIs } from "./parse.js";
+import { array, canonicalPage, date, htmlTypes, linkedData, loadHtml, number, plainText, record, string, typeIs } from "./parse.js";
 import { createRobotsGate } from "./robots.js";
 
 type CuratedLink = [aliases: string, title: string, url: string, provider: string, kind: LearningKind, outcome: string];
@@ -107,7 +106,7 @@ function providerFor(url: URL): Provider | undefined {
 export function parseLearningPage(html: string, fetched: URL, skill: string, checkedAt = new Date().toISOString()): LearningResource | undefined {
   const provider = providerFor(fetched);
   if (!provider) return;
-  const $ = load(html);
+  const $ = loadHtml(html);
   const records = linkedData($);
   const material = records.find(item => typeIs(item, "Course", "LearningResource", "HowTo", "TechArticle", "Article")) ?? {};
   const heading = string($("main h1, article h1, h1").first().text());

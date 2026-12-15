@@ -10,7 +10,7 @@ const cli = vi.hoisted(() => ({
   forceStop: vi.fn(),
   createSession: vi.fn()
 }))
-const construct = vi.hoisted(() => vi.fn(function () { return cli }))
+const construct = vi.hoisted(() => vi.fn(function (_options: { env: NodeJS.ProcessEnv }) { return cli }))
 vi.mock('@github/copilot-sdk', () => ({ CopilotClient: construct }))
 vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => '/fixture/app', getPath: () => '/fixture/app-data' }
@@ -55,7 +55,24 @@ describe('Copilot sign-in and status', () => {
     })
     expect(cli.listModels).not.toHaveBeenCalled()
     expect(cli.createSession).not.toHaveBeenCalled()
-    expect(cli.forceStop).toHaveBeenCalledOnce()
+    expect(cli.forceStop).toHaveBeenCalledTimes(2)
+  })
+
+  it('reuses the ordinary CLI login if BestMe has no separate sign-in', async () => {
+    cli.getAuthStatus.mockResolvedValueOnce({ isAuthenticated: false })
+      .mockResolvedValueOnce({ isAuthenticated: true, authType: 'user' })
+    cli.listModels.mockResolvedValue([{ id: 'fixture' }])
+    await expect(new AiService().status(newAiConfig('copilot'))).resolves.toMatchObject({
+      connected: true, models: ['fixture'], detail: expect.stringContaining('existing Copilot CLI login')
+    })
+    expect(construct.mock.calls[0][0].env).toHaveProperty('COPILOT_HOME')
+    expect(construct.mock.calls[1][0].env).not.toHaveProperty('COPILOT_HOME')
+  })
+
+  it('respects an explicit choice of the separate login without falling back', async () => {
+    cli.getAuthStatus.mockResolvedValue({ isAuthenticated: false })
+    await expect(new AiService().status({ ...newAiConfig('copilot'), copilotLogin: 'bestme' })).resolves.toMatchObject({ connected: false })
+    expect(construct).toHaveBeenCalledOnce()
   })
 
   it('rejects GitHub CLI auth for inference even if the SDK reports signed in', async () => {

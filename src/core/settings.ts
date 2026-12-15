@@ -1,10 +1,15 @@
 import { z } from 'zod'
+import { ollamaEndpoint } from './ollama'
 
 export const providers = ['local', 'openai', 'anthropic', 'copilot'] as const
 export type Provider = (typeof providers)[number]
 
+export const providerNames: Record<Provider, string> = {
+  local: 'Local AI / Ollama', openai: 'OpenAI-compatible API', anthropic: 'Anthropic API', copilot: 'GitHub Copilot'
+}
+
 export const defaultAiEndpoints: Record<Provider, string> = {
-  local: 'http://127.0.0.1:11434/v1',
+  local: ollamaEndpoint,
   openai: 'https://api.openai.com/v1',
   anthropic: 'https://api.anthropic.com/v1',
   copilot: ''
@@ -15,13 +20,17 @@ export const aiConfigSchema = z.object({
   endpoint: z.string().trim().max(512),
   model: z.string().trim().max(200),
   cloudManual: z.boolean(),
-  cloudBackground: z.boolean()
+  cloudBackground: z.boolean(),
+  copilotLogin: z.enum(['auto', 'cli', 'bestme']).optional(),
+  managedLocal: z.boolean().optional()
 })
 export type AiConfig = z.infer<typeof aiConfigSchema>
 export function newAiConfig(provider: Provider): AiConfig {
   return { provider, endpoint: defaultAiEndpoints[provider], model: '', cloudManual: false, cloudBackground: false }
 }
 export const defaultAiConfig = newAiConfig('local')
+export const isManagedLocal = (config: AiConfig) => config.provider === 'local'
+  && config.managedLocal === true && config.endpoint.replace(/\/+$/, '') === ollamaEndpoint
 export const usesAiKey = (provider: Provider): boolean => provider === 'openai' || provider === 'anthropic'
 
 const profileId = z.union([z.enum(providers), z.uuid()])
@@ -45,7 +54,7 @@ export type AiProfiles = z.infer<typeof aiProfilesSchema>
 export function defaultAiProfiles(legacy: AiConfig = defaultAiConfig): AiProfiles {
   return {
     profiles: providers.map(provider => ({
-      ...(legacy.provider === provider ? legacy : newAiConfig(provider)), id: provider, name: 'Default'
+      ...(legacy.provider === provider ? legacy : newAiConfig(provider)), id: provider, name: providerNames[provider]
     })),
     selected: { local: 'local', openai: 'openai', anthropic: 'anthropic', copilot: 'copilot' }
   }
@@ -66,6 +75,15 @@ export type Settings = Omit<SettingsInput, 'apiKey' | 'apiKeyUpdates' | 'searchK
   configuredAiProfileIds?: string[]
   searchKeyConfigured: boolean
 }
+export function activeAiProfile(settings: Settings): AiProfile {
+  const { ai } = settings
+  const selected = settings.aiProfiles?.selected[ai.provider]
+  return settings.aiProfiles?.profiles.find(profile => profile.id === selected)
+    ?? { ...ai, id: ai.provider, name: providerNames[ai.provider] }
+}
+
+export const modelSelectionSchema = z.object({ profileId, model: z.string().trim().min(1).max(200) })
+export type ModelSelection = z.infer<typeof modelSelectionSchema>
 export type AiStatus = { connected: boolean; models: string[]; detail: string; selectedModelAvailable?: boolean }
 
 export const searchScopeSchema = z.enum(['any-company', 'monitored-only'])
