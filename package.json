@@ -1,7 +1,7 @@
 {
   "name": "bestme",
   "productName": "BestMe",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "A local-first resume and job discovery workspace",
   "author": "BestMe contributors",
   "private": true,
@@ -14,6 +14,7 @@
     "test": "vitest run",
     "build": "npm run typecheck && npm test && electron-vite build",
     "smoke": "node scripts/desktop-smoke.mjs",
+    "release:win": "node scripts/release-win.mjs",
     "package:win": "npm run build && electron-builder --win --x64 --publish never",
     "package:win:installer": "npm run build && electron-builder --win nsis --x64 --publish never",
     "package:mac:x64": "npm run build && electron-builder --mac --x64 --publish never",
@@ -47,5 +48,6 @@
     "typescript": "^5.9.2",
     "vite": "^7.1.7",
     "vitest": "^4.0.18"
-  }
+  },
+  "releasedAt": "2026-12-26T03:31:51.285Z"
 }

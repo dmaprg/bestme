@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -6,6 +6,8 @@ import type { BoardSource, Job } from '../src/core/jobs'
 import { emptyResume } from '../src/core/resume'
 import { defaultAiConfig } from '../src/core/settings'
 import type { AiService } from '../src/main/ai'
+import { AiUnavailableError } from '../src/main/ai/endpoint'
+import { reviewResume } from '../src/main/ai/review'
 import { Store } from '../src/main/database'
 import type { Preferences } from '../src/main/preferences'
 import { Workflows } from '../src/main/workflows'
@@ -20,6 +22,11 @@ const job: Job = {
 const second: Job = {
   ...job, id: 'greenhouse-fixture-2', title: 'Platform engineer II',
   description: 'Requirements\nTerraform required.', url: 'https://example.com/fixture/platform-2', requisitionId: 'REQ-2'
+}
+
+const reviewFields = {
+  employerNeeds: '服务可靠性', candidateProfile: '平台开发', eligibility: '年限待确认',
+  ats: '工具仅见于技能表', priorities: ['前移交付成果']
 }
 
 const config = {
@@ -52,6 +59,77 @@ function model() {
 afterEach(() => vi.useRealTimers())
 
 describe('job archive and durable workflows', () => {
+  it('retries only a failed manual request and keeps the draft if the evidence service stays unavailable', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'bestme-503-'))
+    const store = new Store(':memory:')
+    try {
+      const resume = store.saveResume({ ...emptyResume(), title: 'Developer', skills: ['Kubernetes'] })
+      const rating = { score: 70, reason: '有相关实践。' }
+      const generate = vi.fn()
+        .mockRejectedValueOnce(new AiUnavailableError('1'))
+        .mockResolvedValueOnce({ ...reviewFields, questions: [], technologies: [], draft: 'Developer',
+          ratings: { experience: rating, technology: rating, impact: rating, writing: rating, recruiter: rating } })
+        .mockRejectedValue(new AiUnavailableError(null))
+      const ai = { session: () => ({ label: 'fixture', generate }) } as unknown as AiService
+      const workflow = new Workflows(store, config, ai, vi.fn())
+      vi.useFakeTimers({ toFake: ['setTimeout'] })
+      const pending = workflow.review(resume.id, job, join(root, 'review.txt'))
+      await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1))
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(generate).toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(1500)
+      await expect(pending).resolves.toMatchObject({
+        review: { draft: 'Developer', total: 70 }, evidenceError: expect.stringContaining('原文证据匹配')
+      })
+      expect(generate).toHaveBeenCalledTimes(4)
+      await expect(workflow.match(resume.id, job, 'background')).rejects.toThrow('503')
+      expect(generate).toHaveBeenCalledTimes(5)
+      generate.mockRejectedValueOnce(new AiUnavailableError('90'))
+      await expect(workflow.match(resume.id, job, 'manual')).rejects.toThrow('延后重试')
+      expect(generate).toHaveBeenCalledTimes(6)
+    } finally {
+      store.close()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reloads the review prompt, includes late evidence and rejects invalid scores and unsupported technologies', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'bestme-review-'))
+    const path = join(root, 'prompts', 'resume-match.txt')
+    const resume = { ...emptyResume(), email: 'private@example.org', sourceText: 'RAW_IMPORT',
+      skills: ['JavaScript'], experience: [{
+        role: 'Developer', company: 'Example', location: '', startDate: '2018', endDate: '2024',
+        highlights: [...Array<string>(201).fill('Delivered services. '.repeat(7)), 'Reduced latency by 30%.']
+      }] }
+    const rating = (score: number) => ({ score, reason: '有交付证据。' })
+    const ratings = { experience: rating(100), technology: rating(83), impact: rating(71), writing: rating(92), recruiter: rating(66) }
+    const response = { ...reviewFields, ratings, total: 99, questions: ['是否使用过 Kubernetes？'],
+      draft: 'Developer\nReduced latency by 30%.', technologies: ['JavaScript'] }
+    const generate = vi.fn(async (_system: string, _payload: unknown) => response)
+    try {
+      const longJob = { ...job, description: 'Platform responsibilities.\n'.repeat(1100) + 'Incident response required.' }
+      const first = await reviewResume(resume, longJob, path, generate)
+      expect(first.draft).toBe(response.draft)
+      expect(first.total).toBe(79.1)
+      expect(first.breakdown.map(item => item.points)).toEqual([10, 24.9, 28.4, 9.2, 6.6])
+      expect(first.breakdown.reduce((sum, item) => sum + item.weight, 0)).toBe(100)
+      expect(generate.mock.calls[0]![0]).toContain(readFileSync(path, 'utf8').trim())
+      const sent = JSON.stringify(generate.mock.calls[0]![1])
+      expect(sent).toContain('Reduced latency by 30%.')
+      expect(sent).toContain('Incident response required.')
+      expect(sent).not.toMatch(/RAW_IMPORT|private@example/)
+      writeFileSync(path, '侧重服务稳定性')
+      await reviewResume(resume, job, path, generate)
+      expect(generate.mock.calls[1]![0]).toContain('侧重服务稳定性')
+      generate.mockResolvedValueOnce({ ...response, ratings: { ...ratings, impact: rating(101) } })
+      await expect(reviewResume(resume, job, path, generate)).rejects.toThrow('分数无效')
+      generate.mockResolvedValueOnce({ ...response, draft: 'Used Java', technologies: ['Java'] })
+      await expect(reviewResume(resume, job, path, generate)).rejects.toThrow('未核实的技术')
+      writeFileSync(path, ' ')
+      await expect(reviewResume(resume, job, path, generate)).rejects.toThrow('提示词为空')
+    } finally { rmSync(root, { recursive: true, force: true }) }
+  })
+
   it('merges previously separate source identities when a verified record ties them together', () => {
     const store = new Store(':memory:')
     const at = '2026-01-01T10:00:00Z'

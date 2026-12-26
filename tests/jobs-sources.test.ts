@@ -130,6 +130,53 @@ describe("guarded outbound requests", () => {
 });
 
 describe("public publisher discovery", () => {
+  it("imports explicit job metadata and supplemental qualifications without running scripts", async () => {
+    const url = "https://careers.example.com/jobs/engineer";
+    const html = structured({ ...posting, qualifications: ["Use SQL", "Use SQL"], employmentType: ["FULL_TIME"],
+      jobLocationType: "TELECOMMUTE" }) + "<script src='/app.js'></script>";
+    const render = vi.fn();
+    const job = await importPublicJob(async input => ok(input, html), url, false, async () => true, render);
+    expect(job).toMatchObject({ description: "Build services for our product.\nUse SQL", employmentType: "FULL_TIME", workMode: "TELECOMMUTE" });
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("renders only permitted interactive job details and checks resource access", async () => {
+    const url = "https://careers.example.com/jobs/engineer";
+    const shell = "<main></main><script src='/app.js'></script>";
+    const fetch = createPublicFetcher(publicAnswers, async target => ({
+      response: new Response(target.pathname.endsWith(".js") ? "void 0" : shell,
+        { headers: { "content-type": target.pathname.endsWith(".js") ? "text/javascript" : "text/html" } }),
+      dispose: async () => undefined,
+    }), 0);
+    const robots = async (target: URL) => !target.pathname.startsWith("/private");
+    const render = vi.fn<import("../src/main/jobs/render").RenderPosting>(async (page, resource) => {
+      expect(page.text).toBe(shell);
+      await expect(resource(new URL("/app.js", url), ["text/javascript"])).resolves.toMatchObject({ text: "void 0" });
+      for (const path of ["/private.js", "/apply", "https://other.example.com/app.js"]) {
+        await expect(resource(new URL(path, url), ["text/javascript"])).rejects.toThrow("outside the permitted source");
+      }
+      return structured(posting);
+    });
+    await expect(importPublicJob(fetch, url, false, robots, render)).resolves.toMatchObject({ title: posting.title, url });
+    await expect(importPublicJob(fetch, url, true, robots, render)).rejects.toThrow("No individual");
+    await expect(importPublicJob(fetch, url, false, async () => false, render)).rejects.toThrow("robots.txt");
+    await expect(importPublicJob(async input => ok(input, `<title>Access denied</title>${shell}`), url, false, robots, render))
+      .rejects.toThrow("No individual");
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it("extracts one marked detail without navigation or related roles and refuses lists", () => {
+    const url = new URL("https://careers.example.com/jobs/123");
+    const content = `<main><h1 data-automation-id="jobPostingHeader">Analyst</h1>
+      <span data-job-company>Example</span><div data-automation-id="jobPostingDescription">
+      Review business requirements and present monthly results to the product teams.
+      <aside>Other roles</aside></div><a href="/apply">Apply</a></main>`;
+    expect(parseEmployerPage(content, url, () => true, false)).toMatchObject({
+      title: "Analyst", description: "Review business requirements and present monthly results to the product teams.",
+    });
+    expect(parseEmployerPage(content.repeat(2), url, () => true, false)).toBeUndefined();
+  });
+
   it("reads JSON-LD graphs, preserves explicit facts, and ignores foreign canonicals", () => {
     const url = new URL("https://careers.example.com/backend?utm_campaign=x&utm_medium=y");
     const job = parseEmployerPage(`<link rel=canonical href="https://elsewhere.com/fake">${structured({ "@graph": [posting] })}`, url, () => true, false);

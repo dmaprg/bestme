@@ -1,5 +1,13 @@
 # Job Monitor
 
+## Manual URL import in Match a role
+
+Paste a single employer posting URL and choose **Import job**. BestMe first uses supported Greenhouse/Lever APIs or parses JobPosting JSON-LD and job-specific HTML. Review the title and description before matching. Employment type, work mode and pay appear when available. **Edit** creates a manual copy for matching, separate from the original posting and its source history.
+
+Only manual imports can try an isolated Chromium window after static parsing fails. This is limited to eligible public HTTPS job detail pages with scripts. The temporary window receives the checked document, has no BestMe preload or shared login, and may request only bounded same-origin GET scripts and JSON through the public fetcher and robots checks. The render times out after 12 seconds. Sites requiring sign-in, verification, third-party scripts or other unsupported resources may still need manual paste. Scheduled monitoring never launches this renderer.
+
+Run `npm exec -- electron scripts/render-smoke.mjs` from the source checkout to test a simulated dynamic posting without contacting a publisher.
+
 Save a role query, country or countries, optional location, and a resume version. Job Monitor runs on your schedule while BestMe is open or in the tray. **Run now** uses the same discovery settings and works for paused searches. Matching postings go to the archive even if scoring fails or the score is below your notification threshold.
 
 ## What each search covers

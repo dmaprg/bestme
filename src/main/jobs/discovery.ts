@@ -2,8 +2,9 @@ import { isIP } from "node:net";
 import type { Job } from "../../core/jobs.js";
 import { boardPosting, fetchBoardPosting, isBoardHost } from "./boards.js";
 import { boundedMap, braveLinks } from "./brave.js";
-import { publicUrl, type PublicFetch } from "./http.js";
-import { countryFromLocation, htmlTypes, parseEmployerPage } from "./parse.js";
+import { PublicFetchError, publicUrl, type PublicFetch } from "./http.js";
+import { countryFromLocation, htmlTypes, needsRendering, parseEmployerPage } from "./parse.js";
+import type { RenderPosting } from "./render.js";
 import { createRobotsGate } from "./robots.js";
 
 export type DiscoveryCriteria = { query: string; country: "US" | "CA" | "both"; location: string };
@@ -78,15 +79,24 @@ function samePublisher(first: URL, other: URL): boolean {
 }
 
 export async function importPublicJob(fetch: PublicFetch, input: string | URL, discovery = false,
-  robots = createRobotsGate(fetch)): Promise<Job> {
+  robots = createRobotsGate(fetch), render?: RenderPosting): Promise<Job> {
   const url = publicUrl(input);
-  if (!acceptablePublicPage(url)) throw new Error("This site or URL cannot be fetched automatically; open it in your browser and paste the job description instead");
+  if (!acceptablePublicPage(url)) {
+    const platform = url.hostname.split(".").some(label => excludedHostLabels.has(label)) || /(?:^|\.)talent\.com$/.test(url.hostname);
+    throw new Error(platform
+      ? "Automatic import is not supported for this job platform. Use the employer’s public posting URL or paste the job description."
+      : "Use a public job detail URL without sign-in paths, private parameters or IP addresses, or paste the job description.");
+  }
   const board = boardPosting(url);
   if (board) return fetchBoardPosting(fetch, board);
   const scope = (target: URL) => samePublisher(url, target) && (discovery
     ? possibleJobDetail(target)
     : acceptablePublicPage(target) && !isBoardHost(target));
-  const allowed = async (target: URL) => scope(target) && await robots(target);
+  const allowed = async (target: URL) => {
+    if (!scope(target)) return false;
+    if (!await robots(target)) throw new PublicFetchError("Destination is outside the permitted source: robots.txt disallows access or could not be verified.");
+    return true;
+  };
   const acceptsApplication = (target: URL) => acceptablePublicPage(target)
     && (url.protocol !== "https:" || target.protocol === "https:")
     && (samePublisher(url, target) || !!boardPosting(target));
@@ -95,8 +105,17 @@ export async function importPublicJob(fetch: PublicFetch, input: string | URL, d
     return parseEmployerPage(text, fetched, allowCanonical, official, { acceptsApplication, requirePublisherUrl: discovery && !official });
   };
   const page = await fetch(url, { allowed, types: htmlTypes });
-  const job = parse(page.text, page.url);
-  if (!job) throw new Error("No individual public job posting could be verified at this URL");
+  let job = parse(page.text, page.url);
+  if (!job && !discovery && render && page.url.protocol === "https:" && possibleJobDetail(page.url) && needsRendering(page.text)) {
+    const resourceAllowed = (target: URL) => target.origin === page.url.origin && acceptablePublicPage(target)
+      && !segments(target)!.some(part => /^(?:apply|application|submit|redirect)$/i.test(part)) && robots(target);
+    const rendered = await render(page, (target, types) => fetch(target, {
+      allowed: resourceAllowed, types, maxBytes: 2_000_000, timeoutMs: 6_000,
+    }));
+    // Dynamic content is evidence only for the page we actually rendered.
+    job = parse(rendered, page.url, candidate => candidate.href === page.url.href);
+  }
+  if (!job) throw new Error("No individual public job posting could be verified. Use a single job detail page with a title, employer and description.");
   if (job.url !== page.url.href) {
     const canonical = new URL(job.url);
     // Drop tracking parameters without an additional request. For a different

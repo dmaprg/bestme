@@ -21,7 +21,16 @@ const server = createServer(async (req, res) => {
   let response = { summary: 'Engineer with Kubernetes experience.' }
   if (input.title === 'Platform Engineer' && !input.evidence) response = { skills: ['Python', 'PostgreSQL', 'Jenkins', 'python'] }
   if (input.title === 'Platform Engineer' && input.evidence) response = { summary: 'Seeking a platform engineering role.' }
-  if (input.jobSources) {
+  if (typeof input.jobSources === 'string') {
+    assert(!input.resumeSources.includes('smoke@example.com'))
+    const rating = score => ({ score, reason: '岗位证据' })
+    response = {
+      employerNeeds: 'Platform engineer', candidateProfile: 'Engineer', eligibility: '待确认',
+      ats: '技能表命中 Kubernetes', priorities: ['补充应用场景'],
+      ratings: { experience: rating(100), technology: rating(83), impact: rating(71), writing: rating(92), recruiter: rating(66) },
+      questions: [], technologies: ['Kubernetes'], draft: 'Engineer with Kubernetes experience.'
+    }
+  } else if (input.jobSources) {
     const source = input.jobSources.find(({ text }) => text.includes('Kubernetes required.'))
     response = { requirements: [{ sourceId: source.id, quote: 'Kubernetes required.', label: 'Kubernetes', priority: 'required', category: 'skill' }] }
   } else if (input.resumeSources) {
@@ -113,6 +122,10 @@ try {
   const aboutBox = page.getByRole('dialog', { name: 'About BestMe' })
   assert.equal(await aboutBox.locator('strong').innerText(), await page.locator('.studio-greeting').innerText())
   assert((await aboutBox.innerText()).includes(`Version ${version}`))
+  const manifest = JSON.parse(await readFile('package.json', 'utf8'))
+  assert.equal(version, manifest.version)
+  assert.equal(await aboutBox.locator('time').getAttribute('datetime'), manifest.releasedAt)
+  assert((await readFile(`docs/releases/v${version}.md`, 'utf8')).includes(manifest.releasedAt))
   await aboutBox.getByRole('button', { name: 'OK' }).click()
   const sheet = cards.first().locator('.template-sheet')
   const before = await sheet.boundingBox()
@@ -182,7 +195,7 @@ try {
     }
     const saved = await api.saveResume({ resume })
     const match = await api.match({ resumeVersionId: saved.id, title: 'Platform engineer',
-      description: 'Requirements\nKubernetes required.' })
+      description: 'Requirements\nKubernetes required.', deepReview: false })
     const archive = await api.listArchive()
     return { connected: (await api.checkAi()).connected, saved, match, archive }
   }, { port: server.address().port })
@@ -246,6 +259,45 @@ try {
   ]) {
     await page.getByRole('button', { name: label, exact: true }).click()
     await page.getByRole('heading', { name: heading, exact: true, level: 1 }).waitFor()
+    if (label === 'Match a role') {
+      await desktop.evaluate(({ app }) => app.setPath('home', app.getPath('userData')))
+      await page.getByLabel('Job posting URL').fill('https://www.indeed.com/viewjob?jk=123abc&from=email&tk=tracking')
+      await page.getByRole('button', { name: 'Import job', exact: true }).click()
+      await page.getByText(/Indeed requires manual import/).waitFor()
+      assert.equal(await page.getByRole('link', { name: 'Open original' }).getAttribute('href'), 'https://www.indeed.com/viewjob?jk=123abc')
+      await page.getByLabel('Job posting URL').fill('https://www.linkedin.com/jobs/view/123')
+      await page.getByRole('button', { name: 'Import job', exact: true }).click()
+      await page.getByText(/Automatic import is not supported/).waitFor()
+      await page.getByRole('button', { name: 'Paste job description' }).click()
+      await page.getByLabel('Job description', { exact: true }).fill('Requirements\nKubernetes required.')
+      await page.getByRole('button', { name: 'Evaluate match' }).click()
+      await page.locator('.matching-breakdown tfoot').getByText('79.1%', { exact: true }).waitFor()
+      assert.equal(await page.locator('.matching-breakdown tbody tr').count(), 5)
+      assert.equal(await page.getByLabel('英文简历草稿').inputValue(), 'Engineer with Kubernetes experience.')
+      await desktop.evaluate(({ ipcMain }) => {
+        ipcMain.removeHandler('bestme:importJob')
+        ipcMain.handle('bestme:importJob', () => ({
+          id: 'fixture', source: 'web', title: 'Platform engineer', company: 'Example', location: 'Toronto',
+          description: 'Requirements\nKubernetes required.', url: 'https://careers.example.com/jobs/123',
+          salary: { min: 80, max: 120, currency: 'CAD', unit: 'hour' }
+        }))
+      })
+      await page.getByLabel('Job source').selectOption('url')
+      await page.getByLabel('Job posting URL').fill('https://careers.example.com/jobs/123')
+      await page.getByRole('button', { name: 'Import job', exact: true }).click()
+      await page.getByRole('button', { name: 'Edit', exact: true }).click()
+      await page.getByLabel('Job title', { exact: true }).fill('Senior platform engineer')
+      await page.getByLabel('Minimum pay').fill('130')
+      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await page.getByText(/Check the job title/).waitFor()
+      await page.getByLabel('Minimum pay').fill('90')
+      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await page.getByText(/CAD 90–120.*Manual copy/).waitFor()
+      await page.getByRole('button', { name: 'Evaluate match' }).click()
+      await page.locator('.matching-breakdown').waitFor()
+      const archive = await page.evaluate(() => window.bestme.listArchive())
+      assert(archive.some(entry => entry.job.title === 'Senior platform engineer' && entry.job.url === ''))
+    }
     if (label === 'Job Monitor') {
       const scope = page.getByLabel('Companies to search')
       assert.equal(await scope.inputValue(), 'any-company')

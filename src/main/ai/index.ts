@@ -3,7 +3,7 @@ import { jsonrepair } from 'jsonrepair'
 import { createHash } from 'node:crypto'
 import type { AiConfig, AiStatus } from '../../core/settings'
 import { copilotDirectories, copilotEnvironment, copilotPath, copilotSignInRequired, copilotUnavailable } from './copilot'
-import { providerUrl } from './endpoint'
+import { AiUnavailableError, providerUrl } from './endpoint'
 export { openCopilotLogin } from './copilot'
 export { providerUrl } from './endpoint'
 
@@ -107,6 +107,7 @@ export class AiService {
     })
     if (!response.ok) {
       await response.body?.cancel()
+      if (response.status === 503) throw new AiUnavailableError(response.headers.get('retry-after'))
       throw new Error(`AI endpoint returned HTTP ${response.status}. Check the base URL, key, model or quota.`)
     }
     if (!response.body) throw new Error('AI endpoint returned an empty response.')

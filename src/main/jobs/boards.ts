@@ -111,6 +111,8 @@ export function parseBoardJob(kind: BoardSource["kind"], slug: string, raw: unkn
     title: plainText(string(kind === "greenhouse" ? item.title : item.text)),
     company: string(item.company_name) || company || defaultSources.find(source => source.kind === kind && source.slug === slug)?.company || fallbackCompany(slug),
     description, url: url.href, source: kind, location, country,
+    employmentType: string(categories.commitment) || undefined,
+    workMode: string(item.workplaceType) || undefined,
     salary: kind === "lever" ? salary(compensation.currency, compensation.interval, compensation.min, compensation.max)
       : minCents !== undefined && maxCents !== undefined
         ? salary(greenhousePay.currency_type, greenhousePay.interval, minCents / 100, maxCents / 100)

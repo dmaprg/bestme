@@ -112,7 +112,7 @@ const request: Transport = async (url, signal, headers, pinned) => {
   }
 };
 
-function retryAfter(value: string | null, now: number): number {
+export function retryAfter(value: string | null, now: number): number {
   if (!value) return 0;
   return /^\d+$/.test(value) ? Number(value) * 1000 : Math.max(0, Date.parse(value) - now) || 0;
 }

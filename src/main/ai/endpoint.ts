@@ -1,5 +1,11 @@
 import { defaultAiEndpoints, type AiConfig } from '../../core/settings'
 
+export class AiUnavailableError extends Error {
+  constructor(readonly retryAfter: string | null, message = 'AI service temporarily unavailable (HTTP 503). Try again later.') {
+    super(message)
+  }
+}
+
 export function providerUrl(config: AiConfig): URL {
   let url: URL
   try { url = new URL(config.endpoint.trim() || defaultAiEndpoints[config.provider]) } catch {

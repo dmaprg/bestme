@@ -5,16 +5,37 @@ import { evaluateMatch, MATCH_RULE_VERSION } from '../core/matching'
 import { resumeSources } from '../core/matching/sources'
 import type { Resume } from '../core/resume'
 import type { SavedSearch } from '../core/settings'
-import { AiService, type AiPurpose } from './ai'
+import { AiService, type AiPurpose, type AiSession } from './ai'
+import { AiUnavailableError } from './ai/endpoint'
+import { reviewResume } from './ai/review'
 import { jobHash, nowISO, Store } from './database'
 import { defaultSources, discoverBoard, discoverWeb, importJob } from './jobs'
 import { boardPosting } from './jobs/boards'
 import { matchesJobGeography, type WebCoverage } from './jobs/discovery'
-import { PublicFetchError } from './jobs/http'
+import { PublicFetchError, retryAfter } from './jobs/http'
 import type { Preferences } from './preferences'
 
 const hour = 3_600_000
 const later = (ms: number) => new Date(Date.now() + ms).toISOString()
+
+function manualGeneration(session: AiSession, stage: string): AiSession['generate'] {
+  return async (system, payload) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await session.generate(system, payload)
+      } catch (error) {
+        if (!(error instanceof AiUnavailableError)) throw error
+        const wait = retryAfter(error.retryAfter, Date.now())
+        if (attempt || wait > 10_000) {
+          const detail = attempt ? '已重试一次。' : '服务要求延后重试。'
+          throw new AiUnavailableError(error.retryAfter,
+            `${stage}：AI 服务或网关暂时不可用 (HTTP 503)。${detail}请稍后再试，或在设置中选择其他可用模型。`)
+        }
+        await new Promise(resolve => setTimeout(resolve, wait || 1500))
+      }
+    }
+  }
+}
 const sourceError = (error: unknown) => error instanceof Error ? error.message.slice(0, 250) : 'Unknown error'
 const stopWords = new Set('a an or and the in of for with to seeking looking want would like job jobs roles role position positions work full time remote hybrid near based'.split(' '))
 const words = (value: string) => value.toLocaleLowerCase().match(/[\p{L}\p{N}]+(?:[.+#][\p{L}\p{N}+#]*)*/gu) ?? []
@@ -91,16 +112,38 @@ export class Workflows {
     return z.object({ skills: z.array(z.string().trim().min(1).max(80)).min(1).max(20) }).parse(output).skills
   }
 
+  async review(resumeVersionId: string, job: Job, promptPath: string) {
+    const resume = this.store.getResume(resumeVersionId).resume
+    const session = this.session('manual')
+    const review = await reviewResume(resume, job, promptPath, manualGeneration(session, '深度评估与英文草稿'))
+    try {
+      const match = await this.evidenceMatch(resumeVersionId, job, session, resume, 'review')
+      return { ...match, review }
+    } catch (error) {
+      if (!(error instanceof AiUnavailableError)) throw error
+      return { review, evidenceError: error.message }
+    }
+  }
+
   async match(resumeVersionId: string, job: Job, purpose: AiPurpose) {
     const resume = this.store.getResume(resumeVersionId).resume
     const session = this.session(purpose)
+    return this.evidenceMatch(resumeVersionId, job, session, resume, purpose)
+  }
+
+  private async evidenceMatch(resumeVersionId: string, job: Job, session: AiSession,
+    resume: Resume, mode: AiPurpose | 'review') {
     const engine = session.label
     // The evaluator's version is persisted with the result. Reusing the score is safe
     // only for the same resume, job content, provider/model, and rule.
     const cached = this.store.score(job.id, jobHash(job), resumeVersionId, engine, MATCH_RULE_VERSION)
     if (cached) return cached
-    const result = await evaluateMatch({ resume, job, language: resume.language }, session.generate)
-    if (!result.items.length) throw new Error('No verifiable requirements were extracted. Review the job text or try another model.')
+    const generate = mode === 'background' ? session.generate : manualGeneration(session, '原文证据匹配')
+    const result = await evaluateMatch({ resume, job, language: resume.language }, generate)
+    if (!result.items.length) {
+      if (mode === 'review') return result
+      throw new Error('No verifiable requirements were extracted. Review the job text or try another model.')
+    }
     this.store.saveScore(job, resumeVersionId, engine, result)
     return result
   }

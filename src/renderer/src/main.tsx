@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import interfaceIcon from '../../../resources/BestMe-interface.png'
 import appIcon from '../../../resources/icon.png'
+import { releasedAt } from '../../../package.json'
 import type { Job } from '../../core/jobs'
 import type { MatchResult } from '../../core/matching'
 import type { BestMeApi } from '../../shared/api'
@@ -124,6 +125,7 @@ function App() {
       <img src={appIcon} width="68" height="68" alt="" />
       <h2>BestMe</h2>
       <div>{t('Version')} {aboutVersion}</div>
+      <time dateTime={releasedAt}>{t('Release time')} · {new Date(releasedAt).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'long' })}</time>
       <p><strong>{greeting}</strong></p>
       <form method="dialog"><button className="primary">OK</button></form>
     </dialog>}

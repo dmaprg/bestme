@@ -8,6 +8,8 @@ export const jobSchema = z.object({
   url: z.url({ protocol: /^https?$/ }),
   source: z.string().min(1),
   location: z.string(),
+  employmentType: z.string().optional(),
+  workMode: z.string().optional(),
   country: z.enum(["US", "CA"]).optional(),
   salary: z.object({
     min: z.number().nonnegative(),
@@ -23,6 +25,7 @@ export const jobSchema = z.object({
 });
 
 export type Job = z.infer<typeof jobSchema>;
+export const manualJobSchema = jobSchema.extend({ url: z.literal(""), source: z.literal("manual") });
 
 export const boardSlugPattern = /^[a-z\d][a-z\d_-]{0,79}$/i;
 export const sourceSchema = z.object({

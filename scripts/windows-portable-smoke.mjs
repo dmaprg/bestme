@@ -12,6 +12,7 @@ const profile = await mkdtemp(join(tmpdir(), 'bestme-portable-smoke-'))
 
 // The GUI wrapper does not forward the Electron child's debugger output to
 // Playwright. Discover Chromium's loopback endpoint via the disposable profile.
+const started = performance.now()
 const launcher = spawn(executable, [
   `--user-data-dir=${profile}`, '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'
 ], { stdio: 'ignore' })
@@ -40,6 +41,7 @@ try {
   const [context] = browser.contexts()
   const page = context.pages()[0] ?? await context.waitForEvent('page', { timeout: 30_000 })
   await page.getByRole('heading', { name: 'Resume studio', exact: true }).waitFor()
+  console.log(`Launch to Resume studio (temporary profile): ${((performance.now() - started) / 1000).toFixed(2)} s`)
   assert.equal(await page.evaluate(async () => (await window.bestme.getSettings()).ai.provider), 'local')
   await page.getByRole('button', { name: 'Job Monitor', exact: true }).click()
   await page.getByRole('heading', { name: 'Job Monitor', exact: true }).waitFor()

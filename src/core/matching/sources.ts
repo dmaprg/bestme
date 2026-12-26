@@ -71,7 +71,7 @@ function chunks(text: string): string[] {
   return result
 }
 
-function collect(prefix: 'job' | 'resume', limit: number, excluded: (line: string) => boolean) {
+function collect(prefix: 'job' | 'resume', limit: number, excluded: (line: string) => boolean, full = false) {
   const sources: Source[] = []
   let length = 0
   const add = (value: string, path: string) => {
@@ -87,10 +87,10 @@ function collect(prefix: 'job' | 'resume', limit: number, excluded: (line: strin
       }
     }
     for (const [index, line] of lines.entries()) {
-      if (sources.length >= 180 || length >= limit) return
+      if (!full && (sources.length >= 180 || length >= limit)) return
       if (!line.trim() || suspect[index] || wrapped.has(index) || excluded(line)) continue
       for (const text of chunks(line)) {
-        if (sources.length >= 180 || length + text.length > limit) return
+        if (!full && (sources.length >= 180 || length + text.length > limit)) return
         sources.push({ id: `${prefix}-${sources.length + 1}`, path, text })
         length += text.length
       }
@@ -99,24 +99,25 @@ function collect(prefix: 'job' | 'resume', limit: number, excluded: (line: strin
   return { sources, add }
 }
 
-export function jobSources(description: string): Source[] {
-  const { sources, add } = collect('job', 26_000, () => false)
+export function jobSources(description: string, full = false): Source[] {
+  const { sources, add } = collect('job', 26_000, () => false, full)
   add(description, 'description')
   return sources
 }
 
-export function resumeSources(input: unknown): Source[] {
+export function resumeSources(input: unknown, full = false): Source[] {
   const resume = record(input)
   if (!resume) return []
   const excluded = privateValues(resume)
-  const { sources, add } = collect('resume', 20_000, (line) => containsContact(line, excluded))
+  const { sources, add } = collect('resume', 20_000, (line) => containsContact(line, excluded), full)
 
   const visit = (value: unknown, path: string, keys: readonly string[], depth: number): void => {
     if (typeof value === 'string') {
       add(value, path)
     } else if (depth > 0) {
       if (Array.isArray(value)) {
-        value.slice(0, 60).forEach((item, index) => visit(item, `${path}[${index}]`, keys, depth - 1))
+        const entries = full ? value : value.slice(0, 60)
+        entries.forEach((item, index) => visit(item, `${path}[${index}]`, keys, depth - 1))
       } else {
         const object = record(value)
         if (object) for (const key of keys) visit(object[key], `${path}.${key}`, keys, depth - 1)

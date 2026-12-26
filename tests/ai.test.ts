@@ -1,12 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defaultAiConfig } from '../src/core/settings'
 import { AiService, parseModelJson, providerUrl } from '../src/main/ai'
+import { AiUnavailableError } from '../src/main/ai/endpoint'
 
 vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => '.' } }))
 vi.mock('@github/copilot-sdk', () => ({ CopilotClient: vi.fn() }))
 afterEach(() => vi.unstubAllGlobals())
 
 describe('AI provider boundaries', () => {
+  it('distinguishes service unavailability from configuration errors without exposing the response body', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('private data', {
+      status: 503, headers: { 'Retry-After': '30' }
+    })))
+    const session = new AiService().session({ ...defaultAiConfig, model: 'fixture' }, undefined, 'manual')
+    const request = session.generate('Test', {})
+    await expect(request).rejects.toBeInstanceOf(AiUnavailableError)
+    await expect(request).rejects.toMatchObject({ retryAfter: '30', message: expect.stringContaining('503') })
+    await expect(request).rejects.not.toThrow('private data')
+  })
+
   it('requires separate cloud approval for each usage mode and does not send anything without it', () => {
     const request = vi.fn()
     vi.stubGlobal('fetch', request)

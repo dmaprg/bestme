@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
-import { jobSchema, type Job } from '../core/jobs'
+import { jobSchema, manualJobSchema, type Job } from '../core/jobs'
 import { pdfTemplateSchema, resumeSchema, resumeTemplates } from '../core/resume'
 import { extractTemplate } from './resume/pdfTemplate'
 import { searchInputSchema, settingsInputSchema } from '../core/settings'
@@ -11,7 +11,9 @@ import { channel, type BestMeApi } from '../shared/api'
 import { AiService } from './ai'
 import { openCopilotLogin } from './ai/copilot'
 import { nowISO, Store } from './database'
-import { defaultSources, findLearning, importJob, sourceSchema } from './jobs'
+import { defaultSources, findLearning, sourceSchema } from './jobs'
+import { importPublicJob } from './jobs/discovery'
+import { renderPosting } from './jobs/render'
 import { fetchPublic } from './jobs/http'
 import { extraLearning } from './jobs/learning-extra'
 import { Preferences } from './preferences'
@@ -174,11 +176,12 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   handle('suggestResume', input => workflow.suggest(resumeSchema.parse(input)))
   handle('suggestSkills', (title, language) => workflow.suggestSkills(
     z.string().trim().min(1).max(500).parse(title), resumeSchema.shape.language.parse(language)))
-  handle('importJob', url => importJob(z.string().trim().min(1).max(2048).parse(url)))
+  handle('importJob', url => importPublicJob(fetchPublic, z.string().trim().min(1).max(2048).parse(url),
+    false, undefined, renderPosting))
   handle('match', input => {
-    const pastedJobSchema = jobSchema.extend({ url: z.literal(''), source: z.literal('manual') })
-    const value = z.object({ resumeVersionId: identifier, job: z.union([jobSchema, pastedJobSchema]).optional(),
-      description: z.string().trim().min(20).max(60_000).optional(), title: z.string().trim().max(250).optional()
+    const value = z.object({ resumeVersionId: identifier, job: z.union([jobSchema, manualJobSchema]).optional(),
+      description: z.string().trim().min(20).max(60_000).optional(), title: z.string().trim().max(250).optional(),
+      deepReview: z.boolean().default(true)
     }).refine(request => Boolean(request.job || request.description), 'Enter a job URL or paste the job description.').parse(input)
     const pasted = value.description ?? ''
     const job: Job = value.job ? { ...value.job, official: false } : {
@@ -186,8 +189,14 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
       title: value.title || 'Pasted position', company: 'Unknown', location: '',
       description: pasted, url: '', source: 'manual'
     }
+    if (job.source === 'manual' && !job.url && job.id === 'edited') {
+      job.id = createHash('sha256').update(JSON.stringify([job.title, job.company, job.location, job.description,
+        job.salary, job.employmentType, job.workMode])).digest('hex')
+    }
     const canonical = store.observe(job, 'manual', nowISO(), 'unverified')
-    return workflow.match(value.resumeVersionId, canonical, 'manual')
+    return value.deepReview
+      ? workflow.review(value.resumeVersionId, canonical, join(app.getPath('home'), 'BestMe', 'prompts', 'resume-match.txt'))
+      : workflow.match(value.resumeVersionId, canonical, 'manual')
   })
   handle('findLearning', async (input, city) => {
     const skill = z.string().trim().min(1).max(180).parse(input)

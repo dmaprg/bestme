@@ -126,10 +126,26 @@ function validJob(data: Job): Job | undefined {
   return result.success ? result.data : undefined;
 }
 
+function restrictedPage($: CheerioAPI) {
+  return /^(?:just a moment|access denied|request blocked|verify (?:that )?you are human|sign[ -]?in|log[ -]?in|captcha|security check|attention required)(?:\b|…)/i.test($("title").first().text().trim())
+    || !!$("input[type=password], #challenge-form, iframe[src*='captcha' i]").length;
+}
+
+export function needsRendering(html: string): boolean {
+  const $ = load(html);
+  return !restrictedPage($) && !!$("script:not([type]), script[type='module'], script[type$='javascript']").length
+    && !$(".job-list, [data-job-list], [itemtype$='/ItemList']").length
+    && linkedData($).filter(item => typeIs(item, "JobPosting")).length <= 1;
+}
+
+function usableDescription(text: string) {
+  return text.length >= 20 && !/^(?:loading\b|please (?:enable|turn on) javascript|you need to enable javascript)/i.test(text);
+}
+
 export function parseEmployerPage(html: string, fetched: URL, authorized: (url: URL) => boolean, verifiedEmployer: boolean,
   policy?: { acceptsApplication: (url: URL) => boolean; requirePublisherUrl: boolean }): Job | undefined {
   const $ = load(html);
-  if (/^(?:just a moment|access denied|request blocked|verify (?:that )?you are human|sign[ -]?in|log[ -]?in)[.!…\s]*$/i.test($("title").first().text().trim())) return;
+  if (restrictedPage($)) return;
   const postings = linkedData($).filter(item => typeIs(item, "JobPosting"));
   const samePage = postings.filter(item => {
     const url = pageUrl(string(item.url), fetched);
@@ -145,8 +161,14 @@ export function parseEmployerPage(html: string, fetched: URL, authorized: (url: 
     }
     const title = plainText(string(item.title) || string(item.name));
     const company = plainText(string(record(item.hiringOrganization).name) || string(item.hiringOrganization));
-    const description = plainText(string(item.description));
-    if (title && company && description) {
+    let description = plainText(string(item.description));
+    for (const key of ["responsibilities", "qualifications", "experienceRequirements", "educationRequirements"]) {
+      for (const value of array(item[key])) {
+        const text = plainText(string(value) || string(record(value).description));
+        if (text && !description.includes(text)) description = [description, text].filter(Boolean).join("\n");
+      }
+    }
+    if (title && company && usableDescription(description)) {
       const url = canonicalPage($, fetched, authorized, declaredUrl);
       const pay = record(item.baseSalary);
       const values = record(pay.value);
@@ -155,6 +177,8 @@ export function parseEmployerPage(html: string, fetched: URL, authorized: (url: 
       return validJob({
         id: `web:${createHash("sha256").update(url.href).digest("hex")}`,
         title, company, description, url: url.href, source: "web",
+        employmentType: array(item.employmentType).map(string).filter(Boolean).join(", ") || undefined,
+        workMode: string(item.jobLocationType) || undefined,
         ...jobLocation(item),
         salary: amount,
         postedAt: date(item.datePosted),
@@ -168,16 +192,20 @@ export function parseEmployerPage(html: string, fetched: URL, authorized: (url: 
 
   // No generic headings, generic descriptions or search snippets: the page must
   // identify individual job fields and offer an actual application link/control.
-  const detail = $(["[itemscope][itemtype$='/JobPosting']", "[data-job-detail]", "[data-job-posting]", "article.job-posting", "main.job-detail"].join(",")).first();
-  if (!detail.length) return;
+  const detail = $("[itemscope][itemtype$='/JobPosting'], [data-job-detail], [data-job-posting], article.job-posting, main.job-detail, main:has([data-automation-id='jobPostingDescription']), main:has(.job-description), main:has([data-job-description])")
+    .filter((_index, node) => !$(node).find("[itemscope][itemtype$='/JobPosting'], [data-job-detail], [data-job-posting], article.job-posting").length);
+  if (detail.length !== 1) return;
+  detail.find("nav, aside, footer, [hidden], .related-jobs, [data-related-jobs]").remove();
+  if (detail.find("[data-job-description], .job-description, [data-automation-id='jobPostingDescription']").length > 1) return;
   const field = (selectors: string) => {
     const node = detail.find(selectors).first();
     return plainText(string(node.attr("content")) || node.html() || "");
   };
-  const title = field("[itemprop='title'], [data-job-title], h1.job-title");
-  const company = field("[itemprop='hiringOrganization'] [itemprop='name'], [itemprop='hiringOrganization'], [data-job-company], .job-company");
-  const description = field("[itemprop='description'], [data-job-description], .job-description");
-  const location = field("[itemprop='jobLocation'], [data-job-location], .job-location");
+  const title = field("[itemprop='title'], [data-job-title], h1.job-title, [data-automation-id='jobPostingHeader']") || field("h1");
+  const company = field("[itemprop='hiringOrganization'] [itemprop='name'], [itemprop='hiringOrganization'], [data-job-company], .job-company, [data-automation-id='companyName']")
+    || string($("meta[property='og:site_name']").attr("content"));
+  const description = field("[itemprop='description'], [data-job-description], .job-description, [data-automation-id='jobPostingDescription']");
+  const location = field("[itemprop='jobLocation'], [data-job-location], .job-location, [data-automation-id='locations']");
   const links = detail.find("a[href], form[action], button[formaction]").toArray().filter(node => {
     const element = $(node);
     return element.is("[data-apply]") || /\bapply\b/i.test(`${element.text()} ${element.attr("aria-label") ?? ""}`)
@@ -189,11 +217,13 @@ export function parseEmployerPage(html: string, fetched: URL, authorized: (url: 
     return target && (!policy || policy.acceptsApplication(target))
       && (target.href !== fetched.href || !!element.attr("action") || !!element.attr("formaction"));
   });
-  if (!title || !company || description.length < 60 || !hasApplication) return;
+  if (!title || !company || description.length < 60 || !usableDescription(description) || !hasApplication) return;
   const url = canonicalPage($, fetched, authorized);
   return validJob({
     id: `web:${createHash("sha256").update(url.href).digest("hex")}`,
     title, company, description, url: url.href, source: "web", location,
+    employmentType: field("[itemprop='employmentType'], [data-automation-id='timeType']") || undefined,
+    workMode: field("[itemprop='jobLocationType'], [data-automation-id='remoteType']") || undefined,
     country: countryFromLocation(location),
     postedAt: date(detail.find("[itemprop='datePosted']").first().attr("datetime") ?? field("[itemprop='datePosted']")),
     validThrough: date(detail.find("[itemprop='validThrough']").first().attr("datetime") ?? field("[itemprop='validThrough']")),

@@ -1,12 +1,14 @@
 import type { BoardSource, Job, LearningResource } from '../core/jobs'
 import type { GhostAssessment, MarketReport } from '../core/insights'
 import type { MatchResult } from '../core/matching'
+import type { ResumeReview } from '../main/ai/review'
 import type { PdfTemplate, Resume, ResumeVersion } from '../core/resume'
 import type { AiStatus, SavedSearch, SearchInput, Settings, SettingsInput } from '../core/settings'
 import type { ArchiveEntry } from '../main/database'
 import type { BraveSearchStatus } from '../main/preferences'
 
-export type MatchInput = { resumeVersionId: string; job?: Job; description?: string; title?: string }
+export type MatchInput = { resumeVersionId: string; job?: Job; description?: string; title?: string; deepReview?: boolean }
+export type ManualMatchResult = (MatchResult & { review?: ResumeReview }) | { review: ResumeReview; evidenceError: string }
 export interface BestMeApi {
   getSettings(): Promise<Settings>
   saveSettings(input: SettingsInput): Promise<Settings>
@@ -26,7 +28,7 @@ export interface BestMeApi {
   suggestResume(resume: Resume): Promise<string>
   suggestSkills(title: string, language: Resume['language']): Promise<string[]>
   importJob(url: string): Promise<Job>
-  match(input: MatchInput): Promise<MatchResult>
+  match(input: MatchInput): Promise<ManualMatchResult>
   findLearning(skill: string, trainingCity?: string): Promise<LearningResource[]>
   listSources(): Promise<BoardSource[]>
   saveSources(sources: BoardSource[]): Promise<BoardSource[]>
