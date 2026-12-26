@@ -44,6 +44,9 @@ const encouragements: Record<Language, string[]> = {
   de: ['Jeder kleine Schritt bringt mich meinem Wunschberuf näher.', 'Ich kann meine Stärken klar benennen.', 'Mit jedem Versuch lerne ich dazu.']
 }
 const draw = Math.random()
+const releaseDate = new Date(releasedAt)
+const releaseStamp = releaseDate.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+  + ' ' + releaseDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 function AiBar() {
   const { t } = useLanguage()
@@ -124,8 +127,7 @@ function App() {
       ref={node => { if (node && !node.open) node.showModal() }} onClose={() => setAboutVersion('')}>
       <img src={appIcon} width="68" height="68" alt="" />
       <h2>BestMe</h2>
-      <div>{t('Version')} {aboutVersion}</div>
-      <time dateTime={releasedAt}>{t('Release time')} · {new Date(releasedAt).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'long' })}</time>
+      <div>{t('Version')} {aboutVersion} <time dir="ltr" dateTime={releasedAt}>[{releaseStamp}]</time></div>
       <p><strong>{greeting}</strong></p>
       <form method="dialog"><button className="primary">OK</button></form>
     </dialog>}

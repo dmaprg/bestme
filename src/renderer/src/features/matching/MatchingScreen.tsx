@@ -36,14 +36,22 @@ function displayDate(value: string) {
     /^\d{4}-\d{2}-\d{2}$/u.test(value) ? { timeZone: 'UTC' } : undefined)
 }
 
-function indeedPosting(value: string) {
+function manualSource(value: string) {
   const link = safeUrl(value)
   if (!link) return
   const url = new URL(link)
+  if (url.port) return
+  if (/(^|\.)glassdoor\.(com|ca)$/i.test(url.hostname)) {
+    return { site: 'Glassdoor', link, overview: /^\/Overview\//i.test(url.pathname) }
+  }
+  if (/(^|\.)linkedin\.com$/i.test(url.hostname)) {
+    const id = /^\/jobs\/view\/(?:[^/]*-)?(\d+)\/?$/i.exec(url.pathname)?.[1]
+    return { site: 'LinkedIn', link: id ? `https://www.linkedin.com/jobs/view/${id}/` : link }
+  }
   const key = url.searchParams.get('jk')
   if (!/^(?:www\.|ca\.)?indeed\.(?:com|ca)$/i.test(url.hostname) || url.pathname !== '/viewjob'
     || !key || !/^[a-z0-9_-]{1,64}$/i.test(key)) return
-  return `https://${url.hostname}/viewjob?jk=${key}`
+  return { site: 'Indeed', link: `https://${url.hostname}/viewjob?jk=${key}` }
 }
 
 function Learning({ state, skill, search }: { state?: LearningState; skill: string; search: (city?: string) => void }) {
@@ -189,6 +197,7 @@ export function MatchingScreen({ api, initialJob, initialMatch, initialResumeVer
   const [resumeAttempt, setResumeAttempt] = useState(0)
   const [mode, setMode] = useState<'url' | 'paste'>(!initialJob || canImportInitial ? 'url' : 'paste')
   const [url, setUrl] = useState(initialJob?.url ?? '')
+  const manual = manualSource(url)
   const [job, setJob] = useState(initialJob)
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(canImportInitial ? '' : initialJob?.title ?? '')
@@ -257,8 +266,12 @@ export function MatchingScreen({ api, initialJob, initialMatch, initialResumeVer
     setResult(undefined)
     setJob(undefined)
     try {
-      if (indeedPosting(link)) {
-        setImportError(t('Indeed requires manual import in BestMe. Use the employer’s public job URL or open the posting and paste its description.'))
+      if (manual) {
+        setImportError(manual.overview
+          ? t('This is a company overview, not a job. Choose a specific role on the employer’s careers site.')
+          : manual.site === 'Indeed'
+            ? t('Indeed requires manual import in BestMe. Use the employer’s public job URL or open the posting and paste its description.')
+            : t('BestMe cannot import from {site} directly. Use the employer’s job URL or open the posting and paste the description.').replace('{site}', manual.site))
         return
       }
       const imported = await api.importJob(link)
@@ -368,7 +381,7 @@ export function MatchingScreen({ api, initialJob, initialMatch, initialResumeVer
         </div>
         {importError && <div className="actions">
           <p className="error" role="alert">{importError}</p>
-          {indeedPosting(url) && <a href={indeedPosting(url)} target="_blank" rel="noopener noreferrer">{t('Open original')}</a>}
+          {manual && <a href={manual.link} target="_blank" rel="noopener noreferrer">{t('Open original')}</a>}
           <button type="button" disabled={busy} onClick={() => setMode('paste')}>{t("Paste job description")}</button>
         </div>}
         {job && editing && <JobEditor job={job} cancel={() => setEditing(false)} onSave={copy => {
@@ -412,11 +425,12 @@ export function MatchingScreen({ api, initialJob, initialMatch, initialResumeVer
     </form>
 
     {result?.review && <Review review={result.review} />}
+    {result && 'reviewError' in result && result.reviewError && <p className="error" role="alert">{result.reviewError}</p>}
     {result && 'evidenceError' in result && <p className="error" role="alert">{result.evidenceError}</p>}
     {result && 'items' in result && <section className="panel stack" aria-label={t("Match results")}>
       <div className="matching-heading">
         <div>
-          <h2>{result.review ? t("Evidence score (separate from AI review)") : t("Match results")}</h2>
+          <h2>{result.review || result.reviewError ? t("Evidence score (separate from AI review)") : t("Match results")}</h2>
           <p className="matching-meta">{t("Scoring rule:")} {result.ruleVersion}. {t('Required criteria carry more weight.')}</p>
         </div>
         {result.items.length > 0 && <strong className="matching-score" aria-label={t('Match score {score} out of 100').replace('{score}', String(result.score))}>

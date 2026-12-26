@@ -2,6 +2,10 @@
 
 ## Manual URL import in Match a role
 
+Glassdoor company overview links describe an employer, not a single vacancy.
+For Glassdoor, LinkedIn and Indeed use the direct employer posting URL when available,
+or open the original in your browser and paste a specific job description.
+
 Paste a single employer posting URL and choose **Import job**. BestMe first uses supported Greenhouse/Lever APIs or parses JobPosting JSON-LD and job-specific HTML. Review the title and description before matching. Employment type, work mode and pay appear when available. **Edit** creates a manual copy for matching, separate from the original posting and its source history.
 
 Only manual imports can try an isolated Chromium window after static parsing fails. This is limited to eligible public HTTPS job detail pages with scripts. The temporary window receives the checked document, has no BestMe preload or shared login, and may request only bounded same-origin GET scripts and JSON through the public fetcher and robots checks. The render times out after 12 seconds. Sites requiring sign-in, verification, third-party scripts or other unsupported resources may still need manual paste. Scheduled monitoring never launches this renderer.

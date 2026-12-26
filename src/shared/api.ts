@@ -8,7 +8,7 @@ import type { ArchiveEntry } from '../main/database'
 import type { BraveSearchStatus } from '../main/preferences'
 
 export type MatchInput = { resumeVersionId: string; job?: Job; description?: string; title?: string; deepReview?: boolean }
-export type ManualMatchResult = (MatchResult & { review?: ResumeReview }) | { review: ResumeReview; evidenceError: string }
+export type ManualMatchResult = (MatchResult & { review?: ResumeReview; reviewError?: string }) | { review: ResumeReview; evidenceError: string }
 export interface BestMeApi {
   getSettings(): Promise<Settings>
   saveSettings(input: SettingsInput): Promise<Settings>

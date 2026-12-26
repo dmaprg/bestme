@@ -23,6 +23,7 @@ a { color: var(--accent); }
 .studio-dialog::backdrop { background: #112a2466; }
 .studio-dialog.about { width: 360px; text-align: center; padding: 26px; }
 .about h2 { margin: 8px 0 4px; }
+.about time { font-size: 50%; white-space: nowrap; }
 .about strong { color: var(--accent); line-height: 1.7; font-weight: 700; }
 .sidebar { position: sticky; top: 0; height: calc(100vh - 32px); overflow-y: auto; display: flex; flex-direction: column; padding: 28px 17px 20px; background: #1b3128; color: #f2f5ee; }
 .brand { display: flex; align-items: center; gap: 12px; margin: 0 7px 53px; }

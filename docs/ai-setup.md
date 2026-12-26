@@ -77,7 +77,10 @@ Scheduled checks do not request reviews or drafts.
 when pasting a posting. BestMe retries only the affected manual generation once
 unless the server requests a wait longer than 10 seconds. If the evidence check
 is unavailable, the completed review and draft remain visible. If the review
-itself fails, try evidence-only matching to isolate the larger request. For
+itself returns 503 after retry, BestMe displays a warning and reuses the matching
+evidence score, or attempts the smaller evidence requests with the same model
+unless the server has asked it to wait. These are not the five weighted ratings.
+If the whole service is unavailable, retry later or select a different model. For
 consistent failures near one minute, check the provider's service status and
 gateway request limits, or try another configured text model.
 
@@ -88,9 +91,13 @@ policy can disable CLI access or particular models. BestMe does not require
 an OpenAI or Anthropic key when using GitHub Copilot.
 
 1. Choose **GitHub Copilot subscription** and click **Open Copilot sign-in
-   terminal**. BestMe launches only its bundled CLI's device-code login, not an
+   terminal**. BestMe launches only its bundled CLI's login, not an
    interactive coding session.
-2. Follow the URL and code shown in the terminal. Authorize the CLI in your
+2. On Windows, keep PowerShell open and approve the browser sign-in. The CLI
+   uses a local callback (`--web-flow`), not a device code. Close any old device
+   login tab first. PowerShell stays open so you can check the result. On macOS
+   or with the Windows fallback script below, use the code shown in the terminal.
+   Authorize the CLI in your
    browser using the GitHub account with CLI access. The CLI normally uses the
    OS credential store. If that store is unavailable, the bundled CLI may
    write its token to BestMe's local Copilot configuration in plaintext.

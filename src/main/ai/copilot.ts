@@ -40,12 +40,12 @@ export function copilotPowerShellCommand(binary: string): string {
   const script = `$ErrorActionPreference = 'Stop'
 $binary = ${powershellPath(binary)}
 try {
-  Write-Host 'BestMe GitHub Copilot sign-in'
-  & $binary ${copilotLoginArgs.map(arg => `'${arg}'`).join(' ')}
+  Write-Host 'BestMe GitHub Copilot sign-in: authorize in your browser and keep this window open.'
+  & $binary '--no-auto-update' 'login' '--web-flow'
   if ($LASTEXITCODE -eq 0) { Write-Host 'Return to BestMe and check the connection.' }
   else { Write-Host 'Sign-in did not finish. You can reopen this terminal from BestMe.' }
 } catch { Write-Host 'Could not run the bundled Copilot CLI.' }
-[void](Read-Host 'Press Enter to close')`
+Write-Host 'You can now close this window.'`
   return encodePowerShell(script)
 }
 
@@ -75,7 +75,7 @@ export async function openCopilotLogin(): Promise<void> {
     // stdio. The hidden launcher exits while the interactive sign-in continues.
     const launcher = encodePowerShell(`$ErrorActionPreference = 'Stop'
 $powershell = ${powershellPath(powershell)}
-Start-Process -FilePath $powershell -ArgumentList '-NoLogo', '-NoProfile', '-EncodedCommand', '${child}'`)
+Start-Process -FilePath $powershell -ArgumentList '-NoLogo', '-NoProfile', '-NoExit', '-EncodedCommand', '${child}'`)
     await launch(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', launcher],
       { cwd, env }).catch(() => { throw new Error('Could not open the Windows PowerShell sign-in window.') })
     return

@@ -59,6 +59,35 @@ function model() {
 afterEach(() => vi.useRealTimers())
 
 describe('job archive and durable workflows', () => {
+  it('keeps evidence scores after review 503s without making new calls during Retry-After', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'bestme-review-outage-'))
+    const store = new Store(':memory:')
+    try {
+      const resume = store.saveResume({ ...emptyResume(), title: 'Developer', skills: ['Kubernetes'] })
+      const saved = store.observe(job, 'manual', new Date().toISOString(), 'unverified')
+      const generate = vi.fn(model().session(config.get().ai, undefined, 'manual').generate)
+        .mockRejectedValueOnce(new AiUnavailableError('90'))
+        .mockRejectedValueOnce(new AiUnavailableError(null))
+        .mockRejectedValueOnce(new AiUnavailableError(null))
+      const ai = { session: () => ({ label: 'fixture', generate }) } as unknown as AiService
+      const workflow = new Workflows(store, config, ai, vi.fn())
+      const review = () => workflow.review(resume.id, saved, join(root, 'review.txt'))
+      await expect(review()).rejects.toThrow('延后重试')
+      expect(generate).toHaveBeenCalledTimes(1)
+      vi.useFakeTimers({ toFake: ['setTimeout'] })
+      const pending = review()
+      await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(2))
+      await vi.advanceTimersByTimeAsync(1500)
+      await expect(pending).resolves.toMatchObject({ score: 100, reviewError: expect.stringContaining('503') })
+      generate.mockRejectedValueOnce(new AiUnavailableError('90'))
+      await expect(review()).resolves.toMatchObject({ score: 100, reviewError: expect.stringContaining('仅显示原文证据') })
+      expect(generate).toHaveBeenCalledTimes(6)
+    } finally {
+      store.close()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('retries only a failed manual request and keeps the draft if the evidence service stays unavailable', async () => {
     const root = mkdtempSync(join(tmpdir(), 'bestme-503-'))
     const store = new Store(':memory:')

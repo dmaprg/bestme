@@ -150,7 +150,7 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
       {activeProvider === 'copilot' && <div className="inset form-section">
         <h3>{t("Sign in to GitHub Copilot")}</h3>
         <ol className="settings-steps">
-          <li>{t("Open the sign-in terminal and follow the GitHub device-code instructions. Use the account that has Copilot CLI access.")}</li>
+          <li>{t("Authorize GitHub Copilot in your browser. Only enter a device code if the terminal shows one.")}</li>
           <li>{t("Keep BestMe open until sign-in finishes, especially with the portable Windows app.")}</li>
           <li>{t("Return here, use Save & list models, select a model, and save again.")}</li>
         </ol>

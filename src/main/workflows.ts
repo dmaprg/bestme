@@ -7,7 +7,7 @@ import type { Resume } from '../core/resume'
 import type { SavedSearch } from '../core/settings'
 import { AiService, type AiPurpose, type AiSession } from './ai'
 import { AiUnavailableError } from './ai/endpoint'
-import { reviewResume } from './ai/review'
+import { reviewResume, type ResumeReview } from './ai/review'
 import { jobHash, nowISO, Store } from './database'
 import { defaultSources, discoverBoard, discoverWeb, importJob } from './jobs'
 import { boardPosting } from './jobs/boards'
@@ -115,7 +115,16 @@ export class Workflows {
   async review(resumeVersionId: string, job: Job, promptPath: string) {
     const resume = this.store.getResume(resumeVersionId).resume
     const session = this.session('manual')
-    const review = await reviewResume(resume, job, promptPath, manualGeneration(session, '深度评估与英文草稿'))
+    let review: ResumeReview
+    try {
+      review = await reviewResume(resume, job, promptPath, manualGeneration(session, '深度评估与英文草稿'))
+    } catch (error) {
+      if (!(error instanceof AiUnavailableError)) throw error
+      const cached = this.store.score(job.id, jobHash(job), resumeVersionId, session.label, MATCH_RULE_VERSION)
+      if (!cached && retryAfter(error.retryAfter, Date.now()) > 0) throw error
+      const match = cached ?? await this.evidenceMatch(resumeVersionId, job, session, resume, 'review')
+      return { ...match, reviewError: `${error.message}本次仅显示原文证据匹配结果，未生成深度评估和英文草稿。` }
+    }
     try {
       const match = await this.evidenceMatch(resumeVersionId, job, session, resume, 'review')
       return { ...match, review }

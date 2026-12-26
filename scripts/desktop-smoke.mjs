@@ -62,9 +62,10 @@ async function checkBundledCopilot(cli) {
   const env = Object.fromEntries(Object.entries(process.env)
     .filter(([name]) => !/^(?:GITHUB_|GH_|COPILOT_)/i.test(name)))
   Object.assign(env, { COPILOT_HOME: home, GH_CONFIG_DIR: home, COPILOT_ALLOW_PROCESS_SPAWN: 'false' })
-  assert.match(execFileSync(cli, ['--no-auto-update', 'login', '--device-code', '--help'], {
+  const flow = process.platform === 'win32' ? '--web-flow' : '--device-code'
+  assert.match(execFileSync(cli, ['--no-auto-update', 'login', flow, '--help'], {
     encoding: 'utf8', env, timeout: 10_000, windowsHide: true
-  }), /--device-code/)
+  }), new RegExp(flow))
   const child = spawn(cli, ['--headless', '--stdio', '--no-auto-login', '--no-auto-update', '--log-level', 'error',
     '--disable-builtin-mcps', '--no-custom-instructions', '--no-remote-export'],
   { cwd: data, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
@@ -125,6 +126,13 @@ try {
   const manifest = JSON.parse(await readFile('package.json', 'utf8'))
   assert.equal(version, manifest.version)
   assert.equal(await aboutBox.locator('time').getAttribute('datetime'), manifest.releasedAt)
+  const stamp = await aboutBox.locator('time').evaluate(node => ({
+    text: node.parentElement.innerText,
+    ratio: parseFloat(getComputedStyle(node).fontSize) / parseFloat(getComputedStyle(node.parentElement).fontSize)
+  }))
+  assert.equal(stamp.ratio, 0.5)
+  assert(stamp.text.startsWith(`Version ${version} [`))
+  assert.match(stamp.text, /\[\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}\]$/)
   assert((await readFile(`docs/releases/v${version}.md`, 'utf8')).includes(manifest.releasedAt))
   await aboutBox.getByRole('button', { name: 'OK' }).click()
   const sheet = cards.first().locator('.template-sheet')
@@ -265,9 +273,13 @@ try {
       await page.getByRole('button', { name: 'Import job', exact: true }).click()
       await page.getByText(/Indeed requires manual import/).waitFor()
       assert.equal(await page.getByRole('link', { name: 'Open original' }).getAttribute('href'), 'https://www.indeed.com/viewjob?jk=123abc')
-      await page.getByLabel('Job posting URL').fill('https://www.linkedin.com/jobs/view/123')
+      await page.getByLabel('Job posting URL').fill('https://www.glassdoor.com/Overview/Working-at-Example.htm')
       await page.getByRole('button', { name: 'Import job', exact: true }).click()
-      await page.getByText(/Automatic import is not supported/).waitFor()
+      await page.getByText(/company overview, not a job/).waitFor()
+      await page.getByLabel('Job posting URL').fill('https://www.linkedin.com/jobs/view/123?trackingId=example')
+      await page.getByRole('button', { name: 'Import job', exact: true }).click()
+      await page.getByText(/cannot import from LinkedIn/).waitFor()
+      assert.equal(await page.getByRole('link', { name: 'Open original' }).getAttribute('href'), 'https://www.linkedin.com/jobs/view/123/')
       await page.getByRole('button', { name: 'Paste job description' }).click()
       await page.getByLabel('Job description', { exact: true }).fill('Requirements\nKubernetes required.')
       await page.getByRole('button', { name: 'Evaluate match' }).click()

@@ -25,7 +25,7 @@ BestMe 是一个本机优先的桌面简历和求职工作台，覆盖美国和�
 - 简历版本、搜索条件、职位观察记录、模型／评分规则和报告存于 Electron 用户数据目录下的 `bestme.sqlite`；密钥由操作系统加密。
 - 云端 AI 手动匹配和后台匹配分别授权。匹配不发送独立姓名和联系方式字段；请勿把不必要的敏感信息写入经历或摘要等自由文本。Brave 接收的是搜索条件／技能（以及主动输入的培训城市），不会收到简历全文。
 - Web 搜索结果不归档。可归档记录来自独立读取的公开职位原站或受支持的 ATS。需要登录、反爬或无法可靠提取的职位，可改为粘贴描述。
-- GitHub Copilot 使用应用附带的 CLI 完成设备授权，不需要单独安装 CLI，也不需要向 BestMe 粘贴令牌。网页聊天订阅不等同于第三方 API 密钥。
+- GitHub Copilot 使用应用附带的 CLI 在 Windows 上打开浏览器授权，在 macOS 上使用设备码，不需要单独安装 CLI，也不需要向 BestMe 粘贴令牌。网页聊天订阅不等同于第三方 API 密钥。
 
 ## 开发与打包
 
@@ -41,6 +41,7 @@ npm run smoke
 `npm run build` 运行类型检查和测试，再打包主进程、preload 和界面。`npm run smoke` 启动实际 Electron、使用独立临时数据目录及本地假模型，验证匹配、PDF 导入导出和重启持久化。可用 `BESTME_EXECUTABLE` 指向编译后的 BestMe 可执行文件再运行测试。
 
 - Windows 新版本交付：确认当前分支已同步，检查并仅暂存本次改动，然后执行 `npm run release:win -- "变更说明" "其他变更"`。自动递增补丁号（例如 1.2.0 → 1.2.1），将同一 UTC 时间写入应用与 `docs/releases/`（About 以本地时间显示），打包、验证后提交并推送一次。失败时检查已有版本和 Git 状态，接续未完成步骤，不要重复升版。
+  - 若旧程序仍在运行，使用 `npm run release:win -- --side-by-side "变更说明"` 输出到 `release/<新版本号>/`，原快捷方式仍指向旧版本。
 - Windows x64：只重建当前版本用 `npm run package:win`，固定生成压缩的 `release/BestMe.exe`。快捷方式可直接指向该文件，更新前请退出旧版。运行 `node scripts/windows-portable-smoke.mjs` 可验证独立启动。日常也可直接运行 `release/win-unpacked/BestMe.exe` 避免每次自解压，须保留整个目录。普通构建和 CI 不升版、不推送。
 - Windows NSIS 安装包：明确需要安装包时执行 `npm run package:win:installer`。
 - Intel Mac：在 x64 Mac 上执行 `npm run package:mac:x64`，生成对应 DMG。

@@ -29,7 +29,7 @@ describe('Copilot sign-in and status', () => {
     const encoded = copilotPowerShellCommand(binary)
     const command = Buffer.from(encoded, 'base64').toString('utf16le')
     expect(copilotLoginArgs).toEqual(['--no-auto-update', 'login', '--device-code'])
-    expect(command).toContain("& $binary '--no-auto-update' 'login' '--device-code'")
+    expect(command).toContain("& $binary '--no-auto-update' 'login' '--web-flow'")
     expect(command).toContain(Buffer.from(binary, 'utf16le').toString('base64'))
     expect(command).not.toContain(binary)
     expect(command).not.toContain('run-me')
