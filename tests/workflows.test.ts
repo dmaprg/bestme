@@ -1,13 +1,14 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BoardSource, Job } from '../src/core/jobs'
 import { emptyResume } from '../src/core/resume'
 import { defaultAiConfig } from '../src/core/settings'
 import type { AiService } from '../src/main/ai'
 import { AiUnavailableError } from '../src/main/ai/endpoint'
-import { reviewResume } from '../src/main/ai/review'
+import { draftResume, reviewResume } from '../src/main/ai/review'
 import { Store } from '../src/main/database'
 import type { Preferences } from '../src/main/preferences'
 import { Workflows } from '../src/main/workflows'
@@ -59,6 +60,34 @@ function model() {
 afterEach(() => vi.useRealTimers())
 
 describe('job archive and durable workflows', () => {
+  it('migrates only the prior manual archive with evidence, once', () => {
+    const root = mkdtempSync(join(tmpdir(), 'bestme-legacy-'))
+    const path = join(root, 'archive.sqlite')
+    let store = new Store(path)
+    try {
+      const resume = store.saveResume({ ...emptyResume(), title: 'Developer' })
+      const at = new Date().toISOString()
+      const manual = store.observe(job, 'manual', at, 'unverified')
+      const monitored = store.observe(second, source.id, at, 'active')
+      for (const entry of [manual, monitored]) {
+        store.saveScore(entry, resume.id, 'fixture', { score: 72, items: [], ruleVersion: 'legacy' })
+      }
+      store.close()
+      const db = new DatabaseSync(path)
+      try { db.exec('PRAGMA user_version=1') } finally { db.close() }
+      store = new Store(path)
+      expect(store.matchHistory()).toMatchObject([{ id: manual.id, score: 72 }])
+      const restored = store.openMatch(manual.id)
+      expect(restored).toMatchObject({ job: { title: job.title }, answers: [], resumeVersionId: resume.id })
+      store.saveMatch({ ...restored, result: { ...restored.result, score: 80, items: [], ruleVersion: 'new' } })
+      store.close()
+      store = new Store(path)
+      expect(store.matchHistory()).toMatchObject([{ score: 80 }])
+    } finally {
+      store.close()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
   it('keeps evidence scores after review 503s without making new calls during Retry-After', async () => {
     const root = mkdtempSync(join(tmpdir(), 'bestme-review-outage-'))
     const store = new Store(':memory:')
@@ -88,7 +117,7 @@ describe('job archive and durable workflows', () => {
     }
   })
 
-  it('retries only a failed manual request and keeps the draft if the evidence service stays unavailable', async () => {
+  it('retries only a failed manual request and keeps the review if the evidence service stays unavailable', async () => {
     const root = mkdtempSync(join(tmpdir(), 'bestme-503-'))
     const store = new Store(':memory:')
     try {
@@ -96,7 +125,7 @@ describe('job archive and durable workflows', () => {
       const rating = { score: 70, reason: '有相关实践。' }
       const generate = vi.fn()
         .mockRejectedValueOnce(new AiUnavailableError('1'))
-        .mockResolvedValueOnce({ ...reviewFields, questions: [], technologies: [], draft: 'Developer',
+        .mockResolvedValueOnce({ ...reviewFields, questions: [],
           ratings: { experience: rating, technology: rating, impact: rating, writing: rating, recruiter: rating } })
         .mockRejectedValue(new AiUnavailableError(null))
       const ai = { session: () => ({ label: 'fixture', generate }) } as unknown as AiService
@@ -108,7 +137,7 @@ describe('job archive and durable workflows', () => {
       expect(generate).toHaveBeenCalledTimes(3)
       await vi.advanceTimersByTimeAsync(1500)
       await expect(pending).resolves.toMatchObject({
-        review: { draft: 'Developer', total: 70 }, evidenceError: expect.stringContaining('原文证据匹配')
+        review: { total: 70 }, evidenceError: expect.stringContaining('原文证据匹配')
       })
       expect(generate).toHaveBeenCalledTimes(4)
       await expect(workflow.match(resume.id, job, 'background')).rejects.toThrow('503')
@@ -132,13 +161,13 @@ describe('job archive and durable workflows', () => {
       }] }
     const rating = (score: number) => ({ score, reason: '有交付证据。' })
     const ratings = { experience: rating(100), technology: rating(83), impact: rating(71), writing: rating(92), recruiter: rating(66) }
-    const response = { ...reviewFields, ratings, total: 99, questions: ['是否使用过 Kubernetes？'],
-      draft: 'Developer\nReduced latency by 30%.', technologies: ['JavaScript'] }
+    const response = { ...reviewFields, ratings, total: 99, questions: ['Avez-vous utilisé Kubernetes ?'] }
     const generate = vi.fn(async (_system: string, _payload: unknown) => response)
     try {
       const longJob = { ...job, description: 'Platform responsibilities.\n'.repeat(1100) + 'Incident response required.' }
-      const first = await reviewResume(resume, longJob, path, generate)
-      expect(first.draft).toBe(response.draft)
+      const first = await reviewResume(resume, longJob, path, generate, 'fr')
+      expect(first).not.toHaveProperty('draft')
+      expect(generate.mock.calls[0][0]).toContain('BCP 47: fr')
       expect(first.total).toBe(79.1)
       expect(first.breakdown.map(item => item.points)).toEqual([10, 24.9, 28.4, 9.2, 6.6])
       expect(first.breakdown.reduce((sum, item) => sum + item.weight, 0)).toBe(100)
@@ -151,12 +180,40 @@ describe('job archive and durable workflows', () => {
       await reviewResume(resume, job, path, generate)
       expect(generate.mock.calls[1]![0]).toContain('侧重服务稳定性')
       generate.mockResolvedValueOnce({ ...response, ratings: { ...ratings, impact: rating(101) } })
-      await expect(reviewResume(resume, job, path, generate)).rejects.toThrow('分数无效')
-      generate.mockResolvedValueOnce({ ...response, draft: 'Used Java', technologies: ['Java'] })
-      await expect(reviewResume(resume, job, path, generate)).rejects.toThrow('未核实的技术')
+      await expect(reviewResume(resume, job, path, generate)).rejects.toThrow('invalid scores')
+      const write = vi.fn().mockResolvedValue({ draft: 'Built Kubernetes services.', technologies: ['Kubernetes'] })
+      await expect(draftResume(resume, job, first, [''], write)).rejects.toThrow('Unverified technologies')
+      await expect(draftResume(resume, job, first, ['Built Kubernetes services.'], write)).resolves.toBe('Built Kubernetes services.')
+      expect(write.mock.calls[1][1].confirmations).toEqual([{ question: first.questions[0], answer: 'Built Kubernetes services.' }])
+      expect(JSON.stringify(write.mock.calls[1][1])).not.toMatch(/RAW_IMPORT|private@example/)
+      await expect(draftResume(resume, job, first, ['no@example.org'], write)).rejects.toThrow('contact details')
       writeFileSync(path, ' ')
-      await expect(reviewResume(resume, job, path, generate)).rejects.toThrow('提示词为空')
+      await expect(reviewResume(resume, job, path, generate)).rejects.toThrow('Empty review prompt')
     } finally { rmSync(root, { recursive: true, force: true }) }
+  })
+
+  it('keeps manual matches out of monitoring and persists only explicit history snapshots', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'bestme-history-'))
+    const path = join(root, 'test.sqlite')
+    let store = new Store(path)
+    try {
+      const resume = store.saveResume({ ...emptyResume(), title: 'Developer', skills: ['Kubernetes'] })
+      const workflow = new Workflows(store, config, model(), vi.fn())
+      const result = await workflow.match(resume.id, job, 'manual')
+      expect(store.archive()).toHaveLength(0)
+      expect(store.matchHistory()).toHaveLength(0)
+      const snapshot = { id: 'test', job, resumeVersionId: resume.id, result, answers: [] }
+      store.saveMatch(snapshot)
+      store.saveMatch({ ...snapshot, draft: 'English draft' })
+      store.close()
+      store = new Store(path)
+      expect(store.matchHistory()).toMatchObject([{ title: job.title, score: 100 }])
+      expect(store.openMatch('test')).toEqual({ ...snapshot, draft: 'English draft' })
+      expect(store.archive()).toHaveLength(0)
+    } finally {
+      store.close()
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('merges previously separate source identities when a verified record ties them together', () => {

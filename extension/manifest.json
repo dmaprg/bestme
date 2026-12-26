@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "BestMe",
+  "version": "1.0.0",
+  "description": "Save selected job text for BestMe and optionally fill standard Greenhouse and Lever application fields.",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "action": { "default_popup": "popup.html" },
+  "options_page": "options.html",
+  "content_scripts": [{
+    "matches": [
+      "https://job-boards.greenhouse.io/*/jobs/*",
+      "https://job-boards.eu.greenhouse.io/*/jobs/*",
+      "https://boards.greenhouse.io/*/jobs/*",
+      "https://jobs.lever.co/*/*",
+      "https://jobs.eu.lever.co/*/*"
+    ],
+    "js": ["fields.js", "selection.js", "content.js"]
+  }]
+}

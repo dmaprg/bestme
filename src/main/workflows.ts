@@ -1,13 +1,15 @@
 import { z } from 'zod'
 import type { BoardSource, Job } from '../core/jobs'
 import { assessGhost, buildReport } from '../core/insights'
-import { evaluateMatch, MATCH_RULE_VERSION } from '../core/matching'
+import { evaluateMatch, MATCH_RULE_VERSION, type MatchResult } from '../core/matching'
 import { resumeSources } from '../core/matching/sources'
 import type { Resume } from '../core/resume'
 import type { SavedSearch } from '../core/settings'
+import { isExpired } from '../core/verification'
 import { AiService, type AiPurpose, type AiSession } from './ai'
 import { AiUnavailableError } from './ai/endpoint'
-import { reviewResume, type ResumeReview } from './ai/review'
+import { draftResume, reviewResume, type ResumeReview } from './ai/review'
+import type { MatchSession } from '../shared/api'
 import { jobHash, nowISO, Store } from './database'
 import { defaultSources, discoverBoard, discoverWeb, importJob } from './jobs'
 import { boardPosting } from './jobs/boards'
@@ -42,24 +44,22 @@ const words = (value: string) => value.toLocaleLowerCase().match(/[\p{L}\p{N}]+(
 
 export function isCandidate(job: Job, search: SavedSearch, semanticTerms: string[] = []): boolean {
   if (!matchesJobGeography(job, search)) return false
-  const terms = [...new Set(words(search.query).filter(word => !stopWords.has(word)))].slice(0, 16)
   const title = new Set(words(job.title))
   const description = new Set(words(job.description))
+  if (search.mode === 'keywords') {
+    return search.query.split(/[,，;；]/).some(group => {
+      const tokens = words(group)
+      const terms = tokens.filter(word => !stopWords.has(word))
+      return tokens.length > 0 && (terms.length ? terms : tokens).every(term => title.has(term) || description.has(term))
+    })
+  }
+  const terms = [...new Set(words(search.query).filter(word => !stopWords.has(word)))].slice(0, 16)
   if (semanticTerms.length) {
     const text = `${job.title} ${job.description}`.toLowerCase()
     if (semanticTerms.some(term => text.includes(term.toLowerCase()))) return true
   }
   if (!terms.length) return words(search.location).length > 0
-  return search.mode === 'keywords'
-    ? terms.every(term => title.has(term) || description.has(term))
-    : terms.some(term => title.has(term)) || terms.filter(term => description.has(term)).length >= Math.min(terms.length, 2)
-}
-
-function isExpired(job: Job, at: string): boolean {
-  if (!job.validThrough) return false
-  const hasTime = job.validThrough.includes('T')
-  const end = Date.parse(hasTime ? job.validThrough : `${job.validThrough}T23:59:59Z`)
-  return Number.isFinite(end) && end < Date.parse(at)
+  return terms.some(term => title.has(term)) || terms.filter(term => description.has(term)).length >= Math.min(terms.length, 2)
 }
 
 type Discover = {
@@ -112,18 +112,33 @@ export class Workflows {
     return z.object({ skills: z.array(z.string().trim().min(1).max(80)).min(1).max(20) }).parse(output).skills
   }
 
-  async review(resumeVersionId: string, job: Job, promptPath: string) {
+  private lastEvidence?: { key: string; result: MatchResult }
+
+  private cachedEvidence(job: Job, version: string, engine: string) {
+    const hash = jobHash(job)
+    const key = JSON.stringify([hash, version, engine])
+    return this.lastEvidence?.key === key ? this.lastEvidence.result
+      : this.store.score(job.id, hash, version, engine, MATCH_RULE_VERSION)
+  }
+
+  async draft(match: MatchSession, answers: string[]) {
+    if (!match.result.review) throw new Error('Run a detailed analysis first.')
+    const resume = this.store.getResume(match.resumeVersionId).resume
+    return draftResume(resume, match.job, match.result.review, answers, manualGeneration(this.session('manual'), 'English draft'))
+  }
+
+  async review(resumeVersionId: string, job: Job, promptPath: string, language = 'en') {
     const resume = this.store.getResume(resumeVersionId).resume
     const session = this.session('manual')
     let review: ResumeReview
     try {
-      review = await reviewResume(resume, job, promptPath, manualGeneration(session, '深度评估与英文草稿'))
+      review = await reviewResume(resume, job, promptPath, manualGeneration(session, '深度评估'), language)
     } catch (error) {
       if (!(error instanceof AiUnavailableError)) throw error
-      const cached = this.store.score(job.id, jobHash(job), resumeVersionId, session.label, MATCH_RULE_VERSION)
+      const cached = this.cachedEvidence(job, resumeVersionId, session.label)
       if (!cached && retryAfter(error.retryAfter, Date.now()) > 0) throw error
       const match = cached ?? await this.evidenceMatch(resumeVersionId, job, session, resume, 'review')
-      return { ...match, reviewError: `${error.message}本次仅显示原文证据匹配结果，未生成深度评估和英文草稿。` }
+      return { ...match, reviewError: `${error.message}本次仅显示原文证据匹配结果。` }
     }
     try {
       const match = await this.evidenceMatch(resumeVersionId, job, session, resume, 'review')
@@ -145,7 +160,8 @@ export class Workflows {
     const engine = session.label
     // The evaluator's version is persisted with the result. Reusing the score is safe
     // only for the same resume, job content, provider/model, and rule.
-    const cached = this.store.score(job.id, jobHash(job), resumeVersionId, engine, MATCH_RULE_VERSION)
+    const cached = mode === 'background' ? this.store.score(job.id, jobHash(job), resumeVersionId, engine, MATCH_RULE_VERSION)
+      : this.cachedEvidence(job, resumeVersionId, engine)
     if (cached) return cached
     const generate = mode === 'background' ? session.generate : manualGeneration(session, '原文证据匹配')
     const result = await evaluateMatch({ resume, job, language: resume.language }, generate)
@@ -153,7 +169,8 @@ export class Workflows {
       if (mode === 'review') return result
       throw new Error('No verifiable requirements were extracted. Review the job text or try another model.')
     }
-    this.store.saveScore(job, resumeVersionId, engine, result)
+    if (mode === 'background') this.store.saveScore(job, resumeVersionId, engine, result)
+    else this.lastEvidence = { key: JSON.stringify([jobHash(job), resumeVersionId, engine]), result }
     return result
   }
 

@@ -1,5 +1,18 @@
 # Job Monitor
 
+## Official posting check
+
+Enter a job URL, or paste the company and job title or requisition ID. Include the location and requisition ID when available. LinkedIn, Indeed, Glassdoor and other restricted pages are not read. If import fails, paste the details and check again. Readable fields take precedence over pasted values. The check uses static public import rules, never the manual Chromium fallback.
+
+BestMe checks matching enabled Greenhouse and Lever boards. With a Brave key it also searches the US and Canada using company, title, location and requisition ID, not your résumé or the original URL. Only independently read, recognized employer routes and supported ATS postings count as evidence. A directly supplied official posting can be checked without web discovery. Checks do not save a match or schedule a search.
+
+- **Verified official posting:** the employer and title agree, backed by a matching requisition ID, exact location when no ID was supplied, or a directly read official posting.
+- **Possible match:** the employer and title or requisition ID agree but identifying details are incomplete or different. Conflicting requisition IDs exclude a candidate.
+- **Stale:** an official candidate lists a deadline that has passed. Age alone is not proof of closure.
+- **Unverified:** no qualifying official evidence was read. This can reflect unavailable pages, incomplete coverage or missing details, not a fake posting.
+
+Review the matching fields, date and source link. Even a verified posting does not establish that the company intends to hire or is accepting applications.
+
 ## Manual URL import in Match a role
 
 Glassdoor company overview links describe an employer, not a single vacancy.
@@ -12,12 +25,16 @@ Only manual imports can try an isolated Chromium window after static parsing fai
 
 Run `npm exec -- electron scripts/render-smoke.mjs` from the source checkout to test a simulated dynamic posting without contacting a publisher.
 
-Save a role query, country or countries, optional location, and a resume version. Job Monitor runs on your schedule while BestMe is open or in the tray. **Run now** uses the same discovery settings and works for paused searches. Matching postings go to the archive even if scoring fails or the score is below your notification threshold.
+## Keyword monitoring
+
+Save a role query, country or countries, optional location, resume version and interval (1–168 hours). In **Keywords**, enter one term or comma-separated alternatives, for example `cloud engineer, data analyst`. Each group requires all its meaningful terms in the title or description, in any order. Location filters apply to every group. Use separate saved searches for different schedules.
+
+Job Monitor runs while BestMe is open or in the tray. **Run now** uses the same discovery settings and works for paused searches. **Monitor results** combines background postings across searches even if scoring fails or the score is below your notification threshold. It shows the posting link, employer, location, pay when disclosed, dates, provenance and latest status. Deleting a search keeps its results. Manual match history is separate.
 
 ## What each search covers
 
 - **Any company (Web + enabled company boards)** is the default for new and existing saved searches. BestMe reads enabled company boards for the selected markets. With a Brave Search API key in Settings, it also searches the public web for individual job pages, including employers outside the monitored list. Without a key, the run uses company boards only and reports that in its saved status. A web search outage does not block company boards.
-- **Only monitored companies** reads the eligible enabled company boards and skips web discovery. It does not need a Brave key. It uses the same query and location filters, archive, and scoring workflow.
+- **Only monitored companies** reads the eligible enabled company boards and skips web discovery. It does not need a Brave key. It uses the same query and location filters, results list, and scoring workflow.
 
 Each run reports eligible boards read, postings read, active matches, and web coverage or the reason web discovery ran only partially or did not run. The total is deduplicated across sources. A partial region or unavailable feed can be retried; an absent Brave key is a normal board-only run.
 

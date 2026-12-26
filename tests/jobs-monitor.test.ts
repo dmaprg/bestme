@@ -6,7 +6,7 @@ import type { AiService } from '../src/main/ai'
 import { Store } from '../src/main/database'
 import type { discoverWeb as defaultDiscoverWeb } from '../src/main/jobs'
 import type { Preferences } from '../src/main/preferences'
-import { Workflows } from '../src/main/workflows'
+import { isCandidate, Workflows } from '../src/main/workflows'
 
 const palantir: BoardSource = { id: 'lever:palantir', kind: 'lever', slug: 'palantir', company: 'Palantir', country: 'US', enabled: false }
 const legacySources: BoardSource[] = [
@@ -74,6 +74,15 @@ describe('saved Job Monitor configuration', () => {
 })
 
 describe('scheduled scope and discovery coverage', () => {
+  it('matches alternative keyword groups without dropping required words or location constraints', () => {
+    const search: SavedSearch = { ...searchInput('resume'), scope: 'any-company', id: 'search', nextRunAt: now,
+      query: 'data analyst，platform reliable, ' }
+    expect(isCandidate(boardJob, search)).toBe(true)
+    expect(isCandidate(boardJob, { ...search, location: 'Boston' })).toBe(false)
+    expect(isCandidate(boardJob, { ...search, query: 'data analyst, platform security,' })).toBe(false)
+    expect(isCandidate(boardJob, { ...search, query: 'remote' })).toBe(false)
+  })
+
   it('shares enabled boards, runs web only in eligible scope, and honors paused Run now and scoring retries', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(now))

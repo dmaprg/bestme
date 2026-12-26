@@ -7,7 +7,7 @@ import { countryFromLocation, htmlTypes, needsRendering, parseEmployerPage } fro
 import type { RenderPosting } from "./render.js";
 import { createRobotsGate } from "./robots.js";
 
-export type DiscoveryCriteria = { query: string; country: "US" | "CA" | "both"; location: string };
+export type DiscoveryCriteria = { query: string; country: "US" | "CA" | "both"; location: string; mode?: "keywords" | "semantic" };
 export type WebCoverage = { regions: number; issues: string[]; checked: number; published: number };
 
 // Recognized employer/ATS routes get the official label; discovery isn't restricted to them.
@@ -154,8 +154,10 @@ export function matchesJobGeography(job: Job, criteria: Pick<DiscoveryCriteria, 
 }
 
 export async function discoverPublicJobs(fetch: PublicFetch, criteria: DiscoveryCriteria, key: string,
-  report?: (coverage: WebCoverage) => void): Promise<Job[]> {
-  const query = criteria.query.trim();
+  report?: (coverage: WebCoverage) => void, purpose: "monitor" | "verification" = "monitor"): Promise<Job[]> {
+  const query = criteria.mode === "keywords"
+    ? criteria.query.split(/[,，;；]/).map(group => group.trim()).filter(Boolean).join(" OR ")
+    : criteria.query.trim();
   if (!query) throw new Error("Enter a job-search query");
   const regions: ("US" | "CA")[] = criteria.country === "both" ? ["US", "CA"] : [criteria.country];
   const searches = await Promise.allSettled(regions.map(region => braveLinks(fetch, key,
@@ -174,6 +176,7 @@ export async function discoverPublicJobs(fetch: PublicFetch, criteria: Discovery
       const url = batch[rank];
       if (!url || matches.size >= 24 || !acceptablePublicPage(url)) continue;
       const posting = boardPosting(url);
+      if (purpose === "verification" && !posting && !officialEmployerPage(url)) continue;
       if (!posting && !possibleJobDetail(url)) continue;
       const publisher = posting ? `${posting.kind}:${posting.slug}:${!!posting.eu}` : url.hostname.replace(/^www\./, "");
       if ((publishers.get(publisher) ?? 0) >= 4) continue;
@@ -195,7 +198,7 @@ export async function discoverPublicJobs(fetch: PublicFetch, criteria: Discovery
   for (const job of results) {
     if (!job) continue;
     published++;
-    if (matchesJobGeography(job, criteria)) unique.set(job.id, job);
+    if (purpose === "verification" ? job.official : matchesJobGeography(job, criteria)) unique.set(job.id, job);
   }
   report?.({ regions: links.length, issues, checked: matches.size, published });
   return [...unique.values()];

@@ -46,7 +46,7 @@ matching/search interpretation separately, only on the profiles you want to use.
 Matching can send job descriptions and relevant resume sections. BestMe excludes
 dedicated contact fields, but free-text sections may still contain personal details.
 
-Manual matching defaults to an additional Chinese review and English resume draft.
+Manual matching defaults to an additional review in the selected interface language.
 It sends the filtered posting and saved resume body (not contact fields or the raw
 import) to your selected model without the evidence check's excerpt limits.
 Review the imported sections before saving. Large documents need a model with
@@ -56,7 +56,7 @@ On first review, BestMe creates `~/BestMe/prompts/resume-match.txt` from the
 [default prompt](../src/main/ai/resume-match.txt). Edit it as UTF-8; each review
 reads it again. Delete it to restore defaults on the next review. Do not put
 secrets in it: the prompt goes to the model. The app supplies the JSON format.
-The app upgrades the original, unedited six-rating prompt on the next review.
+The app upgrades unedited six-rating and combined review/draft prompts on the next review.
 Personalized prompts are preserved. To adopt the new rubric after customization,
 back up your edits, delete the saved prompt, run a review and reapply your preferences.
 
@@ -68,15 +68,18 @@ technical or professional skills 30%, delivery and outcomes 40%, English and
 professional writing 10%, recruiter impression and profile fit 10%. For example,
 83/100 in skills contributes 24.9 points. This estimate is not a probability of
 passing screening and does not change the archived evidence score or alerts.
-Verify every draft claim,
-add confirmed details in the editor, save a version and rerun. Copy the draft
-before leaving: only the separate evidence score and citations are archived.
+Answer any follow-up questions with specific facts, not just “yes”.
+**Generate English resume** separately sends the filtered resume, job, priorities
+and answered questions to your chosen model. Verify every draft claim and restore
+contact details. To update the score, edit the resume, save a version and rerun.
+**Save match** stores a local snapshot including answers and the current draft.
+Save again after changes. Switching pages keeps the active match until exit.
 Scheduled checks do not request reviews or drafts.
 
 **HTTP 503 during matching** comes from the AI endpoint or its gateway, even
 when pasting a posting. BestMe retries only the affected manual generation once
 unless the server requests a wait longer than 10 seconds. If the evidence check
-is unavailable, the completed review and draft remain visible. If the review
+is unavailable, the completed review remains visible. If the review
 itself returns 503 after retry, BestMe displays a warning and reuses the matching
 evidence score, or attempts the smaller evidence requests with the same model
 unless the server has asked it to wait. These are not the five weighted ratings.

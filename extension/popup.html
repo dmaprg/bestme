@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>BestMe</title>
+<link rel="stylesheet" href="style.css">
+<body class="popup">
+<header><strong>BestMe</strong><button id="language" type="button"></button></header>
+<h1 data-label="export"></h1>
+<p id="hint"></p>
+<form id="export" hidden>
+  <label><span data-label="title"></span><input id="title" maxlength="250" required></label>
+  <label><span data-label="description"></span><textarea id="description" readonly rows="6"></textarea></label>
+  <button class="primary" data-label="download"></button>
+</form>
+<hr>
+<p id="state"></p>
+<button id="options" data-label="settings"></button>
+<script src="selection.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

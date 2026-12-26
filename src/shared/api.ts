@@ -7,8 +7,18 @@ import type { AiStatus, SavedSearch, SearchInput, Settings, SettingsInput } from
 import type { ArchiveEntry } from '../main/database'
 import type { BraveSearchStatus } from '../main/preferences'
 
-export type MatchInput = { resumeVersionId: string; job?: Job; description?: string; title?: string; deepReview?: boolean }
+export type MatchInput = { resumeVersionId: string; job?: Job; description?: string; title?: string; deepReview?: boolean; language?: string }
 export type ManualMatchResult = (MatchResult & { review?: ResumeReview; reviewError?: string }) | { review: ResumeReview; evidenceError: string }
+export type MatchSession = {
+  id: string
+  job: Job
+  resumeVersionId: string
+  result: ManualMatchResult
+  answers: string[]
+  draft?: string
+  language?: string
+}
+export type HistoryRow = { id: string; savedAt: string; title: string; company: string; location: string; score: number | null }
 export interface BestMeApi {
   getSettings(): Promise<Settings>
   saveSettings(input: SettingsInput): Promise<Settings>
@@ -28,7 +38,12 @@ export interface BestMeApi {
   suggestResume(resume: Resume): Promise<string>
   suggestSkills(title: string, language: Resume['language']): Promise<string[]>
   importJob(url: string): Promise<Job>
-  match(input: MatchInput): Promise<ManualMatchResult>
+  verifyPosting(input: VerificationInput): Promise<VerificationResult>
+  match(input: MatchInput): Promise<MatchSession>
+  draftMatch(id: string, answers: string[]): Promise<string>
+  saveMatch(id: string, answers: string[]): Promise<HistoryRow[]>
+  matchHistory(): Promise<HistoryRow[]>
+  openMatch(id: string): Promise<MatchSession>
   findLearning(skill: string, trainingCity?: string): Promise<LearningResource[]>
   listSources(): Promise<BoardSource[]>
   saveSources(sources: BoardSource[]): Promise<BoardSource[]>
@@ -47,7 +62,9 @@ export const methods = [
   'getSettings', 'saveSettings', 'checkAi', 'openCopilotLogin', 'checkBraveSearch',
   'listResumes', 'saveResume', 'importResume', 'exportResume', 'exportWord', 'renameResumeVersion', 'deleteResumeVersion',
   'listPdfTemplates', 'importPdfTemplate', 'savePdfTemplate',
-  'suggestResume', 'suggestSkills', 'importJob', 'match', 'findLearning', 'listSources', 'saveSources', 'listSearches',
+  'draftMatch', 'saveMatch', 'matchHistory', 'openMatch',
+  'suggestResume', 'suggestSkills', 'importJob', 'verifyPosting', 'match', 'findLearning', 'listSources', 'saveSources', 'listSearches',
   'saveSearch', 'deleteSearch', 'runSearch', 'listArchive', 'getReports', 'refreshReport', 'getGhost', 'openExternal'
 ] as const satisfies readonly (keyof BestMeApi)[]
 export const channel = (name: keyof BestMeApi) => `bestme:${name}`
+import type { VerificationInput, VerificationResult } from '../core/verification'

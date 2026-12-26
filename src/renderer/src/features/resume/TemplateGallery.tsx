@@ -1,9 +1,14 @@
-import { memo, useEffect, useRef, useState } from 'react'
-import muse from '../../../../../resources/templates/synthetic.jpg'
-import atlas from '../../../../../resources/templates/gan.jpg'
-import { renderResumePreview, type TemplateChoice, type PdfTemplate } from '../../../../core/resume'
+import { memo, useRef, useState } from 'react'
+import atlas from '../../../../../resources/templates/atlas.jpg'
+import folio from '../../../../../resources/templates/folio.jpg'
+import ledger from '../../../../../resources/templates/ledger.jpg'
+import muse from '../../../../../resources/templates/muse.jpg'
+import relay from '../../../../../resources/templates/relay.jpg'
+import { renderResumePreview, usesPortrait, type TemplateChoice, type PdfTemplate } from '../../../../core/resume'
 import { templateSample } from '../../../../core/templateSamples'
 import { useLanguage } from '../../i18n'
+
+const portraits = { atlas, folio, ledger, muse, relay }
 
 const Sample = memo(function Sample({ base: id, layout }: Pick<TemplateChoice, 'base' | 'layout'>) {
   // Scale once after layout: CSS zoom rounds text and borders differently at each pane width.
@@ -13,7 +18,7 @@ const Sample = memo(function Sample({ base: id, layout }: Pick<TemplateChoice, '
       transformOrigin: 'top left', transform: 'scale(calc(100cqw / 8.5in))'
     }} ref={node => {
       if (node && !node.shadowRoot) {
-        const photo = id === 'muse' ? muse : id === 'atlas' ? atlas : undefined
+        const photo = usesPortrait(id) ? portraits[id] : undefined
         const root = node.attachShadow({ mode: 'open' })
         root.innerHTML = renderResumePreview({ ...templateSample(id), pdfLayout: layout }, photo)
         const doc = root.querySelector<HTMLElement>('.resume-document')!
@@ -65,20 +70,7 @@ export function TemplateGallery({ visible, selected, disabled, templates, onSele
       setPending(false)
     }
   }
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => {
-    if (!visible) return
-    const cancelPendingPreview = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') window.clearTimeout(timer.current)
-    }
-    window.addEventListener('keydown', cancelPendingPreview)
-    return () => {
-      window.clearTimeout(timer.current)
-      window.removeEventListener('keydown', cancelPendingPreview)
-    }
-  }, [visible])
   function select(id: string) {
-    window.clearTimeout(timer.current)
     setPreview(undefined)
     onSelect(id)
   }
@@ -113,12 +105,14 @@ export function TemplateGallery({ visible, selected, disabled, templates, onSele
       <div className="template-scroll">
         {visible && templates.map(({ id, label, base, layout }) =>
           <button key={id} className="template-card" type="button" aria-pressed={selected === id}
-            title={t('Click to enlarge · Double-click to apply')}
-            disabled={disabled} onClick={event => {
-              window.clearTimeout(timer.current)
-              if (!event.detail) setPreview(id)
-              else if (event.detail === 1) timer.current = window.setTimeout(() => setPreview(id), 400)
-            }} onDoubleClick={() => select(id)}>
+            title={t('Click to apply · Double-click to enlarge')}
+            disabled={disabled} onClick={() => select(id)} onDoubleClick={() => setPreview(id)}
+            aria-keyshortcuts="Shift+Enter" onKeyDown={event => {
+              if (event.shiftKey && event.key === 'Enter') {
+                event.preventDefault()
+                setPreview(id)
+              }
+            }}>
             <Sample base={base} layout={layout} />
             <span>{label}{selected === id && <span aria-hidden="true"> ✓</span>}</span>
           </button>

@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { emptyResume, galleryTemplates, parseResumeText, renderResumeHtml, renderResumePreview, resumeSchema, resumeTemplates } from '../src/core/resume'
+import { emptyResume, galleryTemplates, parseResumeText, renderResumeHtml, renderResumePreview, resumeSchema, resumeTemplates, usesPortrait } from '../src/core/resume'
+import { resumeSources } from '../src/core/matching/sources'
 import { templateSample } from '../src/core/templateSamples'
 
 describe('resume documents', () => {
@@ -26,11 +28,33 @@ describe('resume documents', () => {
       expect(html).not.toContain(sample.name)
       expect(html).not.toContain('<img')
       expect(html).toContain('size: Letter')
-      if (sample.template === 'muse' || sample.template === 'atlas') {
+      if (usesPortrait(sample.template)) {
         expect(renderResumePreview(sample, 'sample.jpg')).toContain('src="sample.jpg"')
         expect(renderResumeHtml(sample)).not.toContain('<img')
         expect(html).toContain('>李</span>')
       }
+    }
+  })
+
+  it('keeps personal photos local and shows them only on spaced portrait layouts', () => {
+    const photo = `data:image/jpeg;base64,${readFileSync('resources/templates/atlas.jpg').toString('base64')}`
+    const resume = resumeSchema.parse({ ...emptyResume(), title: 'Designer', photo })
+    for (const full of [false, true]) {
+      expect(resumeSources(resume, full).map(source => source.text)).toEqual(['Designer'])
+    }
+    const positions: number[] = []
+    for (const [index, { id: template }] of resumeTemplates.entries()) {
+      const document = { ...resume, template }
+      if (usesPortrait(template)) positions.push(index)
+      for (const render of [renderResumeHtml, renderResumePreview]) {
+        expect(render(document).includes(photo)).toBe(usesPortrait(template))
+      }
+    }
+    expect(positions).toHaveLength(5)
+    expect(positions[0]).toBe(0)
+    expect(positions.slice(1).every((pos, i) => pos - positions[i] > 1)).toBe(true)
+    for (const invalid of ['https://example.com/avatar.jpg', 'data:image/svg+xml,<svg/>', photo.repeat(4)]) {
+      expect(resumeSchema.safeParse({ ...resume, photo: invalid }).success).toBe(false)
     }
   })
 

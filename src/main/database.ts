@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { migrateDefaultSources, type BoardSource, type Job } from '../core/jobs'
 import type { JobObservation, MarketReport } from '../core/insights'
 import type { MatchResult } from '../core/matching'
+import type { HistoryRow, MatchSession } from '../shared/api'
 import type { Resume, ResumeVersion } from '../core/resume'
 import { defaultSearchScope, type SavedSearch, type SearchInput } from '../core/settings'
 
@@ -89,11 +90,43 @@ export class Store {
         job_id TEXT PRIMARY KEY REFERENCES job_archive(id), created TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS reports (created TEXT PRIMARY KEY, data TEXT NOT NULL);
-      PRAGMA user_version = 1;
+      CREATE TABLE IF NOT EXISTS match_history (id TEXT PRIMARY KEY, saved TEXT NOT NULL, data TEXT NOT NULL);
     `)
+    if (Number(this.db.prepare('PRAGMA user_version').get()?.user_version) < 2) {
+      this.transaction(() => {
+        this.db.exec(`INSERT OR IGNORE INTO match_history(id,saved,data)
+          SELECT a.id, s.created, json_object('id',a.id,'job',json(a.data),'resumeVersionId',s.resume_version,
+            'result',json(s.result),'answers',json('[]'))
+          FROM job_archive a JOIN scores s ON s.rowid=(
+            SELECT rowid FROM scores WHERE job_id=a.id AND hash=a.hash ORDER BY created DESC LIMIT 1
+          ) WHERE a.source_id='manual';
+          PRAGMA user_version = 2;`)
+      })
+    }
   }
 
   close() { this.db.close() }
+
+  saveMatch(session: MatchSession) {
+    this.db.prepare('INSERT OR REPLACE INTO match_history(id,saved,data) VALUES(?,?,?)')
+      .run(session.id, nowISO(), json(session))
+  }
+
+  matchHistory(): HistoryRow[] {
+    return this.db.prepare(`SELECT id, saved AS savedAt, json_extract(data,'$.job.title') AS title,
+      json_extract(data,'$.job.company') AS company, json_extract(data,'$.job.location') AS location,
+      coalesce(json_extract(data,'$.result.review.total'),json_extract(data,'$.result.score')) AS score
+      FROM match_history ORDER BY saved DESC, rowid DESC`).all().map(row => ({
+      id: String(row.id), savedAt: String(row.savedAt), title: String(row.title), company: String(row.company),
+      location: String(row.location), score: row.score === null ? null : Number(row.score)
+    }))
+  }
+
+  openMatch(id: string): MatchSession {
+    const row = this.db.prepare('SELECT data FROM match_history WHERE id=?').get(id)
+    if (!row) throw new Error('Saved match not found.')
+    return from<MatchSession>(String(row.data))
+  }
 
   private transaction<T>(work: () => T): T {
     this.db.exec('BEGIN IMMEDIATE')

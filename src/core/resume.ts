@@ -23,6 +23,11 @@ export const resumeTemplates = [
 
 export const galleryTemplates = resumeTemplates
 
+export const photoTemplates = ['atlas', 'folio', 'ledger', 'muse', 'relay'] as const
+export function usesPortrait(template: Resume['template']): template is typeof photoTemplates[number] {
+  return photoTemplates.some(id => id === template)
+}
+
 export const pdfLayoutSchema = z.object({
   id: z.string().uuid(),
   base: z.enum(['classic', 'grove', 'harbor']),
@@ -41,7 +46,8 @@ export function templateChoices(imported: PdfTemplate[]): TemplateChoice[] {
   return [
     ...resumeTemplates.map(item => ({ ...item, base: item.id })),
     ...imported.map(({ label, layout }) => ({ id: layout.id, label, base: layout.base, layout }))
-  ].sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }))
+  ].sort((a, b) => Number(b.id === 'atlas') - Number(a.id === 'atlas')
+    || a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }))
 }
 
 const experienceSchema = z.object({
@@ -75,6 +81,7 @@ export const resumeSchema = z.object({
   language: z.enum(['en', 'zh']),
   template: z.enum(resumeTemplates.map(({ id }) => id)),
   pdfLayout: pdfLayoutSchema.optional(),
+  photo: z.string().max(400_000).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/).optional(),
   // Used for import review only; the editor omits this when saving or requesting a draft.
   sourceText: z.string().optional()
 })
@@ -249,8 +256,8 @@ function renderEntry(heading: string, organization: string, location: string, st
   return `<div class="entry">${title ? `<h3>${title}</h3>` : ''}${meta ? `<p class="meta">${meta}</p>` : ''}${details ? `<ul>${details}</ul>` : ''}</div>`
 }
 
-function portrait(resume: Resume, photo?: string) {
-  if (resume.template !== 'muse' && resume.template !== 'atlas') return ''
+function portrait(resume: Resume, photo = resume.photo) {
+  if (!usesPortrait(resume.template)) return ''
   const initials = resume.name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('')
   if (photo) return `<img class="portrait" alt="" src="${escapeHtml(photo)}">`
   return initials ? `<span class="portrait" aria-hidden="true">${escapeHtml(initials)}</span>` : ''
@@ -354,7 +361,12 @@ const resumePrintStyles = `<style>
   .linen section { padding-inline: 18px; }
   .linen h2 { display: flex; align-items: center; gap: 14px; }
   .linen h2::before, .linen h2::after { content: ""; flex: 1; height: 1px; background: #c7a590; }
-  .portrait { display: grid; place-items: center; width: 96px; height: 112px; background: #e2ebe9; color: #23424c; font: bold 22pt Georgia, serif; }
+  header:has(.portrait) { display: flow-root; }
+  .portrait { display: grid; place-items: center; width: 84px; height: 84px; background: #e2ebe9; color: #23424c; font: bold 22pt Georgia, serif; }
+  :is(.folio,.ledger,.relay) .portrait { float: right; margin-left: 20px; }
+  .folio .portrait { border-radius: 50%; border: 2px solid #662746; }
+  .ledger .portrait { border: 3px double #253141; }
+  .relay .portrait { border-radius: 12px 0; }
   :is(.muse,.atlas) header { display: flow-root; padding: 16px; border: 0; }
   .muse header { background: #faeceb; text-align: right; }
   .muse .portrait { float: right; margin-left: 20px; border-radius: 50%; width: 102px; height: 102px; background: #fffcfb; }
@@ -362,7 +374,7 @@ const resumePrintStyles = `<style>
   .muse h2 { border-bottom: 2px dotted #c998a4; }
   .atlas header { background: #133e52; color: white; }
   .atlas .contact { color: #c9f0f6; }
-  .atlas .portrait { float: left; margin-right: 20px; border: 2px solid white; width: 84px; height: 84px; border-radius: 6px; }
+  .atlas .portrait { float: left; margin-right: 20px; border: 2px solid white; border-radius: 6px; }
   .atlas aside { background: #133e52; color: white; }
   .atlas aside .meta, .atlas aside h2 { color: #c9f0f6; }
   .atlas h2 { color: #096977; text-transform: uppercase; }

@@ -36,6 +36,7 @@ describe('matching screen', () => {
     const match: MatchResult = { score: 75, ruleVersion: 'weighted-evidence-v1', items: [supported, missing] }
     const api: ComponentProps<typeof MatchingScreen>['api'] = {
       listResumes: vi.fn().mockResolvedValue([]), importJob: vi.fn(),
+      openMatch: vi.fn(), draftMatch: vi.fn(), saveMatch: vi.fn(), matchHistory: vi.fn(),
       match: vi.fn().mockResolvedValue(match), findLearning: vi.fn().mockResolvedValue([resource])
     }
     const html = renderToStaticMarkup(createElement(MatchingScreen, { api, initialMatch: match }))

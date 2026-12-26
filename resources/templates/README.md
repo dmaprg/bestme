@@ -5,9 +5,11 @@
 
 Both use fictional data. They are text PDFs and can be reopened with BestMe's PDF import for a round-trip check.
 
-The gallery and selector share 18 alphabetized layouts, including Classic and Modern. Each gallery preview uses an original [fictional profile](../../src/core/templateSamples.ts), independent of the two PDF fixtures above. Previews scale a fixed US Letter page with the same margins as PDF export. Applying a template changes the layout, not your content.
+The gallery and selector share 18 layouts, with Atlas first and the rest alphabetized. Each gallery preview uses an original [fictional profile](../../src/core/templateSamples.ts), independent of the two PDF fixtures above. Previews scale a fixed US Letter page with the same margins as PDF export. Click to apply a layout without changing your content; double-click to enlarge the sample. With the keyboard, use Enter to apply or Shift+Enter to enlarge.
 
-Only gallery previews use the bundled public-domain synthetic portraits from Wikimedia Commons. [Muse (`synthetic.jpg`)](https://commons.wikimedia.org/?curid=119262156) uses a studio background; [Atlas (`gan.jpg`)](https://commons.wikimedia.org/?curid=109045412) uses the whole original portrait with subdued edge colors, without a composited collar. Personal documents use initials instead.
+The five supplied portraits are gallery samples only: Atlas (`atlas.jpg`, Marco Bell), Folio (`folio.jpg`, Daniel Park), Ledger (`ledger.jpg`, Marcus Bennett), Muse (`muse.jpg`, Ada Marin) and Relay (`relay.jpg`, Amara Silva). These names and career histories are fictional.
+
+In Profile or Preview, upload a JPEG, PNG or WebP (up to 10 MB). BestMe center-crops and re-encodes it locally as a square JPEG up to 384 pixels wide. Save a version to keep it. The five portrait layouts show your own image in Preview, PDF and Word, or initials if no photo is set. Other layouts hide it without deleting it. Remove photo and save a new version to omit the image; earlier versions remain unchanged. Photos are not sent to AI.
 
 The [Enhancv gallery](https://enhancv.com/resume-templates/) informed these original designs:
 

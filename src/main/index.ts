@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, session, shell, Tray } from 'electron'
-import { createHash } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
@@ -7,14 +7,15 @@ import { jobSchema, manualJobSchema, type Job } from '../core/jobs'
 import { pdfTemplateSchema, resumeSchema, resumeTemplates } from '../core/resume'
 import { extractTemplate } from './resume/pdfTemplate'
 import { searchInputSchema, settingsInputSchema } from '../core/settings'
-import { channel, type BestMeApi } from '../shared/api'
+import { channel, type BestMeApi, type MatchSession } from '../shared/api'
 import { AiService } from './ai'
 import { openCopilotLogin } from './ai/copilot'
-import { nowISO, Store } from './database'
+import { Store } from './database'
 import { defaultSources, findLearning, sourceSchema } from './jobs'
 import { importPublicJob } from './jobs/discovery'
 import { renderPosting } from './jobs/render'
 import { fetchPublic } from './jobs/http'
+import { verifyPosting } from './jobs/verification'
 import { extraLearning } from './jobs/learning-extra'
 import { Preferences } from './preferences'
 import { exportResume, exportWord, importResume } from './resume'
@@ -176,27 +177,51 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   handle('suggestResume', input => workflow.suggest(resumeSchema.parse(input)))
   handle('suggestSkills', (title, language) => workflow.suggestSkills(
     z.string().trim().min(1).max(500).parse(title), resumeSchema.shape.language.parse(language)))
+  handle('verifyPosting', input => verifyPosting(fetchPublic, input, store.sources(defaultSources), prefs.key('search')))
   handle('importJob', url => importPublicJob(fetchPublic, z.string().trim().min(1).max(2048).parse(url),
     false, undefined, renderPosting))
-  handle('match', input => {
+  let currentMatch: MatchSession | undefined
+  function activeMatch(id: string, answers: string[]) {
+    if (!currentMatch || currentMatch.id !== identifier.parse(id)) throw new Error('Reopen the match before continuing.')
+    const count = currentMatch.result.review?.questions.length ?? 0
+    return { ...currentMatch, answers: z.array(z.string().max(2000)).length(count).parse(answers) }
+  }
+  handle('matchHistory', () => store.matchHistory())
+  handle('openMatch', id => {
+    currentMatch = store.openMatch(identifier.parse(id))
+    return currentMatch
+  })
+  handle('saveMatch', (id, answers) => {
+    const match = activeMatch(id, answers)
+    if (match.answers.some((answer, i) => answer !== currentMatch?.answers[i])) delete match.draft
+    store.saveMatch(match)
+    currentMatch = match
+    return store.matchHistory()
+  })
+  handle('draftMatch', async (id, answers) => {
+    const match = activeMatch(id, answers)
+    match.draft = await workflow.draft(match, match.answers)
+    if (currentMatch?.id !== match.id) throw new Error('The active match changed.')
+    currentMatch = match
+    return match.draft
+  })
+  handle('match', async input => {
     const value = z.object({ resumeVersionId: identifier, job: z.union([jobSchema, manualJobSchema]).optional(),
       description: z.string().trim().min(20).max(60_000).optional(), title: z.string().trim().max(250).optional(),
-      deepReview: z.boolean().default(true)
+      deepReview: z.boolean().default(true), language: z.enum(['en','zh','es','ja','ar','fr','de']).default('en')
     }).refine(request => Boolean(request.job || request.description), 'Enter a job URL or paste the job description.').parse(input)
     const pasted = value.description ?? ''
     const job: Job = value.job ? { ...value.job, official: false } : {
-      id: createHash('sha256').update(`${value.title ?? ''}\n${pasted}`).digest('hex'),
+      id: randomUUID(),
       title: value.title || 'Pasted position', company: 'Unknown', location: '',
       description: pasted, url: '', source: 'manual'
     }
-    if (job.source === 'manual' && !job.url && job.id === 'edited') {
-      job.id = createHash('sha256').update(JSON.stringify([job.title, job.company, job.location, job.description,
-        job.salary, job.employmentType, job.workMode])).digest('hex')
-    }
-    const canonical = store.observe(job, 'manual', nowISO(), 'unverified')
-    return value.deepReview
-      ? workflow.review(value.resumeVersionId, canonical, join(app.getPath('home'), 'BestMe', 'prompts', 'resume-match.txt'))
-      : workflow.match(value.resumeVersionId, canonical, 'manual')
+    const result = value.deepReview
+      ? await workflow.review(value.resumeVersionId, job, join(app.getPath('home'), 'BestMe', 'prompts', 'resume-match.txt'), value.language)
+      : await workflow.match(value.resumeVersionId, job, 'manual')
+    currentMatch = { id: randomUUID(), resumeVersionId: value.resumeVersionId, job, result, language: value.language,
+      answers: 'review' in result && result.review ? result.review.questions.map(() => '') : [] }
+    return currentMatch
   })
   handle('findLearning', async (input, city) => {
     const skill = z.string().trim().min(1).max(180).parse(input)

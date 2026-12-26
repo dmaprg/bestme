@@ -17,18 +17,22 @@ const server = createServer(async (req, res) => {
   const chunks = []
   for await (const chunk of req) chunks.push(chunk)
   const request = JSON.parse(Buffer.concat(chunks).toString())
+  assert(!JSON.stringify(request).includes('data:image/'), 'AI requests must not include resume photos.')
   const input = JSON.parse(request.messages[1].content)
   let response = { summary: 'Engineer with Kubernetes experience.' }
   if (input.title === 'Platform Engineer' && !input.evidence) response = { skills: ['Python', 'PostgreSQL', 'Jenkins', 'python'] }
   if (input.title === 'Platform Engineer' && input.evidence) response = { summary: 'Seeking a platform engineering role.' }
-  if (typeof input.jobSources === 'string') {
+  if (input.confirmations) {
+    assert.equal(input.confirmations[0].answer, 'I deployed Kubernetes.')
+    response = { technologies: ['Kubernetes'], draft: 'Engineer with Kubernetes experience.' }
+  } else if (typeof input.jobSources === 'string') {
     assert(!input.resumeSources.includes('smoke@example.com'))
     const rating = score => ({ score, reason: '岗位证据' })
     response = {
       employerNeeds: 'Platform engineer', candidateProfile: 'Engineer', eligibility: '待确认',
       ats: '技能表命中 Kubernetes', priorities: ['补充应用场景'],
       ratings: { experience: rating(100), technology: rating(83), impact: rating(71), writing: rating(92), recruiter: rating(66) },
-      questions: [], technologies: ['Kubernetes'], draft: 'Engineer with Kubernetes experience.'
+      questions: ['Have you deployed Kubernetes?']
     }
   } else if (input.jobSources) {
     const source = input.jobSources.find(({ text }) => text.includes('Kubernetes required.'))
@@ -111,7 +115,9 @@ try {
   await page.waitForFunction(width => innerWidth === width, initialWidth, { timeout: 4000 })
   assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()), 'BestMe  [Private By Default]')
   const photos = cards.locator('img.portrait')
-  assert.equal(await photos.count(), 2)
+  assert.equal(await photos.count(), 5)
+  assert.equal(names[0], 'Atlas')
+  assert.equal(new Set(await photos.evaluateAll(images => images.map(img => img.src))).size, 5)
   await photos.evaluateAll(images => Promise.all(images.map(img => img.decode())))
   assert(await page.locator('.studio-greeting').innerText())
   const version = await desktop.evaluate(({ app, Menu }) => {
@@ -157,17 +163,22 @@ try {
   }
   const fullName = page.getByLabel('Full name')
   await fullName.fill('Studio Test')
+  await page.locator('.resume-editor input[type=file]').setInputFiles(join('resources', 'templates', 'folio.jpg'))
+  const userPhoto = await page.getByRole('img', { name: 'Resume photo' }).getAttribute('src')
+  assert.match(userPhoto, /^data:image\/jpeg;base64,/)
   await cards.last().click()
   const zoom = page.getByRole('dialog', { name: 'Template preview' })
+  assert.equal(await cards.last().getAttribute('aria-pressed'), 'true')
+  assert(await zoom.isHidden())
+  await cards.last().dblclick()
   await zoom.waitFor()
   assert(await zoom.evaluate(node => {
     const bar = node.querySelector('.zoom-controls')
     return bar.offsetLeft === 0 && getComputedStyle(bar).backgroundColor === getComputedStyle(node).backgroundColor
   }))
-  assert.equal(await cards.last().getAttribute('aria-pressed'), 'false')
+  assert.equal(await cards.last().getAttribute('aria-pressed'), 'true')
   assert((await zoom.locator('.template-paper').boundingBox()).width > (await cards.last().boundingBox()).width)
   await page.keyboard.press('Escape')
-  await cards.last().dblclick()
   assert.equal(await page.locator('.template-panel h2 span').innerText(), 'Summit ✓')
   assert.equal(await fullName.inputValue(), 'Studio Test')
   assert(await page.locator('.template-scroll').evaluate(node => node.scrollTop > 0))
@@ -180,6 +191,12 @@ try {
   await page.locator('.resume-steps').getByRole('button', { name: /Preview/ }).click()
   const picker = page.locator('.resume-editor select')
   assert.equal(await picker.inputValue(), 'summit')
+  const personalPortrait = page.locator('.resume-preview img.portrait')
+  assert.equal(await personalPortrait.count(), 0)
+  await cards.first().click()
+  assert.equal(await personalPortrait.getAttribute('src'), userPhoto)
+  await page.getByRole('button', { name: 'Remove photo' }).click()
+  assert.equal(await personalPortrait.count(), 0)
   await picker.selectOption('harbor')
   assert.equal(await page.locator('.template-panel h2 span').innerText(), 'Harbor ✓')
   assert.equal(await cards.filter({ hasText: 'Harbor' }).getAttribute('aria-pressed'), 'true')
@@ -192,25 +209,24 @@ try {
   const cli = join(appRoot, 'node_modules', '@github', `copilot-${process.platform}-${process.arch}`,
     process.platform === 'win32' ? 'copilot.exe' : 'copilot')
   await checkBundledCopilot(cli)
-  const result = await page.evaluate(async ({ port }) => {
+  const result = await page.evaluate(async ({ port, photo }) => {
     const api = window.bestme
     await api.saveSettings({ keepRunning: false, ai: { provider: 'local', endpoint: `http://127.0.0.1:${port}/v1`,
       model: 'fixture', cloudManual: false, cloudBackground: false } })
     const resume = {
       title: 'Native build smoke', name: 'Alex Example', email: 'smoke@example.com', phone: '', location: '',
       summary: 'Engineer with Kubernetes experience.', skills: ['Kubernetes'], experience: [], education: [],
-      language: 'en', template: 'classic'
+      language: 'en', template: 'classic', photo
     }
     const saved = await api.saveResume({ resume })
     const match = await api.match({ resumeVersionId: saved.id, title: 'Platform engineer',
       description: 'Requirements\nKubernetes required.', deepReview: false })
     const archive = await api.listArchive()
     return { connected: (await api.checkAi()).connected, saved, match, archive }
-  }, { port: server.address().port })
+  }, { port: server.address().port, photo: userPhoto })
   assert(result.connected)
-  assert.equal(result.match.score, 100)
-  assert.equal(result.archive.length, 1)
-  assert.equal(result.archive[0].score, 100)
+  assert.equal(result.match.result.score, 100)
+  assert.equal(result.archive.length, 0)
   await page.getByLabel('Resume title or headline').fill('Platform Engineer')
   await page.getByRole('button', { name: 'Suggest a summary draft' }).click()
   await page.waitForFunction(() => [...document.querySelectorAll('textarea')].some(el => el.value === 'Seeking a platform engineering role.'))
@@ -240,13 +256,13 @@ try {
   const naming = page.getByRole('dialog', { name: 'Template name' })
   assert.equal(await naming.getByRole('textbox').inputValue(), 'exported')
   await naming.getByRole('button', { name: 'Save' }).click()
-  await cards.filter({ hasText: 'exported' }).click()
+  await cards.filter({ hasText: 'exported' }).dblclick()
   await zoom.getByRole('button', { name: 'Rename' }).click()
   await naming.getByRole('textbox').fill('My layout')
   await naming.getByRole('button', { name: 'Save' }).click()
   await zoom.getByText('My layout').waitFor()
   await page.keyboard.press('Escape')
-  await cards.filter({ hasText: 'My layout' }).dblclick()
+  await cards.filter({ hasText: 'My layout' }).click()
   assert.equal(await page.getByLabel('Resume title or headline').inputValue(), beforeTitle)
   assert.equal(await page.locator('.template-panel h2 span').innerText(), 'My layout ✓')
   const stored = await page.evaluate(() => window.bestme.listPdfTemplates())
@@ -285,7 +301,33 @@ try {
       await page.getByRole('button', { name: 'Evaluate match' }).click()
       await page.locator('.matching-breakdown tfoot').getByText('79.1%', { exact: true }).waitFor()
       assert.equal(await page.locator('.matching-breakdown tbody tr').count(), 5)
-      assert.equal(await page.getByLabel('英文简历草稿').inputValue(), 'Engineer with Kubernetes experience.')
+      assert.equal(await page.getByLabel('English resume draft').count(), 0)
+      await page.getByLabel('Have you deployed Kubernetes?').fill('I deployed Kubernetes.')
+      await page.getByRole('button', { name: 'Market insights', exact: true }).click()
+      await page.getByRole('button', { name: 'Match a role', exact: true }).click()
+      await page.getByRole('button', { name: 'Generate English resume', exact: true }).click()
+      assert.equal(await page.getByLabel('English resume draft').inputValue(), 'Engineer with Kubernetes experience.')
+      assert.deepEqual(await page.evaluate(() => window.bestme.matchHistory()), [])
+      await page.getByRole('button', { name: 'New match' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Save match' }).click()
+      await page.getByRole('button', { name: 'View match' }).click()
+      assert.equal(await page.getByLabel('English resume draft').inputValue(), 'Engineer with Kubernetes experience.')
+      await page.getByRole('button', { name: 'New match' }).click()
+      await page.getByLabel('Import from extension').setInputFiles({
+        name: 'job.bestme-job.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({ title: 'Cloud operations', url: 'https://www.linkedin.com/jobs/view/123/',
+          description: 'Requirements\nKubernetes required.' }))
+      })
+      await page.getByText('Cloud operations', { exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Evaluate match' }).click()
+      await page.locator('.matching-breakdown').waitFor()
+      await page.getByRole('button', { name: 'New match' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+      await page.locator('.matching-breakdown').waitFor()
+      await page.getByRole('button', { name: 'New match' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
+      assert.equal(await page.getByLabel('Job posting URL').inputValue(), '')
+      assert.equal((await page.evaluate(() => window.bestme.matchHistory())).length, 1)
       await desktop.evaluate(({ ipcMain }) => {
         ipcMain.removeHandler('bestme:importJob')
         ipcMain.handle('bestme:importJob', () => ({
@@ -307,8 +349,29 @@ try {
       await page.getByText(/CAD 90–120.*Manual copy/).waitFor()
       await page.getByRole('button', { name: 'Evaluate match' }).click()
       await page.locator('.matching-breakdown').waitFor()
-      const archive = await page.evaluate(() => window.bestme.listArchive())
-      assert(archive.some(entry => entry.job.title === 'Senior platform engineer' && entry.job.url === ''))
+      await page.getByRole('button', { name: 'Save match', exact: true }).first().click()
+      await page.getByRole('button', { name: 'Match saved' }).waitFor()
+      const history = await page.evaluate(() => window.bestme.matchHistory())
+      assert(history.some(entry => entry.title === 'Senior platform engineer' && entry.score === 79.1))
+      await page.getByRole('button', { name: 'New match' }).click()
+      await page.evaluate(async resumeVersionId => {
+        const api = window.bestme
+        for (let n = 0; n < 9; n++) {
+          const match = await api.match({ resumeVersionId, title: `History ${n}`,
+            description: 'Requirements\nKubernetes required.', deepReview: false })
+          await api.saveMatch(match.id, [])
+        }
+      }, result.saved.id)
+      await page.getByRole('button', { name: 'Market insights', exact: true }).click()
+      await page.getByRole('button', { name: 'Match a role', exact: true }).click()
+      await page.getByRole('button', { name: 'Date range' }).click()
+      const today = new Date()
+      const localDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+      await page.getByLabel('Start date', { exact: true }).fill(localDate)
+      await page.getByLabel('End date', { exact: true }).fill(localDate)
+      assert.equal(await page.locator('.match-history .list-row').count(), 11)
+      await page.getByRole('button', { name: 'Latest 10' }).click()
+      assert.equal(await page.locator('.match-history .list-row').count(), 10)
     }
     if (label === 'Job Monitor') {
       const scope = page.getByLabel('Companies to search')
@@ -350,7 +413,8 @@ try {
   })
   assert.equal(profile.name, 'Smoke local connection')
   assert.equal(profile.model, 'fixture')
-  await page.locator('.template-card').filter({ hasText: 'My layout' }).dblclick()
+  assert.equal(await page.getByRole('img', { name: 'Resume photo' }).getAttribute('src'), userPhoto)
+  await page.locator('.template-card').filter({ hasText: 'My layout' }).click()
   await page.getByRole('button', { name: 'Save new version' }).click()
   await page.locator('option:checked').filter({ hasText: 'v2' }).waitFor({ state: 'attached' })
   await page.getByRole('button', { name: 'Rename', exact: true }).click()

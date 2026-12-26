@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  emptyResume, parseResumeText, renderResumePreview, templateChoices, type PdfTemplate, type Resume, type ResumeVersion
+  emptyResume, parseResumeText, renderResumePreview, templateChoices, usesPortrait, type PdfTemplate, type Resume, type ResumeVersion
 } from '../../../../core/resume'
 import './resume.css'
 import { TemplateGallery } from './TemplateGallery'
@@ -35,6 +35,27 @@ const blankEducation = (): Resume['education'][number] => ({
 const sortedVersions = (versions: ResumeVersion[]) => [...versions].sort((a, b) =>
   b.createdAt.localeCompare(a.createdAt) || b.version - a.version)
 const normalizeLines = (values: string[]) => values.map((value) => value.trim()).filter(Boolean)
+
+async function preparePhoto(file: File) {
+  const invalid = new Error('Choose a valid JPEG, PNG or WebP photo up to 10 MB.')
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) throw invalid
+  const bitmap = await createImageBitmap(file).catch(() => { throw invalid })
+  try {
+    // Re-encode only the square portrait, without source metadata or a file reference.
+    const canvas = document.createElement('canvas')
+    const size = Math.min(bitmap.width, bitmap.height)
+    canvas.width = canvas.height = Math.min(384, size)
+    const context = canvas.getContext('2d')
+    if (!context || !size) throw invalid
+    context.fillStyle = 'white'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(bitmap, (bitmap.width - size) / 2, (bitmap.height - size) / 2, size, size,
+      0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.9)
+  } finally {
+    bitmap.close()
+  }
+}
 
 function documentFields({ sourceText: _reviewOnly, ...resume }: Resume): Resume {
   return {
@@ -130,6 +151,7 @@ export function ResumeScreen({ api, templatesVisible = true }: { api: ResumeApi;
   const [pastedText, setPastedText] = useState('')
   const [suggestion, setSuggestion] = useState('')
   const suggestionField = useRef<HTMLTextAreaElement>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
   const disabled = loading || !!busy
 
   useEffect(() => {
@@ -270,7 +292,8 @@ export function ResumeScreen({ api, templatesVisible = true }: { api: ResumeApi;
   }
 
   const suggest = () => runAction('Draft summary', async () => {
-    const text = (await api.suggestResume(preparedResume)).trim()
+    const { photo: _localPhoto, ...evidence } = preparedResume
+    const text = (await api.suggestResume(evidence)).trim()
     if (!text) {
       setFeedback({ message: 'No draft was returned. You can try again or write a summary manually.', error: true })
       return
@@ -370,6 +393,18 @@ export function ResumeScreen({ api, templatesVisible = true }: { api: ResumeApi;
       </nav>
       <fieldset className="resume-editor stack" disabled={disabled}>
         <legend>{t(step)}</legend>
+        {(step === 'Profile' || step === 'Preview') && <div className="actions resume-actions">
+          {draft.photo && <img width="52" height="52" src={draft.photo} alt={t('Resume photo')} />}
+          <input hidden ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp"
+            onChange={event => {
+              const file = event.currentTarget.files?.[0]
+              event.currentTarget.value = ''
+              if (file) void runAction('Upload photo', async () => update({ photo: await preparePhoto(file) }))
+            }} />
+          <button type="button" onClick={() => photoInput.current?.click()}>{t('Upload photo')}</button>
+          {draft.photo && <button type="button" onClick={() => update({ photo: undefined })}>{t('Remove photo')}</button>}
+          <small>{usesPortrait(draft.template) ? t('This template includes a photo.') : t('This template hides your photo.')}</small>
+        </div>}
         {step === 'Profile' && <>
           <div className="fields resume-fields">
             <TextField label="Resume title or headline" value={draft.title} onChange={(title) => update({ title })} />

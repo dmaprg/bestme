@@ -6,6 +6,7 @@ import type { ResumeVersion } from '../../core/resume'
 import { defaultSearchScope, type SavedSearch, type SearchInput } from '../../core/settings'
 import type { BestMeApi } from '../../shared/api'
 import type { ArchiveEntry } from '../../main/database'
+import { PostingCheck, PostingDetails } from './posting-check'
 
 const blank: SearchInput = { query: '', mode: 'keywords', scope: defaultSearchScope, country: 'both', location: '',
   resumeVersionId: '', hours: 24, threshold: 75, enabled: true }
@@ -36,7 +37,7 @@ export function SearchScreen({ api, onReview }: {
   const [company, setCompany] = useState('')
   const [searches, setSearches] = useState<SavedSearch[]>([])
   const [versions, setVersions] = useState<ResumeVersion[]>([])
-  const [archive, setArchive] = useState<ArchiveEntry[]>([])
+  const [results, setResults] = useState<ArchiveEntry[]>([])
   const [filter, setFilter] = useState('')
   const [onlyScored, setOnlyScored] = useState(false)
   const [page, setPage] = useState(0)
@@ -45,7 +46,7 @@ export function SearchScreen({ api, onReview }: {
   const [error, setError] = useState('')
   const reload = useCallback(async () => {
     const [saved, entries] = await Promise.all([api.listSearches(), api.listArchive()])
-    setSearches(saved); setArchive(entries)
+    setSearches(saved); setResults(entries.filter(({ job, status }) => job.source !== 'manual' && status !== 'unverified'))
   }, [api])
   useEffect(() => {
     void Promise.all([api.listSources(), api.listResumes(), reload()]).then(([boards, resumes]) => {
@@ -66,19 +67,21 @@ export function SearchScreen({ api, onReview }: {
     event.preventDefault()
     void action(t("Saving search…"), async () => { await api.saveSearch(form); reset() }, t("Search saved."))
   }
-  const visible = archive.filter(({ job, score }) => (!onlyScored || score !== undefined)
+  const visible = results.filter(({ job, score }) => (!onlyScored || score !== undefined)
     && `${job.title} ${job.company} ${job.location}`.toLowerCase().includes(filter.trim().toLowerCase()))
   const currentPage = Math.min(page, Math.max(0, Math.ceil(visible.length / 20) - 1))
   return <div className="stack" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    <PostingCheck api={api} />
     {error && <div role="alert" className="error">{error}</div>}
     {(busy || message) && <div role="status" className="notice">{busy || message}</div>}
     <section className="panel stack">
-      <div><h2>{form.id ? t("Edit saved search") : t("Set up a search")}</h2>
+      <div><h2>{form.id ? t("Edit saved search") : t("Keyword monitoring")}</h2>
         <p className="muted">{t("Searches run while BestMe is open or in the tray. Jobs are saved even when their scores are low or still pending.")}</p></div>
       <form className="form-section" onSubmit={save}>
         <label>{form.mode === 'semantic' ? t("Describe the role you want") : t("Keywords")}
           <input required minLength={2} maxLength={400} value={form.query} placeholder={t("e.g. cloud platform engineer Kubernetes")}
             onChange={event => update({ query: event.target.value })} /></label>
+        {form.mode === 'keywords' && <small className="muted">{t('Use commas for alternatives, e.g. cloud engineer, data analyst. Words in a group are searched together.')}</small>}
         <div className="fields">
           <label>{t("Search mode")}<select value={form.mode} onChange={event => update({ mode: event.target.value as SearchInput['mode'] })}>
             <option value="keywords">{t("Keywords")}</option><option value="semantic">{t("Natural language")}</option>
@@ -122,10 +125,10 @@ export function SearchScreen({ api, onReview }: {
         {search.detail && <small>{search.detail}</small>}
         <PlatformLinks search={search} />
         <div className="actions">
-          <button type="button" disabled={Boolean(busy)} onClick={() => void action(t("Fetching and scoring jobs…"), () => api.runSearch(search.id), t("Search run finished. See its status and archive below."))}>{t("Run now")}</button>
+          <button type="button" disabled={Boolean(busy)} onClick={() => void action(t("Fetching and scoring jobs…"), () => api.runSearch(search.id), t("Search complete."))}>{t("Run now")}</button>
           <button type="button" disabled={Boolean(busy)} onClick={() => setForm(search)}>{t("Edit")}</button>
           <button type="button" disabled={Boolean(busy)} onClick={() => {
-            if (window.confirm(`${t('Delete')} “${search.query}”? ${t('Archived jobs will stay.')}`)) void action(t("Deleting…"), async () => {
+            if (window.confirm(`${t('Delete')} “${search.query}”? ${t('Search results will stay.')}`)) void action(t("Deleting…"), async () => {
               await api.deleteSearch(search.id); if (form.id === search.id) reset()
             }, t("Search deleted."))
           }}>{t("Delete")}</button>
@@ -169,18 +172,19 @@ export function SearchScreen({ api, onReview }: {
       </form>
     </details>
     <section className="panel stack">
-      <div className="row-between"><h2>{t("Job archive")}</h2><span className="pill">{t('Saved')}: {archive.length}</span></div>
+      <div className="row-between"><h2>{t("Monitor results")}</h2><span className="pill">{t('Saved')}: {results.length}</span></div>
       <div className="fields">
         <label>{t("Filter by title, company, or location")}<input value={filter} onChange={event => { setFilter(event.target.value); setPage(0) }} /></label>
         <label className="check"><input type="checkbox" checked={onlyScored} onChange={event => { setOnlyScored(event.target.checked); setPage(0) }} />{t("Only scored jobs")}</label>
       </div>
-      {!visible.length && <p className="muted">{archive.length ? t("No entries match this filter.") : t("No jobs stored yet. Run a saved search or match a job to begin.")}</p>}
+      {!visible.length && <p className="muted">{results.length ? t("No entries match this filter.") : t("Run a saved search to find jobs.")}</p>}
       <div>
         {visible.slice(currentPage * 20, currentPage * 20 + 20).map(({ job, observedAt, status, score, match, resumeVersionId, engine }) =>
           <article key={job.id} className="list-row">
-            <div className="row-between"><strong>{job.title}</strong><span className="pill">{score === undefined ? t("Unscored") : `${score}/100`}</span></div>
-            <small className="muted">{[job.company, job.location, status,
-              job.official ? t("Official source") : status === 'unverified' ? t("Unverified manual review") : t("Public publisher (unverified)"),
+            <div className="row-between"><strong><a href={job.url}>{job.title}</a></strong><span className="pill">{score === undefined ? t("Unscored") : `${score}/100`}</span></div>
+            <PostingDetails job={job} />
+            <small className="muted">{[t(status), new URL(job.url).hostname,
+              job.official ? t("Official source") : t("Public publisher (unverified)"),
               `${t('Observed')} ${date(observedAt)}`].filter(Boolean).join(' · ')}</small>
             {engine && <small className="muted">{engine.replace(/@[a-f0-9]{12}$/, '')} · {match?.ruleVersion}</small>}
             <div className="actions"><button type="button" onClick={() => onReview(job, match, resumeVersionId)}>{t("View match")}</button>

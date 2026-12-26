@@ -1,9 +1,9 @@
 import {
-  AlignmentType, BorderStyle, Document, HeadingLevel, Packer, Paragraph, Table, TableBorders,
+  AlignmentType, BorderStyle, Document, HeadingLevel, ImageRun, Packer, Paragraph, Table, TableBorders,
   TableCell, TableLayoutType, TableRow, TextRun, VerticalAlign, WidthType,
   type IParagraphOptions, type IRunPropertiesOptions, type ITableCellOptions
 } from 'docx'
-import type { Resume } from '../../core/resume'
+import { usesPortrait, type Resume } from '../../core/resume'
 
 // Word uses twips for page geometry, half-points for type and eighth-points for rules.
 const letter = { width: 12240, height: 15840 }
@@ -146,18 +146,26 @@ function header(resume: Resume, theme: Theme): Table[] {
   line(clean(resume.name), { size: 48, bold: true, ...theme.name })
   line(clean(resume.title), { bold: true, ...theme.title })
   line(join([resume.email, resume.phone, resume.location]), { size: 19, color: theme.contact ?? muted })
-  if (!lines.length) return []
+  if (!lines.length) {
+    if (!usesPortrait(template) || !resume.photo) return []
+    lines.push(new Paragraph(''))
+  }
 
   const padding = theme.padding ?? 0
   const initials = clean(resume.name).split(/\s+/u).slice(0, 2).map(part => Array.from(part)[0]).join('')
   const extras: Column[] = []
-  if (initials && (template === 'atlas' || template === 'muse')) {
-    extras.push({
-      twips: 1530, shading: { fill: template === 'atlas' ? 'E2EBE9' : 'FFFCFB' },
-      verticalAlign: VerticalAlign.CENTER,
-      children: [new Paragraph({
-        alignment: center, children: runs(initials, { font: serif, size: 44, bold: true, color: '23424C' })
+  if (usesPortrait(template) && (resume.photo || initials)) {
+    const size = template === 'muse' ? 102 : 84
+    const portrait = resume.photo
+      ? [new ImageRun({
+        type: 'jpg', data: Buffer.from(resume.photo.split(',')[1], 'base64'),
+        transformation: { width: size, height: size }
       })]
+      : runs(initials, { font: serif, size: 44, bold: true, color: '23424C' })
+    extras.push({
+      twips: size * 15 + 120, shading: { fill: resume.photo ? theme.banner ?? white : template === 'muse' ? 'FFFCFB' : 'E2EBE9' },
+      verticalAlign: VerticalAlign.CENTER,
+      children: [new Paragraph({ alignment: center, children: portrait })]
     })
   } else if (template === 'prism') {
     for (const fill of ['A03972', 'A84A34']) {

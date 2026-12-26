@@ -7,6 +7,7 @@ import { createPublicFetcher, isPublicAddress, pinPublicHost, PublicFetchError, 
 import { parseLearningPage, searchLearning } from "../src/main/jobs/learning";
 import { parseEmployerPage } from "../src/main/jobs/parse";
 import { robotsAllows } from "../src/main/jobs/robots";
+import { verifyPosting } from "../src/main/jobs/verification";
 
 const publicAnswers = async () => [{ address: "8.8.8.8", family: 4 }];
 const ok = (url: string | URL, text: string) => ({ url: new URL(url), status: 200, text, headers: new Headers() });
@@ -26,6 +27,65 @@ const posting = {
   baseSalary: { currency: "CAD", value: { minValue: 80_000, maxValue: 120_000, unitText: "YEAR" } },
   skills: ["SQL", "TypeScript"],
 };
+
+describe("official posting check", () => {
+  const board = { ...defaultSources[0], company: "Affirm", slug: "affirm" };
+  const fields = { company: "Affirm Inc.", title: gh.title, requisitionId: "r-42" };
+  const active = { ...gh, application_deadline: "2099-01-01" };
+
+  it("uses pasted fields for excluded URLs without requesting the site; distinguishes weak, conflicting and expired evidence", async () => {
+    const wire = vi.fn(async (url: string | URL) => ok(url, JSON.stringify({ jobs: [active] })));
+    const url = "https://www.linkedin.com/jobs/view/1";
+    expect(await verifyPosting(wire, { url }, [board])).toMatchObject({ unreadable: true, status: "unverified" });
+    expect(wire).not.toHaveBeenCalled();
+    expect(await verifyPosting(wire, { url, ...fields }, [board])).toMatchObject({
+      unreadable: true, status: "verified", boardsRead: 1,
+      evidence: [{ matched: ["Company", "Job title", "Requisition ID"], job: { official: true } }],
+    });
+    expect(wire).toHaveBeenCalledTimes(1);
+    expect(new URL(wire.mock.calls[0][0]).hostname).toBe("boards-api.greenhouse.io");
+    expect((await verifyPosting(wire, { ...fields, requisitionId: "" }, [board])).status).toBe("possible");
+    expect((await verifyPosting(wire, { ...fields, requisitionId: "R-777" }, [board])).status).toBe("unverified");
+    const stale = async (url: string | URL) => ok(url, JSON.stringify({ jobs: [{ ...gh, application_deadline: "2000-01-01" }] }));
+    expect((await verifyPosting(stale, fields, [board])).status).toBe("stale");
+  });
+
+  it("compares independent employer evidence with a readable publisher and ignores search snippets and unrelated publishers", async () => {
+    const source = "https://example.com/jobs/123";
+    const requests: URL[] = [];
+    const respond = (url: URL) => {
+      requests.push(url);
+      if (url.pathname === "/robots.txt") return new Response("User-agent: *\nAllow: /");
+      if (url.href === source) return new Response(structured({ ...posting, title: gh.title, hiringOrganization: { name: "Affirm" },
+        identifier: { value: "R-42" } }), { headers: { "content-type": "text/html" } });
+      if (url.hostname === "api.search.brave.com") return Response.json({ web: { results: [
+        { url: "https://other.com/jobs/123", title: gh.title },
+        { url: "https://indeed.com/jobs/123" }, { url: gh.absolute_url },
+      ] } });
+      if (url.hostname === "boards-api.greenhouse.io") return Response.json(active);
+      throw new Error("Unexpected URL");
+    };
+    const fetch = createPublicFetcher(publicAnswers, async url => ({ response: respond(url), dispose: async () => {} }), 0);
+    const result = await verifyPosting(fetch, { url: source }, [], "key");
+    expect(result).toMatchObject({ status: "verified", web: "checked", evidence: [{ job: { company: "Affirm", source: "greenhouse" } }] });
+    expect(requests.some(url => ["indeed.com", "other.com"].includes(url.hostname))).toBe(false);
+    expect(requests.find(url => url.hostname === "api.search.brave.com")?.searchParams.get("q")).toContain("Affirm R-42 Platform Engineer");
+  });
+
+  it("respects robots on the input and official candidates and never treats a Brave snippet as proof", async () => {
+    const requests: URL[] = [];
+    const fetch = createPublicFetcher(publicAnswers, async url => {
+      requests.push(url);
+      const response = url.hostname === "api.search.brave.com"
+        ? Response.json({ web: { results: [{ url: "https://jobs.apple.com/en-us/details/123", title: gh.title }] } })
+        : new Response("User-agent: *\nDisallow: /");
+      return { response, dispose: async () => {} };
+    }, 0);
+    expect(await verifyPosting(fetch, { ...fields, company: "Apple", url: "https://example.com/jobs/123" }, [], "key"))
+      .toMatchObject({ status: "unverified", unreadable: true, evidence: [] });
+    expect(requests.filter(url => url.hostname !== "api.search.brave.com").map(url => url.pathname)).toEqual(["/robots.txt", "/robots.txt"]);
+  });
+});
 
 describe("public ATS sources", () => {
   it("uses source IDs, employer canonical links, and actual Greenhouse dates", () => {

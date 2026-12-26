@@ -1,10 +1,22 @@
 import { load } from 'cheerio'
+import { readFileSync } from 'node:fs'
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
-import { emptyResume, resumeTemplates } from '../src/core/resume'
+import { emptyResume, photoTemplates, resumeTemplates } from '../src/core/resume'
 import { renderResumeWord } from '../src/main/resume/word'
 
 describe('native Word layouts', () => {
+  it('embeds the original user JPEG only for portrait layouts', async () => {
+    const jpeg = readFileSync('resources/templates/folio.jpg')
+    const photo = `data:image/jpeg;base64,${jpeg.toString('base64')}`
+    for (const template of [...photoTemplates, 'classic'] as const) {
+      const zip = await JSZip.loadAsync(await renderResumeWord({ ...emptyResume(), name: 'Person', template, photo }))
+      const images = zip.file(/^word\/media\/.*\.jpg$/)
+      expect(images).toHaveLength(template === 'classic' ? 0 : 1)
+      if (images.length) expect((await images[0].async('nodebuffer')).equals(jpeg)).toBe(true)
+    }
+  })
+
   it.each(resumeTemplates)('exports $label with Letter geometry and editable multilingual content', async ({ id }) => {
     const dates = { startDate: '2020', endDate: '至今', location: '上海' }
     const buffer = await renderResumeWord({

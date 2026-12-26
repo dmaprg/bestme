@@ -188,7 +188,7 @@ const profiles: Record<GalleryId, Profile> = {
     phone: '613-555-0127', promotion: 'Mar 2021'
   },
   ledger: {
-    name: 'Evan Ortiz', title: 'Corporate Counsel', city: 'Denver, CO',
+    name: 'Marcus Bennett', title: 'Corporate Counsel', city: 'Denver, CO',
     summary: 'Commercial attorney advising procurement and product teams on technology agreements. I focus on clear contract language and repeatable review processes.',
     skills: ['Commercial contracts', 'Negotiation', 'Licensing', 'Policy drafting', 'Compliance'],
     current: ['Alpine Signal Group', 'Negotiated 90 software agreements and established a standard renewal process.', 'Authored a contract playbook that reduced review turnaround from ten days to six.'],

@@ -75,3 +75,8 @@
 .matching-screen .matching-learning-list p {
   margin: 0;
 }
+.matching-screen .match-form { background: #eaf5e9; border-color: #cddfcb; }
+.matching-screen .match-history { background: #fff6d9; border-color: #e8d9ad; }
+.match-history .list-row { border-color: #e8d9ad; }
+.match-history .pill { background: #f3e4ba; color: #654b1d; }
+.match-file input { max-width: 300px; }

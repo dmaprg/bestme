@@ -139,7 +139,7 @@ function App() {
       <nav aria-label="Workspace">
         {navigation.map(item => <button key={item.id} className={page === item.id ? 'nav-item selected' : 'nav-item'}
           aria-current={page === item.id ? 'page' : undefined}
-          onClick={() => { if (item.id === 'match') setReview(undefined); setPage(item.id) }}>
+          onClick={() => setPage(item.id)}>
           <span aria-hidden="true" className="nav-icon">{item.glyph}</span><span>{t(item.label)}</span>
         </button>)}
       </nav>
@@ -162,8 +162,10 @@ function App() {
         {page === 'resume' ? <p className="studio-greeting"><strong>{greeting}</strong></p> : <p>{t(view.subtitle)}</p>}
       </header>
       {page === 'resume' && <ResumeScreen api={api} templatesVisible={templatesVisible} />}
-      {page === 'match' && <MatchingScreen api={api} initialJob={review?.job} initialMatch={review?.match}
-        initialResumeVersionId={review?.resumeVersionId} />}
+      <div hidden={page !== 'match'}>
+        <MatchingScreen api={api} active={page === 'match'} initialJob={review?.job} initialMatch={review?.match}
+          initialResumeVersionId={review?.resumeVersionId} />
+      </div>
       {page === 'search' && <SearchScreen api={api} onReview={(job, match, resumeVersionId) => {
         setReview({ job, match, resumeVersionId }); setPage('match')
       }} />}
