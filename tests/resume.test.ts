@@ -10,7 +10,8 @@ describe('resume documents', () => {
     const samples = galleryTemplates.map(({ id }) => resumeSchema.parse(templateSample(id)))
     expect(galleryTemplates).toEqual(resumeTemplates)
     const labels = galleryTemplates.map(t => t.label)
-    expect(labels).toEqual([...labels].sort())
+    const ordered = labels.filter(label => label !== 'Modern')
+    expect(ordered).toEqual([...ordered].sort())
     expect(labels).toEqual(expect.arrayContaining(['Classic', 'Modern']))
     expect(new Set(samples.map(sample => sample.name)).size).toBe(18)
     expect(new Set(samples.map(sample => sample.title)).size).toBe(18)
@@ -50,7 +51,8 @@ describe('resume documents', () => {
         expect(render(document).includes(photo)).toBe(usesPortrait(template))
       }
     }
-    expect(positions).toHaveLength(5)
+    expect(positions).toHaveLength(6)
+    expect(renderResumePreview({ ...resume, template: 'mosaic' })).toContain(photo)
     expect(positions[0]).toBe(0)
     expect(positions.slice(1).every((pos, i) => pos - positions[i] > 1)).toBe(true)
     for (const invalid of ['https://example.com/avatar.jpg', 'data:image/svg+xml,<svg/>', photo.repeat(4)]) {

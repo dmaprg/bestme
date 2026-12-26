@@ -10,8 +10,8 @@ export const resumeTemplates = [
   { id: 'index', label: 'Index' },
   { id: 'ledger', label: 'Ledger' },
   { id: 'linen', label: 'Linen' },
-  { id: 'modern', label: 'Modern' },
   { id: 'mosaic', label: 'Mosaic' },
+  { id: 'modern', label: 'Modern' },
   { id: 'muse', label: 'Muse' },
   { id: 'orbit', label: 'Orbit' },
   { id: 'prism', label: 'Prism' },
@@ -23,7 +23,7 @@ export const resumeTemplates = [
 
 export const galleryTemplates = resumeTemplates
 
-export const photoTemplates = ['atlas', 'folio', 'ledger', 'muse', 'relay'] as const
+export const photoTemplates = ['atlas', 'folio', 'ledger', 'mosaic', 'muse', 'relay'] as const
 export function usesPortrait(template: Resume['template']): template is typeof photoTemplates[number] {
   return photoTemplates.some(id => id === template)
 }
@@ -43,11 +43,13 @@ export const pdfTemplateSchema = z.object({
 export type PdfTemplate = z.infer<typeof pdfTemplateSchema>
 export type TemplateChoice = { id: string; label: string; base: Resume['template']; layout?: PdfTemplate['layout'] }
 export function templateChoices(imported: PdfTemplate[]): TemplateChoice[] {
-  return [
-    ...resumeTemplates.map(item => ({ ...item, base: item.id })),
-    ...imported.map(({ label, layout }) => ({ id: layout.id, label, base: layout.base, layout }))
-  ].sort((a, b) => Number(b.id === 'atlas') - Number(a.id === 'atlas')
-    || a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }))
+  const choices: TemplateChoice[] = resumeTemplates.map(item => ({ ...item, base: item.id }))
+  // Keep the built-in portrait spacing while inserting imported layouts by name.
+  for (const { label, layout } of imported) {
+    const index = choices.findIndex(item => item.id !== 'atlas' && item.label.localeCompare(label, 'en', { sensitivity: 'base' }) > 0)
+    choices.splice(index < 0 ? choices.length : index, 0, { id: layout.id, label, base: layout.base, layout })
+  }
+  return choices
 }
 
 const experienceSchema = z.object({
@@ -363,10 +365,10 @@ const resumePrintStyles = `<style>
   .linen h2::before, .linen h2::after { content: ""; flex: 1; height: 1px; background: #c7a590; }
   header:has(.portrait) { display: flow-root; }
   .portrait { display: grid; place-items: center; width: 84px; height: 84px; background: #e2ebe9; color: #23424c; font: bold 22pt Georgia, serif; }
-  :is(.folio,.ledger,.relay) .portrait { float: right; margin-left: 20px; }
+  :is(.folio,.ledger,.mosaic,.relay) .portrait { float: right; margin-left: 20px; }
   .folio .portrait { border-radius: 50%; border: 2px solid #662746; }
   .ledger .portrait { border: 3px double #253141; }
-  .relay .portrait { border-radius: 12px 0; }
+  .relay .portrait { border-radius: 12px; }
   :is(.muse,.atlas) header { display: flow-root; padding: 16px; border: 0; }
   .muse header { background: #faeceb; text-align: right; }
   .muse .portrait { float: right; margin-left: 20px; border-radius: 50%; width: 102px; height: 102px; background: #fffcfb; }
@@ -379,6 +381,7 @@ const resumePrintStyles = `<style>
   .atlas aside .meta, .atlas aside h2 { color: #c9f0f6; }
   .atlas h2 { color: #096977; text-transform: uppercase; }
   .mosaic header { border: 0; border-left: 16px solid #f9b632; padding: 14px; background: #fff1d3; }
+  .mosaic .portrait { border-radius: 0 18px; }
   .mosaic .columns { grid-template-columns: minmax(0,3fr) minmax(0,2fr); }
   .mosaic section { background: #e1f3ef; padding: 14px; border-radius: 0 18px; }
   .mosaic aside { padding: 0; margin: 0; }

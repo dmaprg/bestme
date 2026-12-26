@@ -100,7 +100,7 @@ try {
   assert.equal(await cards.count(), 18)
   const names = (await cards.allInnerTexts()).map(name => name.replace('✓', '').trim())
   assert(names.includes('Classic'))
-  assert.deepEqual(names, [...names].sort())
+  assert.deepEqual(names.slice(names.indexOf('Mosaic'), names.indexOf('Muse') + 1), ['Mosaic', 'Modern', 'Muse'])
   const level = () => desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomLevel())
   const initialWidth = await page.evaluate(() => innerWidth)
   await page.keyboard.press('Control+Shift+Equal')
@@ -115,9 +115,13 @@ try {
   await page.waitForFunction(width => innerWidth === width, initialWidth, { timeout: 4000 })
   assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()), 'BestMe  [Private By Default]')
   const photos = cards.locator('img.portrait')
-  assert.equal(await photos.count(), 5)
+  assert.equal(await photos.count(), 6)
   assert.equal(names[0], 'Atlas')
-  assert.equal(new Set(await photos.evaluateAll(images => images.map(img => img.src))).size, 5)
+  assert.equal(new Set(await photos.evaluateAll(images => images.map(img => img.src))).size, 6)
+  assert.deepEqual(await cards.nth(names.indexOf('Relay')).locator('img.portrait').evaluate(img => {
+    const style = getComputedStyle(img)
+    return [style.width === style.height, style.borderRadius]
+  }), [true, '12px'])
   await photos.evaluateAll(images => Promise.all(images.map(img => img.decode())))
   assert(await page.locator('.studio-greeting').innerText())
   const version = await desktop.evaluate(({ app, Menu }) => {

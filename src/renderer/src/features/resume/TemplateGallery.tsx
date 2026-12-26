@@ -1,6 +1,7 @@
 import { memo, useRef, useState } from 'react'
 import atlas from '../../../../../resources/templates/atlas.jpg'
 import folio from '../../../../../resources/templates/folio.jpg'
+import mosaic from '../../../../../resources/templates/mosaic.jpg'
 import ledger from '../../../../../resources/templates/ledger.jpg'
 import muse from '../../../../../resources/templates/muse.jpg'
 import relay from '../../../../../resources/templates/relay.jpg'
@@ -8,7 +9,7 @@ import { renderResumePreview, usesPortrait, type TemplateChoice, type PdfTemplat
 import { templateSample } from '../../../../core/templateSamples'
 import { useLanguage } from '../../i18n'
 
-const portraits = { atlas, folio, ledger, muse, relay }
+const portraits = { atlas, folio, ledger, mosaic, muse, relay }
 
 const Sample = memo(function Sample({ base: id, layout }: Pick<TemplateChoice, 'base' | 'layout'>) {
   // Scale once after layout: CSS zoom rounds text and borders differently at each pane width.
