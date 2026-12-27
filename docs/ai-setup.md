@@ -50,7 +50,8 @@ Manual matching defaults to an additional review in the selected interface langu
 It sends the filtered posting and saved resume body (not contact fields or the raw
 import) to your selected model without the evidence check's excerpt limits.
 Review the imported sections before saving. Large documents need a model with
-enough context. Uncheck the option for evidence-only matching.
+enough context. **Evaluate match** runs both checks. Evidence is grouped into
+supported and not evidenced; conflicting evidence remains explicitly marked.
 
 On first review, BestMe creates `~/BestMe/prompts/resume-match.txt` from the
 [default prompt](../src/main/ai/resume-match.txt). Edit it as UTF-8; each review

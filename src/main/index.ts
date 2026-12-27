@@ -146,6 +146,13 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   handle('openCopilotLogin', () => openCopilotLogin())
   handle('checkBraveSearch', () => prefs.checkBraveSearch())
   handle('listResumes', () => store.listResumes())
+  const photos = resumeSchema.shape.photo.unwrap().array().max(3)
+  handle('listPhotos', () => photos.parse(store.preference('resumePhotos', [])))
+  handle('savePhotos', input => {
+    const value = photos.parse(input)
+    store.setPreference('resumePhotos', value)
+    return value
+  })
   const listTemplates = () => pdfTemplateSchema.array().parse(store.preference('pdfTemplates', []))
   handle('listPdfTemplates', listTemplates)
   handle('importPdfTemplate', async () => {
@@ -187,6 +194,10 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
     return { ...currentMatch, answers: z.array(z.string().max(2000)).length(count).parse(answers) }
   }
   handle('matchHistory', () => store.matchHistory())
+  handle('deleteMatches', ids => {
+    store.deleteMatches(identifier.array().min(1).parse(ids))
+    return store.matchHistory()
+  })
   handle('openMatch', id => {
     currentMatch = store.openMatch(identifier.parse(id))
     return currentMatch

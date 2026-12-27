@@ -33,14 +33,23 @@ describe('matching screen', () => {
       resumeEvidence: [], reason: 'Nothing in the resume verifies this requirement.',
       suggestion: { kind: 'learning', skill: 'Rust', text: 'Try a hands-on Rust project.' }, weight: 1, earnedWeight: 0
     }
-    const match: MatchResult = { score: 75, ruleVersion: 'weighted-evidence-v1', items: [supported, missing] }
+    const conflict: MatchItem = { ...missing, id: 'requirement-3', status: 'contradicted',
+      jobEvidence: { origin: 'job', path: 'description', quote: 'Five years preferred' },
+      resumeEvidence: [{ origin: 'resume', path: 'summary', quote: 'Two years' }], suggestion: undefined }
+    const match: MatchResult = { score: 60, ruleVersion: 'weighted-evidence-v1', items: [supported, missing, conflict] }
     const api: ComponentProps<typeof MatchingScreen>['api'] = {
       listResumes: vi.fn().mockResolvedValue([]), importJob: vi.fn(),
-      openMatch: vi.fn(), draftMatch: vi.fn(), saveMatch: vi.fn(), matchHistory: vi.fn(),
+      openMatch: vi.fn(), draftMatch: vi.fn(), saveMatch: vi.fn(), matchHistory: vi.fn(), deleteMatches: vi.fn(),
       match: vi.fn().mockResolvedValue(match), findLearning: vi.fn().mockResolvedValue([resource])
     }
     const html = renderToStaticMarkup(createElement(MatchingScreen, { api, initialMatch: match }))
-    expect(html).toContain('Match score 75 out of 100')
+    expect(html).toContain('Match score 60 out of 100')
+    expect(html.match(/class="evidence-group /g)).toHaveLength(2)
+    expect(html.match(/Missing evidence does not mean/g)).toHaveLength(1)
+    expect(html).toContain('Conflicting evidence')
+    expect(html).toContain('Two years')
+    expect(html).toContain('3/3 weight')
+    expect(html.match(/0\/1 weight/g)).toHaveLength(2)
     expect(html).toContain('weighted-evidence-v1')
     expect(html).toContain('Job posting')
     expect(html).toContain('skills[0]')

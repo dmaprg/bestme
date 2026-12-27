@@ -122,6 +122,13 @@ export class Store {
     }))
   }
 
+  deleteMatches(ids: string[]) {
+    this.transaction(() => {
+      const remove = this.db.prepare('DELETE FROM match_history WHERE id=?')
+      for (const id of ids) remove.run(id)
+    })
+  }
+
   openMatch(id: string): MatchSession {
     const row = this.db.prepare('SELECT data FROM match_history WHERE id=?').get(id)
     if (!row) throw new Error('Saved match not found.')

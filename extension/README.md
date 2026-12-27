@@ -2,7 +2,7 @@
 
 **安装**：在 `chrome://extensions` 或 `edge://extensions` 开启开发者模式，选择“加载已解压的扩展程序”，选择本 `extension` 文件夹。无需构建。安装或更新后刷新已打开的职位页面。弹窗和设置页均可切换中英文。
 
-**保存职位**：在下列公开职位页选中表单外的职位描述（20–60,000 字符），点击扩展图标，核对职位名称、选中文字，下载 `job.bestme-job.json`，再在 BestMe 桌面应用中导入文件。不会自动传输或读取剪贴板。文件为明文，使用后可删除。
+**复制职位**：在下列公开职位页选中表单外的职位描述（20–60,000 字符），点击扩展图标，核对职位名称和正文，点击「复制职位到剪贴板」。在 BestMe 的职位匹配页按 Ctrl+V（macOS 使用 ⌘V），核对后再评估。无需下载文件。职位内容会覆盖当前剪贴板，可能保留在系统剪贴板历史中。应用不轮询剪贴板。
 
 **仅选文导出**：Indeed、LinkedIn 和 Glassdoor 仅在用户打开弹窗时读取支持的职位页上的可见选文。请自行填写职位名称。无后台访问、自动填写、抓取、登录或账号操作。导出网址移除查询参数和片段；如职位编号在参数中，网址可能无法重新定位到原职位。
 
@@ -13,7 +13,7 @@
 ## English
 
 1. In `chrome://extensions` or `edge://extensions`, enable Developer mode → Load unpacked → choose this `extension` directory. No build required. Reload existing job tabs after installing or updating. Switch language in either the popup or options.
-2. On a supported public listing, select visible job text **outside the form** (20–60,000 characters). Open BestMe, review the text, enter or edit the title, download `job.bestme-job.json`, then import the file in BestMe desktop. This is a plain-text file; delete it when no longer needed. No clipboard, desktop connection or automatic transfer.
+2. On a supported public listing, select visible job text **outside the form** (20–60,000 characters). Open the extension, check the title and text, and click **Copy job to clipboard**. In BestMe → **Match a role**, paste with Ctrl+V (⌘V on macOS). Check the imported job before evaluating. Copying replaces your clipboard and may leave a copy in OS clipboard history. BestMe does not poll the clipboard.
 3. Optional autofill is **off by default**. In Application answers, enter only what you want shared. For choices including gender and veteran status, use the site's full option wording. Blank means skip; no inference, default answers or automatic translation. Check the consent box and save once. This covers open tabs and subsequent matching applications without prompting again.
 4. Review the page before continuing. The extension handles empty, visible standard text/email/phone/URL inputs, native single selects and radio groups with recognized labels (`fields.js`), including dynamically added controls. Choice matching ignores case and whitespace, but does not guess synonyms. Custom widgets (including React comboboxes), attachments, attestations, verification, navigation and submission remain manual. No login or account actions.
 
@@ -34,7 +34,7 @@ Answers are stored in this browser profile's `chrome.storage.local`, not synced 
 
 Opening the popup grants temporary `activeTab` access. `scripting` reads the current selection once on matching HTTPS job pages; enter the title manually on the three selection-only sites. No background scripts, autofill, fetching, scraping, access workarounds or account actions on these sites. Top-level pages only. Static content scripts are limited to Greenhouse and Lever. The `storage` permission keeps settings local.
 
-**File format · 文件格式** — UTF-8 JSON, `{ "title": "Engineer", "description": "Selected job text here.", "url": "https://job-boards.greenhouse.io/example/jobs/123" }`. Trimmed title 1–250, trimmed description 20–60,000 (UTF-16 code units). URL retains only HTTPS origin and pathname, excluding credentials, query and fragment. Links relying on query parameters for a job ID may not reopen the exact listing. No answers, company or location fields are exported.
+**Clipboard format · 剪贴板格式** — `BestMe-Job: ` followed by JSON, `{ "title": "Engineer", "description": "Selected job text here.", "url": "https://job-boards.greenhouse.io/example/jobs/123" }`. Trimmed title 1–250, trimmed description 20–60,000 (UTF-16 code units). URL retains only HTTPS origin and pathname, excluding credentials, query and fragment. Links relying on query parameters for a job ID may not reopen the exact listing. No answers, company or location fields are exported.
 
 ## Local checks · 本地测试
 
@@ -45,4 +45,4 @@ $env:BROWSER_CHANNEL = 'msedge'
 node .\extension\check.mjs
 ```
 
-Synthetic fixtures intercept browser requests and stub extension APIs. These checks exercise the options, application scripts, popup and JSON download, not live sites or extension installation.
+Synthetic fixtures intercept browser requests and stub extension and clipboard APIs. These checks exercise the options, application scripts, popup and clipboard format, not live sites or extension installation.

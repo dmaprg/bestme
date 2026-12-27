@@ -116,19 +116,22 @@ try {
   assert.equal(await page.inputValue('#first'), '')
   assert.equal(await page.evaluate(() => window.submitted), false)
 
-  async function checkDownload(expectedUrl) {
+  async function checkCopy(expectedUrl) {
     await page.fill('#title', 'Lead Engineer')
-    const downloaded = page.waitForEvent('download')
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: async text => { window.copied = text } }
+    }))
     await page.click('.primary')
-    const download = await downloaded
-    assert.equal(download.suggestedFilename(), 'job.bestme-job.json')
-    assert.deepEqual(JSON.parse(await readFile(await download.path(), 'utf8')),
+    await page.waitForSelector('#hint[data-label=copied]')
+    const copied = await page.evaluate(() => window.copied)
+    assert(copied.startsWith('BestMe-Job: '))
+    assert.deepEqual(JSON.parse(copied.slice('BestMe-Job: '.length)),
       { description: job, url: expectedUrl, title: 'Lead Engineer' })
   }
   await ui('popup', data, 'p')
   assert.equal(await page.textContent('[data-label=export]'), '保存职位以导入 BestMe')
   assert.equal(await page.inputValue('#title'), 'Engineer')
-  await checkDownload(greenhouse)
+  await checkCopy(greenhouse)
 
   const lever = 'https://jobs.lever.co/test/12345678-abcd-abcd-abcd-123456789abc/apply'
   await open(lever, { enabled: true, answers: { firstName: 'Lee' } })
@@ -146,7 +149,7 @@ try {
     assert.equal(await page.inputValue('#first'), '')
     assert.equal(await page.inputValue('#title'), '')
     assert.equal(await page.inputValue('#description'), job)
-    await checkDownload(url.split('?')[0])
+    await checkCopy(url.split('?')[0])
   }
   for (const url of ['https://www.linkedin.com/in/person', 'https://www.indeed.com/account',
     'https://www.glassdoor.com/profile', 'https://www.indeed.com.example.org/viewjob?jk=123']) {
@@ -163,7 +166,7 @@ try {
     assert.equal(await page.evaluate(() => window.executed), true)
     assert.equal(await page.isVisible('#export'), false)
   }
-  console.log('BestMe extension: local options, autofill, exclusions, selection and download checks passed.')
+  console.log('BestMe extension: local options, autofill, exclusions, selection and clipboard checks passed.')
 } finally {
   await browser.close()
 }

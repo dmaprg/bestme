@@ -10,7 +10,7 @@ import { lookupLearning, safeUrl, type LearningState } from './learning'
 import './matching.css'
 
 type Props = {
-  api: Pick<BestMeApi, 'listResumes' | 'importJob' | 'match' | 'findLearning' | 'saveMatch' | 'draftMatch' | 'openMatch' | 'matchHistory'>
+  api: Pick<BestMeApi, 'listResumes' | 'importJob' | 'match' | 'findLearning' | 'saveMatch' | 'draftMatch' | 'openMatch' | 'matchHistory' | 'deleteMatches'>
   active?: boolean
   initialJob?: Job
   initialMatch?: ManualMatchResult
@@ -142,7 +142,7 @@ function Review({ review }: { review: NonNullable<ManualMatchResult['review']> }
 
 const extensionJob = z.object({
   title: z.string().trim().min(1).max(250), description: z.string().trim().min(20).max(60_000),
-  url: z.string().max(2048).refine(value => Boolean(safeUrl(value))),
+  url: z.string().max(2048).refine(value => safeUrl(value)?.startsWith('https://') && !/[?#]/.test(value)),
   company: z.string().trim().max(250).optional(), location: z.string().trim().max(500).optional()
 })
 
@@ -215,13 +215,12 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
   const [importing, setImporting] = useState(false)
   const [importError, setImportError] = useState('')
   const [matching, setMatching] = useState(false)
-  const [deepReview, setDeepReview] = useState(true)
   const [matchError, setMatchError] = useState('')
   const [result, setResult] = useState(initialMatch)
   const [session, setSession] = useState<MatchSession>()
   const [history, setHistory] = useState<HistoryRow[]>([])
   const [dirty, setDirty] = useState(false)
-  const [operation, setOperation] = useState<'save' | 'open' | 'draft'>()
+  const [operation, setOperation] = useState<'save' | 'open' | 'draft' | 'delete'>()
   const [pending, setPending] = useState<() => void>()
   const [actionError, setActionError] = useState('')
   const [historyError, setHistoryError] = useState('')
@@ -269,7 +268,6 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
     setDirty(false)
     setActionError('')
     setLearning({})
-    setDeepReview(true)
     if (version) setResumeVersionId(version)
     setImporting(false)
     setMatching(false)
@@ -326,18 +324,16 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
     } finally { setOperation(undefined) }
   }
 
-  async function loadExtensionFile(file: File) {
-    setImporting(true)
-    setImportError('')
+  async function deleteHistory(ids: string[]) {
+    if (!window.confirm(t('Delete selected matches? This cannot be undone.'))) return
+    setHistoryError('')
+    setOperation('delete')
     try {
-      if (file.size > 512_000) throw new Error(t('Invalid BestMe job file.'))
-      const data = extensionJob.safeParse(JSON.parse(await file.text()))
-      if (!data.success) throw new Error(t('Invalid BestMe job file.'))
-      reset({ ...data.data, id: crypto.randomUUID(), source: 'manual',
-        company: data.data.company || 'Unknown', location: data.data.location || '' })
+      setHistory(await api.deleteMatches(ids))
+      if (session && ids.includes(session.id) && !dirty) reset()
     } catch (error) {
-      setImportError(error instanceof SyntaxError ? t('Invalid BestMe job file.') : message(error, t('Invalid BestMe job file.')))
-    } finally { setImporting(false) }
+      setHistoryError(message(error, t('Could not delete matches.')))
+    } finally { setOperation(undefined) }
   }
 
   const importPosting = async () => {
@@ -390,8 +386,8 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
     setLearning({})
     try {
       const output = await api.match(mode === 'url'
-        ? { resumeVersionId, job, deepReview, language }
-        : { resumeVersionId, description: description.trim(), title: title.trim() || undefined, deepReview, language })
+        ? { resumeVersionId, job, language }
+        : { resumeVersionId, description: description.trim(), title: title.trim() || undefined, language })
       if (requestContext === context.current) {
         setResult(output.result)
         setSession(output)
@@ -416,6 +412,37 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
   const locked = dirty || matching || importing || !!operation
   const hasResume = resumes.some(version => version.id === resumeVersionId)
   const hasJob = mode === 'url' ? Boolean(job) : Boolean(description.trim())
+  useEffect(() => {
+    if (!active || busy || pending) return
+    function paste(event: ClipboardEvent) {
+      const text = event.clipboardData?.getData('text/plain')
+      const prefix = 'BestMe-Job: '
+      if (event.defaultPrevented || !text?.startsWith(prefix)) return
+      event.preventDefault()
+      let value: unknown
+      try {
+        if (text.length <= 512_000) value = JSON.parse(text.slice(prefix.length))
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error
+      }
+      const data = extensionJob.safeParse(value)
+      if (!data.success) {
+        setMatchError(t('Invalid job data on the clipboard.'))
+        return
+      }
+      beforeReplace(() => {
+        reset({ ...data.data, id: crypto.randomUUID(), source: 'manual',
+          company: data.data.company || 'Unknown', location: data.data.location || '' })
+        window.scrollTo(0, 0)
+      })
+    }
+    window.addEventListener('paste', paste)
+    return () => window.removeEventListener('paste', paste)
+  }, [active, busy, pending, dirty, language])
+
+  const evaluate = <button className="primary" type="submit" disabled={busy || dirty || !hasResume || !hasJob}>
+    {matching ? t("Evaluating…") : t("Evaluate match")}
+  </button>
 
   return <section className="stack matching-screen" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'} aria-label={t("Resume matching")}>
     {pending && <dialog className="studio-dialog" ref={node => { if (node && !node.open) node.showModal() }}
@@ -428,19 +455,19 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
         <button type="button" disabled={!!operation} onClick={() => setPending(undefined)}>{t('Cancel')}</button>
       </div>
     </dialog>}
-    <div className="actions">
-      <button type="button" disabled={busy} onClick={() => beforeReplace(() => reset())}>{t('New match')}</button>
-      {session && <button type="button" className="primary" disabled={busy || !dirty} onClick={() => void save()}>
-        {t(dirty ? 'Save match' : 'Match saved')}
-      </button>}
-    </div>
     <form className="panel stack match-form" onSubmit={(event) => {
       if (locked || !hasResume) event.preventDefault()
       else void runMatch(event)
     }} noValidate>
-      <div>
+      <div className="actions">
         <h2>{t("Resume match")}</h2>
-        <p>{t("Compare a saved resume version with a job posting and see the evidence behind the score.")}</p>
+        <small>{t("Compare a saved resume version with a job posting and see the evidence behind the score.")}</small>
+      </div>
+      <div className="actions">
+        <button type="button" disabled={busy} onClick={() => beforeReplace(() => reset())}>{t('New match')}</button>
+        {session && <button type="button" className="primary" disabled={busy || !dirty} onClick={() => void save()}>
+          {t(dirty ? 'Save match' : 'Match saved')}
+        </button>}
       </div>
       <div className="fields">
         <label>
@@ -475,7 +502,7 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
       {!loadingResumes && !resumeError && resumes.length === 0 && <p>{t("Save a resume version to start matching.")}</p>}
 
       {mode === 'url' ? <div className="stack">
-        <div className="fields">
+        <div className="actions match-entry">
           <label>
             {t("Job posting URL")}
             <input type="url" value={url} placeholder="https://…" disabled={locked || editing}
@@ -488,18 +515,10 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
                 setJob(undefined)
               }} />
           </label>
-        </div>
-        <div className="actions">
           <button type="button" disabled={locked || editing || !url.trim()} onClick={() => void importPosting()}>
             {importing ? t("Importing…") : t("Import job")}
           </button>
-          <label className="match-file">{t('Import from extension')}
-            <input type="file" accept=".json" disabled={locked || editing} onChange={event => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) void loadExtensionFile(file)
-            }} />
-          </label>
+          {evaluate}
         </div>
         {importError && <div className="actions">
           <p className="error" role="alert">{importError}</p>
@@ -524,26 +543,20 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
           <p className="matching-description">{job.description}</p>
         </details>}
       </div> : <div className="stack">
-        <label>
-          {t("Job title (optional)")}
-          <input value={title} maxLength={250} onChange={(event) => { setTitle(event.target.value); setResult(undefined); setSession(undefined) }} disabled={locked} />
-        </label>
+        <div className="actions match-entry">
+          <label>
+            {t("Job title (optional)")}
+            <input value={title} maxLength={250} onChange={(event) => { setTitle(event.target.value); setResult(undefined); setSession(undefined) }} disabled={locked} />
+          </label>
+          {evaluate}
+        </div>
         <label>
           {t("Job description")}
           <textarea value={description} maxLength={60000} onChange={(event) => { setDescription(event.target.value); setResult(undefined); setSession(undefined) }} rows={8}
             disabled={locked} />
         </label>
       </div>}
-      <div className="actions">
-        <label className="check">
-          <input type="checkbox" checked={deepReview} disabled={locked} onChange={event => setDeepReview(event.target.checked)} />
-          {t("Detailed analysis (extra AI request with the full filtered resume)")}
-        </label>
-        <button className="primary" type="submit" disabled={busy || dirty || !hasResume || !hasJob}>
-          {matching ? t("Evaluating…") : t("Evaluate match")}
-        </button>
-        {matching && <span role="status">{t("Extracting requirements and checking resume evidence…")}</span>}
-      </div>
+      {matching && <span role="status">{t("Extracting requirements and checking resume evidence…")}</span>}
       {matchError && <p className="error" role="alert">{matchError}</p>}
     </form>
 
@@ -574,10 +587,11 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
       {t('Only the evidence check is available.')} {aiError(result.reviewError)}</p>}
     {result && 'evidenceError' in result && <p className="error" role="alert">
       {t('Evidence check unavailable.')} {aiError(result.evidenceError)}</p>}
-    {result && 'items' in result && <section className="panel stack" aria-label={t("Match results")}>
+    {result && 'items' in result && <section className="panel stack evidence-report" aria-label={t("Match results")}>
       <div className="matching-heading">
         <div>
-          <h2>{result.review || result.reviewError ? t("Evidence score (separate from AI review)") : t("Match results")}</h2>
+          <h2>{t("Match results")}</h2>
+          {(result.review || result.reviewError) && <small>{t("Evidence score (separate from AI review)")}</small>}
           <p className="matching-meta">{t("Scoring rule:")} {result.ruleVersion}. {t('Required criteria carry more weight.')}</p>
         </div>
         {result.items.length > 0 && <strong className="matching-score" aria-label={t('Match score {score} out of 100').replace('{score}', String(result.score))}>
@@ -585,20 +599,24 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
         </strong>}
       </div>
       {result.items.length === 0 ? <p>{t("No verifiable requirements were found in this job description.")}</p>
-        : <ol className="matching-results">
-          {result.items.map((item) => {
+        : (['met', 'missing'] as const).map(group => {
+          const items = result.items.filter(item => (item.status === 'met') === (group === 'met'))
+          return <section className={`evidence-group ${group}`} key={group}>
+            <div className="actions">
+              <h3>{t(statusLabels[group])} ({items.length})</h3>
+              {group === 'missing' && <small>{t('Missing evidence does not mean you lack the qualification.')}</small>}
+            </div>
+            <ol className="matching-results">
+          {items.map((item) => {
             const suggestion = item.suggestion
             return <li key={item.id} className="matching-result stack">
               <div className="matching-heading">
-                <h3>{t(statusLabels[item.status])}</h3>
-                <span className="matching-meta">
+                <Evidence evidence={item.jobEvidence} />
+                <strong>
+                  {item.status === 'contradicted' && <span className="error">{t(statusLabels.contradicted)} · </span>}
                   {item.priority === 'required' ? t("Required") : t("Preferred")} · {item.earnedWeight}/{item.weight} {t('weight')}
-                </span>
+                </strong>
               </div>
-              <Evidence evidence={item.jobEvidence} />
-              <p>{t(item.status === 'met' ? 'The cited resume text supports this requirement.'
-                : item.status === 'contradicted' ? 'The cited resume text conflicts with this requirement.'
-                  : 'Missing evidence does not mean you lack the qualification.')}</p>
               {item.resumeEvidence.map((evidence) => <Evidence key={`${evidence.path}-${evidence.quote}`} evidence={evidence} />)}
               {suggestion && <div className="stack">
                 <p><strong>{suggestion.kind === 'learning' ? t("Learning") : t("Presentation")}:</strong> {t(
@@ -611,9 +629,11 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
               </div>}
             </li>
           })}
-        </ol>}
+            </ol>
+          </section>
+        })}
     </section>}
     {historyError && <p className="error" role="alert">{historyError}</p>}
-    <History rows={history} busy={busy} open={id => beforeReplace(() => void openHistory(id))} />
+    <History rows={history} busy={busy} remove={deleteHistory} open={id => beforeReplace(() => void openHistory(id))} />
   </section>
 }

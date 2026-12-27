@@ -9,7 +9,7 @@ The gallery and selector share 18 layouts in alphabetical order except that Mode
 
 The six supplied portraits are gallery samples only: Atlas (`atlas.jpg`, Marco Bell), Folio (`folio.jpg`, Daniel Park), Ledger (`ledger.jpg`, Marcus Bennett), Mosaic (`mosaic.jpg`, Ari Lane), Muse (`muse.jpg`, Ada Marin) and Relay (`relay.jpg`, Amara Silva). These names and career histories are fictional.
 
-In Profile or Preview, upload a JPEG, PNG or WebP (up to 10 MB). BestMe center-crops and re-encodes it locally as a square JPEG up to 384 pixels wide. Save a version to keep it. Portrait layouts show your own image in Preview, PDF and Word, or initials if no photo is set. Other layouts hide it without deleting it. Remove photo and save a new version to omit the image; earlier versions remain unchanged. Photos are not sent to AI.
+In Settings, upload up to three shared JPEG, PNG or WebP photos (up to 10 MB each). BestMe center-crops and saves each locally as a square JPEG up to 384 pixels wide. Select a thumbnail in **4. Preview**. Portrait layouts show the selected image in Preview, PDF and Word, or initials if no photo is set. Other layouts hide it without deleting it. Removing a photo from the library does not change saved versions. To omit a photo from a resume, remove it in Preview and save a new version. Photos are not sent to AI.
 
 The [Enhancv gallery](https://enhancv.com/resume-templates/) informed these original designs:
 

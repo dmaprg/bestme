@@ -1,5 +1,5 @@
 import { useLanguage, languages, type Language } from './i18n'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   defaultAiEndpoints, defaultAiProfiles, maxAiProfiles, newAiConfig, providers, usesAiKey,
   type AiProfile, type AiProfiles, type AiStatus, type Provider, type Settings, type SettingsInput
@@ -15,6 +15,69 @@ const providerChoices: Record<Provider, { label: string; description: string }> 
 }
 const braveDashboard = 'https://api-dashboard.search.brave.com/'
 type BraveStatus = Awaited<ReturnType<BestMeApi['checkBraveSearch']>>
+
+async function preparePhoto(file: File) {
+  const invalid = new Error('Choose a valid JPEG, PNG or WebP photo up to 10 MB.')
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) throw invalid
+  const bitmap = await createImageBitmap(file).catch(() => { throw invalid })
+  try {
+    const canvas = document.createElement('canvas')
+    const size = Math.min(bitmap.width, bitmap.height)
+    canvas.width = canvas.height = Math.min(384, size)
+    const context = canvas.getContext('2d')
+    if (!context || !size) throw invalid
+    context.fillStyle = 'white'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(bitmap, (bitmap.width - size) / 2, (bitmap.height - size) / 2, size, size,
+      0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.9)
+  } finally {
+    bitmap.close()
+  }
+}
+
+function PhotoLibrary({ api }: { api: BestMeApi }) {
+  const { t } = useLanguage()
+  const input = useRef<HTMLInputElement>(null)
+  const [photos, setPhotos] = useState<string[]>([])
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    api.listPhotos().then(items => { setPhotos(items); setBusy(false) }, error => setError(String(error)))
+  }, [api])
+
+  async function change(selection: File[] | number) {
+    setError('')
+    setBusy(true)
+    try {
+      if (typeof selection !== 'number' && photos.length + selection.length > 3) throw new Error('Choose up to three photos.')
+      const next = typeof selection === 'number' ? photos.filter((_, index) => index !== selection)
+        : [...new Set([...photos, ...await Promise.all(selection.map(preparePhoto))])]
+      setPhotos(await api.savePhotos(next))
+    } catch (error) {
+      setError(error instanceof Error ? t(error.message) : String(error))
+    } finally { setBusy(false) }
+  }
+
+  return <section className="panel form-section">
+    <h2>{t('Resume photo')} · {photos.length}/3</h2>
+    <small>{t('Saved locally for all resumes. Choose a photo in Preview. Saved versions keep their own copy.')}</small>
+    <div className="actions">
+      {photos.map((photo, index) => <div key={index} className="stack">
+        <img width="80" height="80" alt={`${t('Resume photo')} ${index + 1}`} src={photo} />
+        <button type="button" disabled={busy} onClick={() => void change(index)}>{t('Remove photo')}</button>
+      </div>)}
+      <input style={{ display: 'none' }} multiple ref={input} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || photos.length >= 3}
+        onChange={event => {
+          const files = Array.from(event.currentTarget.files ?? [])
+          event.currentTarget.value = ''
+          if (files.length) void change(files)
+        }} />
+      <button type="button" disabled={busy || photos.length >= 3} onClick={() => input.current?.click()}>{t('Upload photo')}</button>
+    </div>
+    {error && <div role="alert" className="error">{error}</div>}
+  </section>
+}
 
 export function SettingsScreen({ api }: { api: BestMeApi }) {
   const { t, language, setLanguage } = useLanguage()
@@ -123,6 +186,7 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
         </select>
       </label>
     </section>
+    <PhotoLibrary api={api} />
     <section className="panel form-section">
       <h2>{t("AI connection")}</h2>
       <label>{t("Active provider")}<select value={activeProvider} onChange={event => {

@@ -19,10 +19,12 @@ const labels = {
     'Select 20–60,000 visible job characters outside forms on Indeed, LinkedIn, Glassdoor, Greenhouse or Lever, then reopen BestMe.',
     '在 Indeed、LinkedIn、Glassdoor、Greenhouse 或 Lever 职位页的表单外选中 20–60,000 个字符的可见职位描述，再打开 BestMe。'
   ],
-  review: ['Enter or review the title, check the selection, then download and import in BestMe.', '填写或核对职位名称，检查选中文字并下载文件，然后在 BestMe 中导入。'],
+  review: ['Review the title and selected text, then copy the job.', '核对职位名称和选中文字，然后复制职位。'],
   title: ['Job title', '职位名称'],
   description: ['Selected text', '选中文字'],
-  download: ['Download .bestme-job.json', '下载 .bestme-job.json'],
+  copy: ['Copy job to clipboard', '复制职位到剪贴板'],
+  copied: ['Copied. Paste (Ctrl+V / ⌘V) in BestMe → Match a role.', '已复制。请在 BestMe 的职位匹配页面粘贴（Ctrl+V / ⌘V）。'],
+  failed: ['Could not copy. Check clipboard permissions and try again.', '复制失败，请检查剪贴板权限后重试。'],
   on: ['Autofill on for Greenhouse and Lever only · You submit manually', '仅 Greenhouse 和 Lever 开启自动填写 · 需手动提交'],
   off: ['Autofill is off', '自动填写已关闭']
 }
@@ -90,16 +92,17 @@ async function popup(profile) {
   $('#title').value = job.title
   $('#description').value = job.description
   $('#export').hidden = false
-  $('#export').onsubmit = event => {
+  $('#export').onsubmit = async event => {
     event.preventDefault()
     job.title = $('#title').value.trim()
     if (!job.title) return $('#title').focus()
-    const file = new Blob([JSON.stringify(job, null, 2)], { type: 'application/json' })
-    const link = document.createElement('a')
-    link.download = 'job.bestme-job.json'
-    link.href = URL.createObjectURL(file)
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    try {
+      await navigator.clipboard.writeText('BestMe-Job: ' + JSON.stringify(job))
+      $('#hint').dataset.label = 'copied'
+    } catch {
+      $('#hint').dataset.label = 'failed'
+    }
+    translate()
   }
 }
 

@@ -26,6 +26,8 @@ export interface BestMeApi {
   openCopilotLogin(): Promise<void>
   checkBraveSearch(): Promise<BraveSearchStatus>
   listResumes(): Promise<ResumeVersion[]>
+  listPhotos(): Promise<string[]>
+  savePhotos(photos: string[]): Promise<string[]>
   listPdfTemplates(): Promise<PdfTemplate[]>
   importPdfTemplate(): Promise<PdfTemplate | null>
   savePdfTemplate(template: PdfTemplate): Promise<PdfTemplate[]>
@@ -43,6 +45,7 @@ export interface BestMeApi {
   draftMatch(id: string, answers: string[]): Promise<string>
   saveMatch(id: string, answers: string[]): Promise<HistoryRow[]>
   matchHistory(): Promise<HistoryRow[]>
+  deleteMatches(ids: string[]): Promise<HistoryRow[]>
   openMatch(id: string): Promise<MatchSession>
   findLearning(skill: string, trainingCity?: string): Promise<LearningResource[]>
   listSources(): Promise<BoardSource[]>
@@ -61,8 +64,8 @@ export interface BestMeApi {
 export const methods = [
   'getSettings', 'saveSettings', 'checkAi', 'openCopilotLogin', 'checkBraveSearch',
   'listResumes', 'saveResume', 'importResume', 'exportResume', 'exportWord', 'renameResumeVersion', 'deleteResumeVersion',
-  'listPdfTemplates', 'importPdfTemplate', 'savePdfTemplate',
-  'draftMatch', 'saveMatch', 'matchHistory', 'openMatch',
+  'listPdfTemplates', 'importPdfTemplate', 'savePdfTemplate', 'listPhotos', 'savePhotos',
+  'draftMatch', 'saveMatch', 'matchHistory', 'openMatch', 'deleteMatches',
   'suggestResume', 'suggestSkills', 'importJob', 'verifyPosting', 'match', 'findLearning', 'listSources', 'saveSources', 'listSearches',
   'saveSearch', 'deleteSearch', 'runSearch', 'listArchive', 'getReports', 'refreshReport', 'getGhost', 'openExternal'
 ] as const satisfies readonly (keyof BestMeApi)[]
