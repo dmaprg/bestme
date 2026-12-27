@@ -52,14 +52,42 @@ export function defaultAiProfiles(legacy: AiConfig = defaultAiConfig): AiProfile
 }
 
 const apiKeySchema = z.string().trim().max(4096)
-const contactText = z.string().trim().max(400)
+export const resumeLanguageSchema = z.enum(['en', 'zh', 'es', 'ja', 'ar', 'fr', 'de'])
+export const linkedInPrefix = 'https://www.linkedin.com/in/'
+export const profileChoices = {
+  suffix: ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'],
+  residency: ['U.S. Citizen', 'Permanent Resident', 'Other'],
+  age18: ['Yes', 'No'],
+  gender: ['Male', 'Female', 'Non-binary', 'I decline to answer'],
+  veteran: ['I am a protected veteran', 'I am not a protected veteran', 'I decline to answer'],
+  authorized: ['Yes', 'No'],
+  sponsorship: ['Yes', 'No']
+} as const
+const contactText = z.string().trim().max(400).regex(/^[^\r\n]*$/)
 export const personalProfileSchema = z.object({
   firstName: contactText, lastName: contactText, email: contactText, phone: contactText,
-  city: contactText, state: contactText, linkedin: contactText
+  phoneCode: z.string().regex(/^\+[1-9]\d{0,2}$/),
+  street: contactText, city: contactText, county: contactText, state: contactText, postalCode: contactText,
+  linkedin: contactText.transform(value => value === linkedInPrefix ? '' : value),
+  suffix: z.enum(profileChoices.suffix).or(z.literal('')),
+  residency: z.enum(profileChoices.residency).or(z.literal('')),
+  age18: z.enum(profileChoices.age18).or(z.literal('')),
+  gender: z.enum(profileChoices.gender).or(z.literal('')),
+  veteran: z.enum(profileChoices.veteran).or(z.literal('')),
+  authorized: z.enum(profileChoices.authorized).or(z.literal('')),
+  sponsorship: z.enum(profileChoices.sponsorship).or(z.literal(''))
 }).partial()
+export type PersonalProfile = z.infer<typeof personalProfileSchema>
+
+export function formatPhone(value: string, code = '+1') {
+  if (code !== '+1' || !/^[+\d\s().-]+$/.test(value)) return value
+  const digits = value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')
+  return digits.length === 10 ? `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}` : value
+}
 
 export const settingsInputSchema = z.object({
   personalProfile: personalProfileSchema.optional(),
+  resumeLanguage: resumeLanguageSchema.optional(),
   ai: aiConfigSchema,
   aiProfiles: aiProfilesSchema.optional(),
   apiKey: apiKeySchema.optional(),

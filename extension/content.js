@@ -1,19 +1,72 @@
-// This function is also serialized by chrome.scripting for a single user-requested fill.
-async function fillApplication(expectedUrl, fields, answers, touched = new WeakSet(), automatic = false) {
+// Serialized by chrome.scripting; keep helpers inside the function.
+async function fillApplication(expectedUrl, fields, answers, advance = false, zh = false, remembered) {
   if (location.href !== expectedUrl || location.protocol !== 'https:') return null
+  const automatic = !!remembered
+  if (automatic && globalThis.bestMeFlow) return 0
+  if (!automatic) globalThis.bestMeFlow?.()
+  const touched = remembered || new WeakSet()
+  const clickedQuestions = new Set()
   const normalize = text => text.trim().replace(/\s+/g, ' ').toLowerCase()
+  const canonical = text => normalize(text).replace(/[\s*:?：？]+$/, '').replace(/\s*\(required\)$/, '')
+    .replace(/\bu\.?s\.?a?\.?(?=\s|$)/g, 'united states').replace(/,/g, '')
   const questions = new Map(Object.entries(fields).flatMap(([key, labels]) =>
-    labels.map(label => [normalize(label), key])))
+    labels.map(label => [canonical(label), key])))
   const workday = {
     'legalNameSection_firstName': 'firstName', 'legalNameSection_lastName': 'lastName',
     'name--legalName--firstName': 'firstName', 'name--legalName--lastName': 'lastName',
     'addressSection_city': 'location', 'addressSection_countryRegion': 'state',
+    'addressSection_addressLine1': 'street', 'addressSection_postalCode': 'postalCode',
+    'addressSection_county': 'county', 'legalNameSection_suffix': 'suffix',
+    'phone-countryPhoneCode': 'phoneCode', 'countryPhoneCode': 'phoneCode',
     'email': 'email', 'phone-number': 'phone', 'phoneNumber': 'phone',
     'linkedinQuestion': 'linkedin'
   }
   const hints = { 'given-name': 'firstName', 'family-name': 'lastName', name: 'name',
-    'address-level2': 'location', 'address-level1': 'state', tel: 'phone', email: 'email' }
+    'address-level2': 'location', 'address-level1': 'state', tel: 'phone', email: 'email',
+    'address-line1': 'street', 'postal-code': 'postalCode', 'honorific-suffix': 'suffix',
+    'tel-national': 'phone', 'tel-country-code': 'phoneCode' }
   let count = 0
+  let stopped = false
+  const startedAt = Date.now()
+  const active = () => !stopped && location.href === expectedUrl &&
+    (!advance || (!document.hidden && Date.now() - startedAt < 90000))
+  const unsafe = /submit|finali[sz]e|finish|review|certif|attest|declar|consent|agree|accept|signature|terms|privacy|acknowledge|sign[-_ ]?(in|up)|log[-_ ]?in|password|account|upload|attach|captcha|verify|verification|提交|确认|声明|同意|登录|上传/i
+  const unsafeButton = button => button.closest('a, nav, [role=navigation], [form], [formaction], [popovertarget]') ||
+    unsafe.test([...button.attributes].map(attr => attr.value).join(' '))
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const placeholder = text => /^[- ]*((please )?(select|choose)( (one|an option|a value))?|请选择)?[-. …]*$/i.test(text.trim())
+  const groupSelector = 'fieldset, [role=radiogroup], [role=group], .application-question, [data-automation-id^="formField-"]'
+  const labelled = node => node?.getAttribute('aria-labelledby')?.split(/\s+/)
+    .map(id => labelText(document.getElementById(id))).filter(Boolean).join(' ')
+  const binary = {
+    authorized: {
+      Yes: ['i am authorized to work in the united states', 'i am legally authorized to work in the united states'],
+      No: ['i am not authorized to work in the united states', 'i am not legally authorized to work in the united states']
+    },
+    age18: {
+      Yes: ['i am at least 18 years old', 'i am 18 years of age or older'],
+      No: ['i am under 18 years old', 'i am not yet 18 years old']
+    },
+    sponsorship: {
+      Yes: ['i require visa sponsorship', 'i will require visa sponsorship'],
+      No: ['i do not require visa sponsorship', 'i will not require visa sponsorship']
+    }
+  }
+
+  function matchesAnswer(key, answer, text) {
+    const value = normalize(text)
+    if (value === normalize(answer)) return true
+    if (key === 'suffix') return value.replace(/\.$/, '') === normalize(answer).replace(/\.$/, '')
+    if (key === 'phoneCode') return value.match(/(?:^|\s)\((\+\d+)\)$/)?.[1] === answer
+    if (key === 'residency') return canonical(text) === canonical(answer)
+    if (key === 'gender' && answer === 'Non-binary') return value === 'nonbinary' || value === 'non binary'
+    if (key === 'veteran' && answer === 'I am not a protected veteran') return value === 'i am not a protected veteran.'
+    if (!binary[key] || !['Yes', 'No'].includes(answer)) return false
+    if (answer === 'Yes' && ['yes.', '是', 'yes, i am', 'yes, i do'].includes(value)) return true
+    if (answer === 'No' && ['no.', '否', 'no, i am not', 'no, i do not'].includes(value)) return true
+    return binary[key][answer].some(phrase =>
+      [phrase, `${normalize(answer)} ${phrase}`].includes(canonical(value).replace(/\.$/, '')))
+  }
 
   function labelText(node) {
     if (!node) return
@@ -22,22 +75,27 @@ async function fillApplication(expectedUrl, fields, answers, touched = new WeakS
     return copy.textContent
   }
 
+  function groupLabel(group) {
+    return labelled(group) || group?.getAttribute('aria-label') ||
+      labelText(group?.querySelector(':scope > legend, :scope > .application-label, :scope > label:not(:has(input))'))
+  }
+
   function question(control) {
     const leverLabel = control.closest('.application-question')?.querySelector('.application-label')
     const container = control.closest('[data-automation-id^="formField-"]')
-    const group = control.closest('[role=radiogroup]')
-    const labelled = node => node?.getAttribute('aria-labelledby')?.split(/\s+/)
-      .map(id => labelText(document.getElementById(id))).filter(Boolean).join(' ')
-    const label = control.type === 'radio'
-      ? labelled(group) || group?.getAttribute('aria-label') || labelText(control.closest('fieldset')?.querySelector('legend') || leverLabel || container?.querySelector('label'))
+    const group = control.closest(groupSelector)
+    const grouped = control.type === 'radio' || control.matches('button:not([aria-haspopup])')
+    const label = grouped
+      ? groupLabel(group) || labelText(leverLabel || container?.querySelector('label'))
       : labelText(leverLabel) || labelText(control.labels?.[0]) || labelText(container?.querySelector('label')) ||
         control.getAttribute('aria-label') || labelled(control)
-    if (label) return questions.get(normalize(label).replace(/[\s*:?：？]+$/, '').replace(/\s*\(required\)$/i, ''))
-    const automation = control.dataset.automationId
+    if (label) return questions.get(canonical(label))
+    if (grouped) return
+    const automation = control.dataset.automationId || container?.dataset.automationId.slice(10)
     if (Object.hasOwn(workday, automation)) return workday[automation]
     if (Object.hasOwn(hints, control.autocomplete)) return hints[control.autocomplete]
     const name = (control.name || control.id).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ')
-    return questions.get(normalize(name))
+    return questions.get(canonical(name))
   }
 
   function eligible(control) {
@@ -52,12 +110,12 @@ async function fillApplication(expectedUrl, fields, answers, touched = new WeakS
       .test([control.id, control.name, control.autocomplete].join(' '))
   }
 
-  function fillRadio(control, form, answer) {
+  function fillRadio(control, form, key, answer) {
     if (!control.name) return
     const group = [...form.querySelectorAll('input[type=radio]')].filter(item => item.name === control.name && item.form === control.form)
-    if (group.some(item => item.checked || touched.has(item) || (automatic && item === document.activeElement))) return
+    if (group.some(item => item.checked || question(item) !== key || touched.has(item) || (automatic && item === document.activeElement))) return
     const matches = group.filter(item => eligible(item) &&
-      normalize(item.getAttribute('aria-label') || labelText(item.labels?.[0]) || '') === normalize(answer))
+      matchesAnswer(key, answer, item.getAttribute('aria-label') || labelText(item.labels?.[0]) || ''))
     if (matches.length !== 1 || matches[0] !== control) return
     control.checked = true
     touched.add(control)
@@ -65,21 +123,40 @@ async function fillApplication(expectedUrl, fields, answers, touched = new WeakS
     for (const type of ['input', 'change']) control.dispatchEvent(new Event(type, { bubbles: true }))
   }
 
-  async function chooseOption(button, answer) {
+  function fillButtons(button, key, answer) {
+    if (!binary[key] || !['Yes', 'No'].includes(answer) ||
+        clickedQuestions.has(key)) return
+    const container = button.closest(groupSelector)
+    const pair = [...container.querySelectorAll('button, input, select, a, textarea')]
+    if (unsafe.test(container.innerText) || pair.length !== 2 || !pair.every(item => item.matches('button[type=button]') &&
+      !unsafeButton(item) && !item.matches('[aria-haspopup], [aria-labelledby], [aria-pressed=true], [aria-checked=true], [aria-selected=true], .selected, .active, [data-selected=true], [data-state=checked]') &&
+      eligible(item) && question(item) === key &&
+      (!item.hasAttribute('aria-label') || normalize(item.ariaLabel) === normalize(item.innerText)))) return
+    if (pair.map(item => normalize(item.innerText)).sort().join() !== 'no,yes' ||
+        normalize(button.innerText) !== normalize(answer)) return
+    pair.forEach(item => touched.add(item))
+    clickedQuestions.add(key)
+    button.click()
+    count++
+  }
+
+  async function chooseOption(button, key, answer) {
     if (button.getAttribute('aria-expanded') !== 'false' ||
-        !/^(select( (one|an option|a value))?|choose( one)?|请选择)?[. …]*$/i.test(button.innerText.trim())) return
+        !placeholder(button.innerText) || clickedQuestions.has(key)) return
+    clickedQuestions.add(key)
+    touched.add(button)
     button.click()
     for (let i = 0; i < 10; i++) {
-      await new Promise(resolve => setTimeout(resolve, 50))
-      if (location.href !== expectedUrl || !button.isConnected || button.getAttribute('aria-expanded') !== 'true') return
+      await wait(50)
+      if (!active() || !button.isConnected || button.getAttribute('aria-expanded') !== 'true') return
       const id = button.getAttribute('aria-controls') || button.getAttribute('aria-owns')
       const list = id && document.getElementById(id)
       if (!list) continue
       if (!list.matches('[role=listbox]') || list.querySelector('[aria-selected=true]')) break
       const options = [...list.querySelectorAll('[role=option]')]
       if (!options.length) continue
-      const matches = options.filter(option => eligible(option) && !option.closest('a, button:not([type=button])')
-        && normalize(option.innerText) === normalize(answer))
+      const matches = options.filter(option => eligible(option) && !unsafeButton(option) && !option.closest('button:not([type=button])')
+        && matchesAnswer(key, answer, option.innerText))
       if (matches.length === 1) {
         matches[0].click()
         count++
@@ -90,44 +167,55 @@ async function fillApplication(expectedUrl, fields, answers, touched = new WeakS
     if (button.getAttribute('aria-expanded') === 'true') button.click()
   }
 
-  const known = document.querySelector('form#application_form, form#application-form')
-  const workdayPage = document.querySelector('[data-automation-id="jobApplicationPage"], [data-automation-id="jobApplication"], [data-automation-id="applyFlowPage"]')
-  const scope = known || workdayPage
-  if (automatic && !known) return 0
-  const forms = scope ? [scope] : [...document.querySelectorAll('form, [role=form]')]
-  if (!scope && document.querySelector('[data-automation-id^="formField-"] :is(input,select,button):not(form *)')) forms.push(document.body)
-  for (const form of forms) {
-    if (form.querySelector('input[type=password], input[autocomplete^="cc-"]') ||
-        /newsletter|subscribe|login|sign[-_ ]?in|checkout|payment|contact[-_ ]?us/i.test(`${form.id} ${form.getAttribute('name') || ''}`)) continue
-    const application = scope || form.querySelector('[data-automation-id^="formField-"], input[type=file][name*="resume" i], input[name*="linkedin" i]') ||
-      /applic(ation|ant)|apply|career|recruit|candidate|job[-_ ]?form|求职|应聘/i.test(
-        [form.id, form.getAttribute('aria-label'), form.getAttribute('name'), form.querySelector('legend,h1,h2')?.textContent,
-          form.querySelector('button[type=submit]')?.textContent, forms.length === 1 ? location.pathname + ' ' + document.title : ''].join(' '))
-    if (!application) continue
-    for (const control of form.querySelectorAll('input, select, button[type=button][aria-haspopup=listbox]')) {
-      if (location.href !== expectedUrl) return count
+  function applications() {
+    const known = [...document.querySelectorAll('form#application_form, form#application-form')]
+    if (automatic && !known.length) return []
+    const scope = known.length ? known : [...document.querySelectorAll(
+      '[data-automation-id="jobApplicationPage"], [data-automation-id="jobApplication"], [data-automation-id="applyFlowPage"]')]
+    const forms = scope.length ? scope : [...document.querySelectorAll('form, [role=form]')]
+    if (!scope.length && document.querySelector('[data-automation-id^="formField-"] :is(input,select,button):not(form *)')) forms.push(document.body)
+    return forms.filter(form => {
+      if (form.querySelector('input[type=password], input[autocomplete^="cc-"], input[autocomplete=one-time-code]') ||
+          /newsletter|subscribe|login|sign[-_ ]?in|checkout|payment|contact[-_ ]?us/i.test(`${form.id} ${form.getAttribute('name') || ''}`)) return false
+      return scope.length || form.querySelector('[data-automation-id^="formField-"], input[type=file][name*="resume" i], input[name*="linkedin" i]') ||
+        /applic(ation|ant)|apply|career|recruit|candidate|job[-_ ]?form|求职|应聘/i.test(
+          [form.id, form.getAttribute('aria-label'), form.getAttribute('name'), form.querySelector('legend,h1,h2')?.textContent,
+            form.querySelector('button[type=submit]')?.textContent, forms.length === 1 ? location.pathname + ' ' + document.title : ''].join(' '))
+    })
+  }
+
+  async function fill(form) {
+    for (const control of form.querySelectorAll('input, select, button[type=button]')) {
+      if (!active() || !form.isConnected) return
       if (form === document.body && (control.form || !control.closest('[data-automation-id^="formField-"]'))) continue
+      if (control.form && control.form !== form && !form.contains(control.form)) continue
       if (control instanceof HTMLButtonElement) {
+        if (automatic || !eligible(control) || unsafeButton(control)) continue
         const key = question(control)
-        if (!automatic && key && answers[key] && eligible(control)) await chooseOption(control, answers[key])
+        const answer = key && answers[key]
+        if (!answer) continue
+        if (control.matches('[aria-haspopup=listbox]')) await chooseOption(control, key, answer)
+        else fillButtons(control, key, answer)
         continue
       }
       const select = control instanceof HTMLSelectElement
-      if ((control.form && control.form !== form && !form.contains(control.form)) ||
-          (!select && !['text', 'email', 'tel', 'url', 'radio'].includes(control.type)) ||
-          (control.type !== 'radio' && control.value) || !eligible(control)) continue
+      if (!eligible(control)) continue
+      if (select) {
+        if (control.selectedIndex >= 0 && !placeholder(control.selectedOptions[0].label)) continue
+      } else if (!['text', 'email', 'tel', 'url', 'radio'].includes(control.type) ||
+          (control.type !== 'radio' && control.value)) continue
       const key = question(control)
       const answer = key && answers[key]
       if (typeof answer !== 'string' || !answer) continue
       if (control.type === 'radio') {
-        fillRadio(control, form, answer)
+        fillRadio(control, form, key, answer)
         continue
       }
-      if (control.matches('[role=combobox]')) continue
+      if (!select && control.matches('[role=combobox]')) continue
       let value = answer
       if (select) {
         const matches = [...control.options].filter(option =>
-          option.value && !option.matches(':disabled, [hidden]') && normalize(option.label) === normalize(answer))
+          option.value && !option.matches(':disabled, [hidden]') && matchesAnswer(key, answer, option.label))
         if (matches.length !== 1 || [...control.options].some(option =>
           option !== matches[0] && option.value === matches[0].value)) continue
         value = matches[0].value
@@ -139,5 +227,133 @@ async function fillApplication(expectedUrl, fields, answers, touched = new WeakS
       if (control.value === value) count++
     }
   }
-  return count
+  if (!advance) {
+    for (const form of applications()) await fill(form)
+    return count
+  }
+
+  const visible = node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+    !!node.getClientRects().length
+  const nextLabel = /^(next|continue|save (and|&) continue|下一步|继续|保存并继续)$/i
+  const controls = form => [...form.querySelectorAll('input, select, textarea, button, [role=button], [role=combobox], [contenteditable=true]')].filter(visible)
+
+  function manualStep(form) {
+    return form === document.body || unsafe.test(form.innerText) ||
+      unsafe.test([form.id, form.getAttribute('action'), form.ariaLabel].join(' ')) ||
+      form.querySelector('input[type=file], input[type=checkbox], [role=checkbox], iframe') ||
+      [...document.querySelectorAll('dialog[open], [role=dialog], [role=alert]')].some(visible)
+  }
+
+  function nextButton(form, items) {
+    if (form.querySelector('[aria-invalid=true], [aria-busy=true], :invalid') || form.matches('[aria-busy=true], :invalid')) return
+    const next = items.filter(item => item.matches('button, input[type=button], [role=button]') &&
+      nextLabel.test(normalize(item.innerText || item.value || '')))
+    if (next.length !== 1) return
+    const button = next[0]
+    if (!button.matches('button[type=button]') || !eligible(button) || unsafeButton(button) ||
+        button.matches('[aria-labelledby], [aria-haspopup]') || getComputedStyle(button).pointerEvents === 'none' ||
+        [button.ariaLabel, button.title].some(label => label && normalize(label) !== normalize(button.innerText))) return
+
+    let recognized = false
+    for (const item of items) {
+      if (item === button) continue
+      if (item.matches('button[type=button]') && /^(back|previous|上一步)$/i.test(item.innerText.trim())) continue
+      const key = question(item)
+      if (!key || item.matches(':disabled, [aria-disabled=true], [multiple], [list]')) return
+      if (item.type === 'radio') {
+        if (!items.some(other => other.type === 'radio' && other.name === item.name && other.checked)) return
+      } else if (item.matches('button[type=button][aria-haspopup=listbox]')) {
+        if (placeholder(item.innerText) || item.ariaExpanded !== 'false') return
+      } else if (item.matches('button[type=button]')) {
+        if (!touched.has(item) || !item.closest(groupSelector)?.querySelector('button:is([aria-pressed=true], [aria-checked=true])')) return
+      } else if (!item.matches('input, select') || !item.value.trim() ||
+          (item.matches('select') && placeholder(item.selectedOptions[0].label))) return
+      recognized = true
+    }
+    if (recognized) return button
+  }
+
+  // Never rely on the popup remaining open. Each injection owns at most one
+  // bounded, document-local run in the extension's isolated world.
+  const host = document.createElement('div')
+  host.style.cssText = 'all:initial;position:fixed;top:12px;right:12px;z-index:2147483647'
+  const panel = host.attachShadow({ mode: 'closed' })
+  const stop = document.createElement('button')
+  stop.type = 'button'
+  stop.style.cssText = 'background:#006250;color:white;padding:12px;border:2px solid white;border-radius:8px;cursor:pointer;font:16px system-ui'
+  stop.textContent = zh ? 'BestMe · 停止填写并继续' : 'BestMe · Stop fill & continue'
+  panel.append(stop)
+  document.body.append(host)
+  const events = new AbortController()
+  function finish() {
+    if (stopped) return
+    stopped = true
+    events.abort()
+    delete globalThis.bestMeFlow
+    stop.textContent = zh ? 'BestMe 已停止 · 请手动核对 ×' : 'BestMe stopped · Review manually ×'
+    stop.onclick = () => host.remove()
+    setTimeout(() => host.remove(), 8000)
+  }
+  globalThis.bestMeFlow = finish
+  stop.onclick = finish
+  // A mislabeled JS button may call requestSubmit despite type="button".
+  window.addEventListener('submit', event => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    finish()
+  }, { signal: events.signal, capture: true })
+  for (const type of ['pointerdown', 'keydown', 'input', 'change', 'visibilitychange', 'pagehide']) {
+    window.addEventListener(type, event => {
+      if (event.isTrusted && event.target !== host) finish()
+    }, { signal: events.signal, capture: true })
+  }
+
+  async function watch() {
+    const seen = new Set()
+    let lastStep, lastButton, stableSince, clickedAt
+    while (active() && seen.size < 8 && visible(stop)) {
+      const stopRect = stop.getBoundingClientRect()
+      if (document.elementFromPoint(stopRect.x + stopRect.width / 2, stopRect.y + stopRect.height / 2) !== host) break
+      const forms = applications()
+      if (forms.length > 1) break
+      const form = forms[0]
+      if (!form || !visible(form)) {
+        if (Date.now() - (clickedAt || startedAt) > 5000) break
+        await wait(200)
+        continue
+      }
+      const items = controls(form)
+      if (manualStep(form)) break
+      const step = JSON.stringify(items.filter(item => !item.matches('button') || question(item))
+        .map(item => [item.type, question(item)]))
+      if (seen.has(step)) {
+        if (lastStep !== step || Date.now() - clickedAt > 4000) break
+        await wait(200)
+        continue
+      }
+      if (step !== lastStep) {
+        stableSince = Date.now()
+        lastStep = step
+        lastButton = null
+      }
+      const before = count
+      await fill(form)
+      if (!active() || !form.isConnected || manualStep(form)) break
+      const button = nextButton(form, items)
+      if (lastButton !== button || count !== before) {
+        stableSince = Date.now()
+        lastButton = button
+      } else if (Date.now() - stableSince >= 1000) {
+        if (!button || !visible(stop)) break
+        const rect = button.getBoundingClientRect()
+        if (!button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))) break
+        seen.add(step)
+        clickedAt = Date.now()
+        button.click()
+      }
+      await wait(200)
+    }
+  }
+  watch().then(finish, finish)
+  return 'started'
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { formatPhone, resumeLanguageSchema, type PersonalProfile } from './settings'
 
 export const resumeTemplates = [
   { id: 'atlas', label: 'Atlas' },
@@ -74,13 +75,14 @@ export const resumeSchema = z.object({
   title: z.string(),
   name: z.string(),
   email: z.string(),
+  linkedin: z.string().optional(),
   phone: z.string(),
   location: z.string(),
   summary: z.string(),
   skills: z.array(z.string()),
   experience: z.array(experienceSchema),
   education: z.array(educationSchema),
-  language: z.enum(['en', 'zh']),
+  language: resumeLanguageSchema,
   template: z.enum(resumeTemplates.map(({ id }) => id)),
   pdfLayout: pdfLayoutSchema.optional(),
   photo: z.string().max(400_000).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/).optional(),
@@ -237,9 +239,39 @@ export function parseResumeText(text: string): Resume {
   return resume
 }
 
-const labels = {
+export const resumeLabels = {
   en: { summary: 'Summary', skills: 'Skills', experience: 'Experience', education: 'Education', document: 'Resume' },
-  zh: { summary: '个人简介', skills: '专业技能', experience: '工作经历', education: '教育背景', document: '简历' }
+  zh: { summary: '个人简介', skills: '专业技能', experience: '工作经历', education: '教育背景', document: '简历' },
+  es: { summary: 'Perfil', skills: 'Competencias', experience: 'Experiencia', education: 'Formación', document: 'Currículum' },
+  ja: { summary: '職務要約', skills: 'スキル', experience: '職歴', education: '学歴', document: '履歴書' },
+  ar: { summary: 'الملخص', skills: 'المهارات', experience: 'الخبرة', education: 'التعليم', document: 'السيرة الذاتية' },
+  fr: { summary: 'Profil', skills: 'Compétences', experience: 'Expérience', education: 'Formation', document: 'CV' },
+  de: { summary: 'Profil', skills: 'Kenntnisse', experience: 'Berufserfahrung', education: 'Ausbildung', document: 'Lebenslauf' }
+}
+
+export function withProfile(resume: Resume, profile: PersonalProfile = {}): Resume {
+  const code = profile.phoneCode || '+1'
+  const phone = formatPhone(profile.phone || '', code)
+  return {
+    ...resume,
+    name: [profile.firstName, profile.lastName, profile.suffix].filter(Boolean).join(' '),
+    phone: phone && !phone.startsWith('+') ? `${code} ${phone}` : phone,
+    email: profile.email || '', linkedin: profile.linkedin || '',
+    location: [profile.city, profile.state].filter(Boolean).join(', ')
+  }
+}
+
+export function draftText(resume: Resume) {
+  const words = resumeLabels[resume.language]
+  const entry = (heading: string[], dates: string[], bullets: string[]) =>
+    [heading.filter(Boolean).join(' · '), dates.filter(Boolean).join(' – '), ...bullets.map(text => `• ${text}`)].filter(Boolean).join('\n')
+  return [resume.title, resume.summary && `${words.summary}\n${resume.summary}`,
+    resume.skills.length && `${words.skills}\n${resume.skills.join(', ')}`,
+    resume.experience.length && words.experience,
+    ...resume.experience.map(e => entry([e.role, e.company, e.location], [e.startDate, e.endDate], e.highlights)),
+    resume.education.length && words.education,
+    ...resume.education.map(e => entry([e.degree, e.school, e.location], [e.startDate, e.endDate], e.details))
+  ].filter(Boolean).join('\n\n')
 }
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/gu, (char) => ({
@@ -266,9 +298,9 @@ function portrait(resume: Resume, photo = resume.photo) {
 }
 
 function resumeMarkup(resume: Resume, sample?: string) {
-  const words = labels[resume.language]
+  const words = resumeLabels[resume.language]
   const documentTitle = escapeHtml(resume.name.trim() || resume.title.trim() || words.document)
-  const contact = joinText([resume.email, resume.phone, resume.location], ' · ')
+  const contact = joinText([resume.email, resume.phone, resume.location, resume.linkedin || ''], ' · ')
   const header = [
     portrait(resume, sample),
     resume.name.trim() ? `<h1>${escapeHtml(resume.name.trim())}</h1>` : '',
@@ -422,14 +454,14 @@ function layoutStyles(resume: Resume) {
 /** CSS and escaped document markup for use inside an isolated shadow root. */
 export function renderResumePreview(resume: Resume, sample?: string): string {
   const { markup } = resumeMarkup(resume, sample)
-  return `${layoutStyles(resume)}<div class="${resume.template} resume-document" lang="${resume.language}"><main>${markup}</main></div>`
+  return `${layoutStyles(resume)}<div class="${resume.template} resume-document" lang="${resume.language}" dir="${resume.language === 'ar' ? 'rtl' : 'ltr'}"><main>${markup}</main></div>`
 }
 
 /** Self-contained, escaped HTML for selectable-text PDF output. */
 export function renderResumeHtml(resume: Resume): string {
   const { documentTitle, markup } = resumeMarkup(resume)
   return `<!doctype html>
-<html lang="${resume.language}">
+<html lang="${resume.language}"${resume.language === 'ar' ? ' dir="rtl"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

@@ -5,7 +5,7 @@ import {
 import './resume.css'
 import { TemplateGallery } from './TemplateGallery'
 import { mergeSkills, Skills } from './Skills'
-import { useLanguage } from '../../i18n'
+import { languages, useLanguage } from '../../i18n'
 
 type ResumeApi = {
   listPhotos(): Promise<string[]>
@@ -114,7 +114,9 @@ const versionLabel = (version: ResumeVersion) => {
   return `${version.displayName ? `${version.displayName} · ` : ''}v${version.version}${Number.isNaN(date.getTime()) ? '' : ` · ${date.toLocaleString()}`}`
 }
 
-export function ResumeScreen({ api, templatesVisible = true }: { api: ResumeApi; templatesVisible?: boolean }) {
+export function ResumeScreen({ api, templatesVisible = true, active: visible = true, incoming, clearIncoming }: {
+  api: ResumeApi; templatesVisible?: boolean; active?: boolean; incoming?: Resume; clearIncoming?: () => void
+}) {
   const { t } = useLanguage()
   const [rename, setRename] = useState<string>()
   const [versions, setVersions] = useState<ResumeVersion[]>([])
@@ -135,13 +137,14 @@ export function ResumeScreen({ api, templatesVisible = true }: { api: ResumeApi;
   const disabled = loading || !!busy
 
   useEffect(() => {
+    if (!visible) return
     let active = true
     api.listPdfTemplates().then(items => { if (active) setImports(items) })
       .catch(error => { if (active) setFeedback({ message: String(error), error: true }) })
     api.listPhotos().then(items => { if (active) setPhotos(items) })
       .catch(error => { if (active) setFeedback({ message: String(error), error: true }) })
     return () => { active = false }
-  }, [api])
+  }, [api, visible])
 
   useEffect(() => {
     let active = true
@@ -170,7 +173,7 @@ export function ResumeScreen({ api, templatesVisible = true }: { api: ResumeApi;
     if (choice) update({ template: choice.base, pdfLayout: choice.layout })
   }
   const preparedResume = documentFields(draft)
-  const hasContent = [draft.title, draft.name, draft.email, draft.phone, draft.location, draft.summary].some((value) => value.trim())
+  const hasContent = [draft.title, draft.name, draft.email, draft.phone, draft.linkedin || '', draft.location, draft.summary].some((value) => value.trim())
     || !!(preparedResume.skills.length || preparedResume.experience.length || preparedResume.education.length)
   const dirty = JSON.stringify(preparedResume) !== JSON.stringify(documentFields(selected?.resume ?? emptyResume()))
     || !!draft.sourceText && !selected
@@ -234,9 +237,23 @@ export function ResumeScreen({ api, templatesVisible = true }: { api: ResumeApi;
     setFeedback({ message: 'Text mapped to a new draft. Review each section before saving.' })
   }
 
-  const save = () => runAction('Save version', async () => {
+  async function saveVersion() {
     const saved = await api.saveResume({ resumeId: selected?.resumeId, resume: preparedResume })
     setVersions((current) => sortedVersions([saved, ...current.filter((version) => version.id !== saved.id)]))
+    return saved
+  }
+
+  function applyIncoming() {
+    if (!incoming) return
+    replaceDraft(incoming)
+    clearIncoming?.()
+  }
+  useEffect(() => {
+    if (visible && !disabled && !dirty && incoming) applyIncoming()
+  }, [visible, disabled, dirty, incoming])
+
+  const save = () => runAction('Save version', async () => {
+    const saved = await saveVersion()
     setSelected(saved)
     setDraft({ ...saved.resume, sourceText: draft.sourceText })
     setFeedback({ message: `Saved version ${saved.version}.` })
@@ -315,7 +332,21 @@ export function ResumeScreen({ api, templatesVisible = true }: { api: ResumeApi;
   }
   const stepIndex = steps.indexOf(step)
 
+  if (!visible) return null
   return <div className="resume-studio">
+    {incoming && dirty && <dialog className="studio-dialog" ref={node => { if (node && !node.open) node.showModal() }}
+      onCancel={event => { event.preventDefault(); if (!disabled) clearIncoming?.() }}>
+      <h2>{t('Save the current resume before replacing it?')}</h2>
+      {feedback?.error && <p role="alert" className="error">{feedback.message}</p>}
+      <div className="actions">
+        <button type="button" className="primary" disabled={disabled} onClick={() => void runAction('Save version', async () => {
+          await saveVersion()
+          applyIncoming()
+        })}>{t('Save new version')}</button>
+        <button type="button" disabled={disabled} onClick={applyIncoming}>{t('Discard')}</button>
+        <button type="button" disabled={disabled} onClick={clearIncoming}>{t('Cancel')}</button>
+      </div>
+    </dialog>}
     <div className="resume-screen stack">
     <section className="panel stack">
       <div>
@@ -392,11 +423,11 @@ export function ResumeScreen({ api, templatesVisible = true }: { api: ResumeApi;
             <TextField label="Email" type="email" value={draft.email} onChange={(email) => update({ email })} />
             <TextField label="Phone" type="tel" value={draft.phone} onChange={(phone) => update({ phone })} />
             <TextField label="Location" value={draft.location} onChange={(location) => update({ location })} />
+            <TextField label="LinkedIn profile URL" value={draft.linkedin ?? ''} onChange={linkedin => update({ linkedin })} />
             <label className="resume-field">
               <span>{t('Resume language')}</span>
-              <select value={draft.language} onChange={(event) => update({ language: event.target.value === 'zh' ? 'zh' : 'en' })}>
-                <option value="en">English</option>
-                <option value="zh">中文 (Chinese)</option>
+              <select value={draft.language} onChange={event => update({ language: event.target.value as Resume['language'] })}>
+                {Object.entries(languages).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
               </select>
             </label>
           </div>

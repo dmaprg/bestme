@@ -5,6 +5,15 @@
   padding: 0;
 }
 
+.settings-fields button.photo-choice:not(.nav-item) { padding: 2px; border: 2px solid transparent; background: transparent; }
+.settings-fields button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
+.photo-choice img { display: block; border-radius: 4px; }
+.profile-phone { display: grid; grid-template-columns: minmax(60px, auto) minmax(100px, 1fr); gap: 5px; }
+.profile-phone label { min-width: 0; }
+.profile-phone label:first-child { max-width: 75px; }
+.settings-fields .linkedin-row { align-items: end; }
+.linkedin-row label { flex: 1 1 340px; min-width: 0; }
+
 .settings-steps {
   margin: 0;
   padding-inline-start: 1.4rem;

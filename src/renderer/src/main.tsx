@@ -9,6 +9,7 @@ import type { BestMeApi } from '../../shared/api'
 import { InsightsScreen } from './features/insights'
 import { MatchingScreen } from './features/matching'
 import { ResumeScreen } from './features/resume'
+import type { Resume } from '../../core/resume'
 import { SearchScreen } from './search'
 import { SettingsScreen } from './settings'
 import './styles.css'
@@ -98,6 +99,7 @@ function App() {
   const { language, t } = useLanguage()
   const greeting = encouragements[language][Math.floor(draw * encouragements[language].length)]
   const [page, setPage] = useState<Page>('resume')
+  const [incoming, setIncoming] = useState<Resume>()
   const [navigationVisible, setNavigationVisible] = useState(true)
   const [templatesVisible, setTemplatesVisible] = useState(true)
   const [review, setReview] = useState<{ job: Job; match?: MatchResult; resumeVersionId?: string }>()
@@ -152,6 +154,7 @@ function App() {
         <div className="overline"><span />{t(view.kicker)}</div>
         <div className="heading-row">
           <h1>{t(view.title)}</h1>
+          {page === 'settings' && <button form="settings-form" type="submit" className="primary">{t('Save settings')}</button>}
           {page === 'resume' && <div className="studio-controls">
             <button type="button" aria-controls="workspace-navigation" aria-expanded={navigationVisible}
               onClick={() => setNavigationVisible(!navigationVisible)}>{t(navigationVisible ? 'Hide Navigation' : 'Show Navigation')}</button>
@@ -161,10 +164,13 @@ function App() {
         </div>
         {page === 'resume' ? <p className="studio-greeting"><strong>{greeting}</strong></p> : <p>{t(view.subtitle)}</p>}
       </header>
-      {page === 'resume' && <ResumeScreen api={api} templatesVisible={templatesVisible} />}
+      <ResumeScreen api={api} active={page === 'resume'} templatesVisible={page === 'resume' && templatesVisible}
+        incoming={incoming} clearIncoming={() => setIncoming(undefined)} />
       <div hidden={page !== 'match'}>
         <MatchingScreen api={api} active={page === 'match'} initialJob={review?.job} initialMatch={review?.match}
-          initialResumeVersionId={review?.resumeVersionId} />
+          initialResumeVersionId={review?.resumeVersionId} onTransfer={resume => {
+            setIncoming(resume); setPage('resume'); window.scrollTo(0, 0)
+          }} />
       </div>
       {page === 'search' && <SearchScreen api={api} onReview={(job, match, resumeVersionId) => {
         setReview({ job, match, resumeVersionId }); setPage('match')

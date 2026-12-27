@@ -4,14 +4,19 @@ const labels = {
   imported: ['Profile imported. Review the fields and save.', '个人资料已导入，请核对后保存。'],
   invalid: ['Copy your profile from BestMe Settings first.', '请先从 BestMe 设置中复制个人资料。'],
   fill: ['Fill current page', '填写当前页'],
+  advance: ['Fill & continue', '填写并继续'],
+  advanceHint: ['May click Next or Continue on this page. Stop on the page at any time. Review and submit yourself.',
+    '可能自动点击本页的“下一步”或“继续”。可随时在页面上停止。请自行核对并提交。'],
+  started: ['Watch the page for progress or a manual step.', '请查看页面上的进度或手动操作提示。'],
+  skip: ['Skip', '跳过'],
   manual: ['This site can read filled answers immediately. Review and submit yourself.', '网站可立即读取填入的答案，请自行核对并提交。'],
   empty: ['Save application answers first.', '请先保存申请表答案。'],
   none: ['No matching empty fields. Check this step manually.', '没有识别到匹配的空白字段，请手动核对本步骤。'],
   filled: ['Fields filled: {count}. Review and submit yourself.', '已填写 {count} 项。请自行核对并提交。'],
   blocked: ['Cannot fill this page. Open the HTTPS application page directly and try again.', '无法填写此页面。请直接打开 HTTPS 申请页面重试。'],
   privacy: [
-    'All answers are optional. Stored locally in this browser, not encrypted by BestMe. For choices such as gender and veteran status, enter the exact option text. Leave blank to skip. Nothing is inferred.',
-    '所有答案均可留空，仅保存在此浏览器本地，BestMe 不额外加密。性别、退伍军人身份等选项请填写网页选项的完整文字。留空即跳过，不会推断答案。'
+    'All answers are optional. Stored locally in this browser, not encrypted by BestMe. Enter phone and country code separately. Leave blank to skip. Nothing is inferred.',
+    '所有答案均可留空，仅保存在此浏览器本地，BestMe 不额外加密。请分开填写电话号码和国家区号。留空即跳过，不会推断答案。'
   ],
   consent: [
     'Automatically fill empty matching fields on supported Greenhouse and Lever applications, including open tabs. Sites can read answers immediately. I will review and submit myself.',
@@ -24,20 +29,28 @@ const labels = {
   deleted: ['Deleted. Existing page values are unchanged.', '已删除，不会清除页面中已经填入的内容。'],
   choices: ['Optional questions', '可选问题'],
   export: ['Save job for BestMe', '保存职位以导入 BestMe'],
+  extract: ['Extract & copy current job', '提取并复制当前职位'],
+  openFrame: ['Open embedded posting, then extract again', '打开内嵌职位后再次提取'],
+  ambiguous: ['Open one job or its embedded frame in a new tab, or select the job text and reopen BestMe.', '请单独打开具体职位或在新标签页打开其内嵌页面，或选中职位正文后重新打开扩展。'],
   select: [
     'Select 20–60,000 visible job characters outside forms on Indeed, LinkedIn, Glassdoor, Greenhouse or Lever, then reopen BestMe.',
     '在 Indeed、LinkedIn、Glassdoor、Greenhouse 或 Lever 职位页的表单外选中 20–60,000 个字符的可见职位描述，再打开 BestMe。'
   ],
   review: ['Review the title and selected text, then copy the job.', '核对职位名称和选中文字，然后复制职位。'],
   title: ['Job title', '职位名称'],
-  description: ['Selected text', '选中文字'],
+  description: ['Job description', '职位描述'],
   copy: ['Copy job to clipboard', '复制职位到剪贴板'],
-  copied: ['Copied. Paste (Ctrl+V / ⌘V) in BestMe → Match a role.', '已复制。请在 BestMe 的职位匹配页面粘贴（Ctrl+V / ⌘V）。'],
+  copied: ['Copied. Click Paste job in Match a role or Job Monitor.', '已复制。请在职位匹配或职位监控中点击「粘贴职位」。'],
   failed: ['Could not copy. Check clipboard permissions and try again.', '复制失败，请检查剪贴板权限后重试。'],
   on: ['Automatic mode: Greenhouse and Lever only', '自动模式仅限 Greenhouse 和 Lever'],
   off: ['Automatic mode is off · Click to fill', '自动模式已关闭 · 可点击填写']
 }
 
+const translatedChoices = {
+  Yes: '是', No: '否', 'U.S. Citizen': '美国公民', 'Permanent Resident': '永久居民', Other: '其他',
+  Male: '男性', Female: '女性', 'Non-binary': '非二元性别', 'I decline to answer': '不愿回答',
+  'I am a protected veteran': '我是受保护的退伍军人', 'I am not a protected veteran': '我不是受保护的退伍军人'
+}
 const $ = selector => document.querySelector(selector)
 let zh, status
 const text = key => labels[key][zh ? 1 : 0]
@@ -46,13 +59,16 @@ function translate() {
   $('#language').textContent = zh ? 'English' : '中文'
   for (const node of document.querySelectorAll('[data-label]')) node.textContent = text(node.dataset.label).replace('{count}', node.dataset.count || '')
   for (const node of document.querySelectorAll('[data-field]')) node.textContent = fields[node.dataset.field][zh ? 1 : 0]
+  for (const option of document.querySelectorAll('#answers option:not([data-label])')) {
+    option.textContent = zh && Object.hasOwn(translatedChoices, option.value) ? translatedChoices[option.value] : option.value
+  }
   if (status) $('[role=status]').textContent = text(status)
 }
 
 function options(profile) {
   const form = $('#settings')
   for (const key of Object.keys(fields)) {
-    if (key === 'gender') {
+    if (key === 'suffix') {
       const heading = document.createElement('h2')
       heading.dataset.label = 'choices'
       $('#answers').append(heading)
@@ -60,11 +76,20 @@ function options(profile) {
     const label = document.createElement('label')
     const caption = document.createElement('span')
     caption.dataset.field = key
-    const input = document.createElement('input')
+    const value = profile?.answers[key] || ''
+    const choices = answerChoices[key]
+    const input = document.createElement(choices ? 'select' : 'input')
     input.name = key
     input.autocomplete = 'off'
-    input.maxLength = 400
-    input.value = profile?.answers[key] || ''
+    if (choices) {
+      const skip = new Option('', '')
+      skip.dataset.label = 'skip'
+      input.add(skip)
+      for (const choice of choices) input.add(new Option(choice, choice))
+      // Preserve an exact answer saved before choices were introduced.
+      if (value && !choices.includes(value)) input.add(new Option(value, value))
+    } else input.maxLength = 400
+    input.value = value
     label.append(caption, input)
     $('#answers').append(label)
   }
@@ -72,9 +97,10 @@ function options(profile) {
   $('#paste-profile').oninput = event => { event.target.value = '' }
   $('#paste-profile').onpaste = event => {
     event.preventDefault()
-    const prefix = 'BestMe-Profile: '
+    const prefix = 'BestMe-Profile:'
     const raw = event.clipboardData.getData('text/plain')
-    const keys = ['firstName', 'lastName', 'email', 'phone', 'city', 'state', 'linkedin']
+    const keys = ['firstName', 'lastName', 'email', 'phone', 'phoneCode', 'city', 'state', 'linkedin',
+      'street', 'county', 'postalCode', ...Object.keys(answerChoices)]
     let values
     try {
       if (raw.startsWith(prefix) && raw.length <= 20000) values = JSON.parse(raw.slice(prefix.length))
@@ -83,7 +109,8 @@ function options(profile) {
     }
     if (!values || typeof values !== 'object' || !Object.keys(values).length ||
         Object.entries(values).some(([key, value]) => !keys.includes(key) || typeof value !== 'string' ||
-          value.length > 400 || /[\r\n]/.test(value))) {
+          value.length > 400 || /[\r\n]/.test(value) ||
+          (value.trim() && answerChoices[key] && !answerChoices[key].includes(value.trim())))) {
       status = 'invalid'
     } else {
       for (const [key, value] of Object.entries(values)) {
@@ -121,35 +148,66 @@ async function popup(profile) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   const result = $('#fill-result')
   const button = $('#fill')
+  const advance = $('#continue')
   if (!tab?.id || !tab.url?.startsWith('https://')) {
     result.dataset.label = 'blocked'
     return
   }
   $('#site').textContent = new URL(tab.url).origin
   if (!Object.values(profile?.answers || {}).some(Boolean)) result.dataset.label = 'empty'
-  else button.disabled = false
-  button.onclick = async () => {
-    button.disabled = true
+  else button.disabled = advance.disabled = false
+  async function run(continueSteps) {
+    button.disabled = advance.disabled = true
     try {
       const [frame] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: fillApplication, args: [tab.url, fields, profile.answers]
+        target: { tabId: tab.id }, func: fillApplication, args: [tab.url, fields, profile.answers, continueSteps, zh]
       })
       const count = frame?.result
-      result.dataset.label = !Number.isInteger(count) ? 'blocked' : count ? 'filled' : 'none'
+      result.dataset.label = count === 'started' ? 'started' : !Number.isInteger(count) ? 'blocked' : count ? 'filled' : 'none'
       result.dataset.count = String(count)
     } catch {
       result.dataset.label = 'blocked'
     } finally {
-      button.disabled = false
+      button.disabled = advance.disabled = false
       translate()
     }
   }
-  const job = await currentPosting(tab).catch(() => null)
-  if (!job) return
-  $('#hint').dataset.label = 'review'
-  $('#title').value = job.title
-  $('#description').value = job.description
-  $('#export').hidden = false
+  button.onclick = () => run(false)
+  advance.onclick = () => run(true)
+  let job = await currentPosting(tab).catch(() => null)
+  function display() {
+    $('#hint').dataset.label = 'review'
+    $('#title').value = job.title
+    $('#description').value = job.description
+    $('#export').hidden = false
+  }
+  if (job) display()
+  const extract = $('#extract')
+  extract.disabled = false
+  extract.onclick = async () => {
+    extract.disabled = true
+    $('#open-frame').hidden = true
+    try {
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id }, func: extractPosting, args: [tab.url]
+      })
+      if (frame?.result?.frameUrl) {
+        $('#open-frame').href = frame.result.frameUrl
+        $('#open-frame').hidden = false
+        $('#hint').dataset.label = 'ambiguous'
+      } else if (!frame?.result) $('#hint').dataset.label = 'ambiguous'
+      else {
+        job = frame.result
+        display()
+        $('#export').requestSubmit()
+      }
+    } catch {
+      $('#hint').dataset.label = 'blocked'
+    } finally {
+      extract.disabled = false
+      translate()
+    }
+  }
   $('#export').onsubmit = async event => {
     event.preventDefault()
     job.title = $('#title').value.trim()

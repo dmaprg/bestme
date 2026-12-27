@@ -16,11 +16,14 @@ export type MatchSession = {
   result: ManualMatchResult
   answers: string[]
   draft?: string
+  generated?: Resume
   language?: string
 }
 export type HistoryRow = { id: string; savedAt: string; title: string; company: string; location: string; score: number | null }
 export interface BestMeApi {
   getSettings(): Promise<Settings>
+  copyProfile(profile: NonNullable<SettingsInput['personalProfile']>): Promise<void>
+  readJobClipboard(): Promise<import('../core/jobs').ClipboardJob>
   saveSettings(input: SettingsInput): Promise<Settings>
   checkAi(): Promise<AiStatus>
   openCopilotLogin(): Promise<void>
@@ -42,7 +45,7 @@ export interface BestMeApi {
   importJob(url: string): Promise<Job>
   verifyPosting(input: VerificationInput): Promise<VerificationResult>
   match(input: MatchInput): Promise<MatchSession>
-  draftMatch(id: string, answers: string[]): Promise<string>
+  draftMatch(id: string, answers: string[]): Promise<{ draft: string; generated: Resume }>
   saveMatch(id: string, answers: string[]): Promise<HistoryRow[]>
   matchHistory(): Promise<HistoryRow[]>
   deleteMatches(ids: string[]): Promise<HistoryRow[]>
@@ -62,7 +65,7 @@ export interface BestMeApi {
 }
 
 export const methods = [
-  'getSettings', 'saveSettings', 'checkAi', 'openCopilotLogin', 'checkBraveSearch',
+  'getSettings', 'saveSettings', 'copyProfile', 'readJobClipboard', 'checkAi', 'openCopilotLogin', 'checkBraveSearch',
   'listResumes', 'saveResume', 'importResume', 'exportResume', 'exportWord', 'renameResumeVersion', 'deleteResumeVersion',
   'listPdfTemplates', 'importPdfTemplate', 'savePdfTemplate', 'listPhotos', 'savePhotos',
   'draftMatch', 'saveMatch', 'matchHistory', 'openMatch', 'deleteMatches',

@@ -60,10 +60,12 @@ try {
   assert.equal(await page.isChecked('#enabled'), false)
   assert.equal(await page.inputValue('[name=gender]'), '')
   assert.equal(await page.inputValue('[name=veteran]'), '')
-  await page.fill('[name=gender]', 'Non-binary')
-  await page.fill('[name=veteran]', 'I decline to answer')
-  const personal = { firstName: 'Pat', lastName: 'Lee', email: 'pat@example.org', phone: '5550100',
-    city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example' }
+  await page.selectOption('[name=gender]', 'Non-binary')
+  await page.selectOption('[name=veteran]', 'I decline to answer')
+  const personal = { firstName: 'Pat', lastName: 'Lee', email: 'pat@example.org', phone: '(206) 555-0100',
+    city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example',
+    street: '100 Main St', county: 'King', phoneCode: '+1', postalCode: '98101', suffix: 'Jr.',
+    residency: 'U.S. Citizen', age18: 'Yes', authorized: 'Yes', sponsorship: 'No' }
   async function pasteProfile(value) {
     await page.locator('#paste-profile').evaluate((input, value) => {
       const clipboardData = new DataTransfer()
@@ -76,6 +78,9 @@ try {
   await pasteProfile(personal)
   assert.equal(await page.inputValue('[name=location]'), personal.city)
   assert.equal(await page.inputValue('[name=gender]'), 'Non-binary')
+  for (const [key, value] of Object.entries(personal)) {
+    if (key !== 'city') assert.equal(await page.inputValue(`[name=${key}]`), value)
+  }
   await page.check('#enabled')
   await page.click('#language')
   assert.equal(await page.textContent('h1'), '申请表答案')
@@ -174,6 +179,37 @@ try {
     assert.equal(await page.evaluate(() => !!window.executed), false)
     assert.equal(await page.isVisible('#export'), false)
   }
+  html = `<h1>Careers</h1><div role="dialog"><h2>Cloud Engineer</h2><div class="job-description"><p>${job}</p>
+    <p hidden>private</p><form>private</form></div></div>`
+  await page.goto('https://employer.example/careers?tracking=test')
+  await ui('popup', data)
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: async text => { window.copied = text } }
+  }))
+  await page.click('#extract')
+  await page.waitForSelector('#hint[data-label=copied]')
+  assert.deepEqual(await page.evaluate(() => JSON.parse(window.copied.slice('BestMe-Job: '.length))),
+    { title: 'Cloud Engineer', description: job, url: 'https://employer.example/careers' })
+  await page.evaluate(() => {
+    const body = document.querySelector('.job-description')
+    body.after(body.cloneNode(true))
+    window.copied = null
+  })
+  await page.click('#extract')
+  await page.waitForSelector('#hint[data-label=ambiguous]')
+  assert.equal(await page.evaluate(() => window.copied), null)
+  html = `<h1>Developer</h1><article>${job}</article><script type="application/ld+json">${JSON.stringify({
+    '@graph': [{ '@type': 'JobPosting', title: 'Developer', description: `<p>${job}</p>` }]
+  })}</script>`
+  await page.goto('https://employer.example/role')
+  await ui('popup', data)
+  assert.equal(await page.evaluate(() => extractPosting(location.href)?.description), job)
+  html = '<iframe src="https://boards.greenhouse.io/embed/job_app?token=123" loading="lazy"></iframe>'
+  await page.goto('https://employer.example/wrapper')
+  await ui('popup', data)
+  await page.click('#extract')
+  await page.waitForSelector('#open-frame:visible')
+  assert.equal(await page.getAttribute('#open-frame', 'href'), 'https://boards.greenhouse.io/embed/job_app?token=123')
   html = `<form>${job}</form><p style="opacity:0">${job}</p><div contenteditable>${job}</div><b>short</b>`
   for (const selector of ['form', 'p', 'div', 'b', null]) {
     await page.goto('about:blank')
@@ -220,7 +256,83 @@ try {
   assert.equal(await page.inputValue('#other'), '')
   assert.equal(await page.inputValue('#ref'), '')
   assert.equal(await page.evaluate(() => window.submitted), false)
-  console.log('BestMe extension: options, automatic and click-only fill, Workday, exclusions and clipboard checks passed.')
+  const apply = 'https://employer.example/careers/apply'
+  html = `<form id="application-form">
+    <input autocomplete="address-line1"><input autocomplete="postal-code">
+    <label>County<input id="county"></label>
+    <label>Country Phone Code<select id="code"><option>Select One</option><option>United States (+1)</option></select></label>
+    <label>Suffix<select id="suffix"><option value="">Choose</option><option>Jr</option></select></label>
+    <label>Residency status<select id="residency"><option value="">Choose</option><option>US Citizen</option></select></label>
+    <fieldset><legend>Are you 18 years of age or older?</legend>
+      <label><input type="radio" name="age" id="adult">Yes</label><label><input type="radio" name="age">No</label>
+    </fieldset>
+    <label>Will you now, or in the future, require visa sponsorship?
+      <select id="visa"><option value="">Choose</option><option>Yes</option><option value="No">No, I do not require visa sponsorship.</option></select></label>
+    <div role="group" aria-label="Are you legally authorized to work in the U.S.?">
+      <button type="button" onclick="this.ariaPressed='true'" id="auth">Yes</button><button type="button">No</button>
+    </div>
+    <fieldset><legend>Are you authorized to work in the United States without sponsorship?</legend>
+      <button type="button" onclick="window.submitted=true">Yes</button><button type="button">No</button>
+    </fieldset>
+    <fieldset><legend>Are you at least 18 years old?</legend><button>Yes</button><button>No</button></fieldset>
+    <button type="button" onclick="window.submitted=true">Next</button></form>`
+  await page.goto(apply)
+  await ui('popup', data)
+  await page.click('#fill')
+  await page.waitForSelector('#fill-result[data-label=filled]')
+  assert.equal(await page.inputValue('[autocomplete=address-line1]'), personal.street)
+  assert.equal(await page.inputValue('[autocomplete=postal-code]'), personal.postalCode)
+  assert.equal(await page.inputValue('#county'), 'King')
+  assert.equal(await page.inputValue('#code'), 'United States (+1)')
+  assert.equal(await page.inputValue('#suffix'), 'Jr')
+  assert.equal(await page.inputValue('#residency'), 'US Citizen')
+  assert.equal(await page.isChecked('#adult'), true)
+  assert.equal(await page.inputValue('#visa'), 'No')
+  assert.equal(await page.getAttribute('#auth', 'aria-pressed'), 'true')
+  assert.equal(await page.evaluate(() => window.submitted), false)
+
+  async function flow(extra) {
+    html = `<form id="application-form"><label>Email<input id="step-email" required></label>${extra}</form>`
+    await page.goto(apply)
+    await ui('popup', data)
+    await page.click('#continue')
+    await page.waitForSelector('#fill-result[data-label=started]')
+  }
+  const done = () => page.waitForFunction(() => !window.bestMeFlow)
+  await flow(`<button type="button" onclick="setTimeout(() => this.form.innerHTML =
+    '<label>City<input required></label><button type=button>Continue</button>', 350)">Next</button>`)
+  await page.evaluate(() => document.querySelector('form').addEventListener('click', event => {
+    if (event.target.innerText !== 'Continue') return
+    window.city = event.currentTarget.querySelector('input').value
+    event.currentTarget.innerHTML = '<button onclick="window.submitted=true">Submit application</button>'
+  }))
+  await done()
+  assert.equal(await page.evaluate(() => window.city), personal.city)
+  assert.equal(await page.evaluate(() => window.submitted), false)
+  const next = '<button type="button" onclick="window.clicks=(window.clicks||0)+1">Continue</button>'
+  for (const extra of ['<button>Next</button>', next + next, next + '<input required>',
+    next + '<input type="file">', next + 'I certify', next + 'Consent', next + 'Sign in',
+    next + 'Review application', next.replace('Continue', 'Submit application')]) {
+    await flow(extra)
+    await done()
+    assert.equal(await page.evaluate(() => !!(window.clicks || window.submitted)), false, extra)
+  }
+  await flow(next)
+  const stop = await page.locator('body > div').last().boundingBox()
+  await page.mouse.click(stop.x + stop.width / 2, stop.y + stop.height / 2)
+  await done()
+  assert.equal(await page.evaluate(() => window.clicks), undefined)
+  await flow(next)
+  await page.evaluate(() => {
+    document.querySelector('form button').addEventListener('click', event => event.target.form.requestSubmit())
+  })
+  await done()
+  assert.equal(await page.evaluate(() => window.submitted), false)
+  await flow(next)
+  await page.waitForFunction(() => window.clicks === 1)
+  await page.waitForFunction(() => !window.bestMeFlow, null, { timeout: 6000 })
+  assert.equal(await page.evaluate(() => window.clicks), 1)
+  console.log('BestMe extension: options, automatic and click-only fill, Workday, guarded steps, exclusions and clipboard checks passed.')
 } finally {
   await browser.close()
 }

@@ -14,27 +14,54 @@ export function isBoardHost(url: URL): boolean {
   return greenhouseHosts.has(url.hostname) || leverHosts.has(url.hostname);
 }
 
-export function boardPosting(url: URL): BoardPosting | undefined {
+export const postingQuery = /^(?:gh_jid|job(?:[_-]?(?:id|req(?:uisition)?id))|requisition(?:[_-]?id)|posting(?:[_-]?id)|req(?:[_-]?id))$/i;
+
+// null indicates conflicting or unusable selectors, not a missing selector.
+export function postingSelector(url: URL, includePath = false): string | null | undefined {
+  const ids = new Set<string>();
+  const last = url.pathname.split("/").filter(Boolean).at(-1);
+  if (includePath && last && (greenhouseId.test(last) || uuid.test(last))) ids.add(last.toLowerCase());
+  for (const [key, value] of url.searchParams) {
+    if (postingQuery.test(key) || /^(?:lever[-_]job[-_]id|job)$/i.test(key)
+      || (key === "id" && /\/(?:jobs?|positions?|openings?)\/?$/i.test(url.pathname))) {
+      ids.add(value.toLowerCase());
+    }
+  }
+  const [id] = ids;
+  if (!ids.size) return;
+  return ids.size === 1 && (greenhouseId.test(id) || uuid.test(id)) ? id : null;
+}
+
+export function boardPosting(url: URL, wrapperId?: string): BoardPosting | undefined {
   const { hostname, pathname, searchParams } = url;
+  if (!isBoardHost(url)) return;
+  const selector = postingSelector(url);
+  if (selector === null) return;
   const path = pathname.split("/").filter(Boolean);
   if (greenhouseHosts.has(hostname)) {
     let slug: string | null = null;
-    let id: string | null = null;
-    if (path[0] === "embed" && path[1] === "job_app" && path.length === 2) {
-      ({ slug, id } = { slug: searchParams.get("for"), id: searchParams.get("token") });
-    } else if (hostname === "boards-api.greenhouse.io") {
+    let id = selector ?? wrapperId;
+    if (hostname === "boards-api.greenhouse.io") {
       if (path.length === 5 && path[0] === "v1" && path[1] === "boards" && path[3] === "jobs") [, , slug, , id] = path;
+    } else if (/^\/embed\/(?:job_app|job_board)(?:\/js)?\/?$/.test(pathname)) {
+      if (searchParams.getAll("for").length !== 1 || searchParams.getAll("token").length > 1) return;
+      slug = searchParams.get("for");
+      id = searchParams.get("token") ?? id;
     } else if (path.length === 3 && path[1] === "jobs") {
       [slug, , id] = path;
+    } else if (path.length === 1 || (path.length === 2 && path[1] === "jobs")) {
+      slug = path[0];
     }
-    if (slug && id && slugPattern.test(slug) && greenhouseId.test(id)) return { kind: "greenhouse", slug: slug.toLowerCase(), id };
+    if (slug && id && (!selector || selector === id) && slugPattern.test(slug) && greenhouseId.test(id)) {
+      return { kind: "greenhouse", slug: slug.toLowerCase(), id };
+    }
   }
   if (leverHosts.has(hostname)) {
     const api = hostname.startsWith("api.");
     if (api && !(path.length === 4 && path[0] === "v0" && path[1] === "postings")) return;
-    if (!api && !(path.length === 2 || (path.length === 3 && path[2] === "apply"))) return;
-    const [slug, id] = api ? path.slice(2) : path;
-    if (slugPattern.test(slug) && uuid.test(id)) return {
+    if (!api && !(path.length === 1 || path.length === 2 || (path.length === 3 && path[2] === "apply"))) return;
+    const [slug, id = selector ?? wrapperId] = api ? path.slice(2) : path;
+    if (id && (!selector || selector === id.toLowerCase()) && slugPattern.test(slug) && uuid.test(id)) return {
       kind: "lever", slug: slug.toLowerCase(), id: id.toLowerCase(), eu: hostname.includes(".eu."),
     };
   }
@@ -65,8 +92,8 @@ function samePosting(url: string, posting: BoardPosting): URL | undefined {
       && !!match.eu === !!posting.eu && !candidate.hostname.startsWith("api.") && candidate.hostname !== "boards-api.greenhouse.io") {
       candidate.search = "";
       candidate.pathname = candidate.pathname.replace(/\/apply\/?$/, "");
-      // Embed URLs need their query parameters, so use the canonical hosted job instead.
-      if (!candidate.pathname.startsWith("/embed/")) return candidate;
+      // Query-based postings need their parameters; never return the bare board.
+      if (boardPosting(candidate)) return candidate;
     }
   } catch { /* The API's external URLs aren't used unless independently identified. */ }
 }

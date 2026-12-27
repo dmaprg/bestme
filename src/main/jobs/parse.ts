@@ -126,7 +126,7 @@ function validJob(data: Job): Job | undefined {
   return result.success ? result.data : undefined;
 }
 
-function restrictedPage($: CheerioAPI) {
+export function restrictedPage($: CheerioAPI) {
   return /^(?:just a moment|access denied|request blocked|verify (?:that )?you are human|sign[ -]?in|log[ -]?in|captcha|security check|attention required)(?:\b|…)/i.test($("title").first().text().trim())
     || !!$("input[type=password], #challenge-form, iframe[src*='captcha' i]").length;
 }
@@ -142,9 +142,9 @@ function usableDescription(text: string) {
   return text.length >= 20 && !/^(?:loading\b|please (?:enable|turn on) javascript|you need to enable javascript)/i.test(text);
 }
 
-export function parseEmployerPage(html: string, fetched: URL, authorized: (url: URL) => boolean, verifiedEmployer: boolean,
+export function parseEmployerPage(html: string | CheerioAPI, fetched: URL, authorized: (url: URL) => boolean, verifiedEmployer: boolean,
   policy?: { acceptsApplication: (url: URL) => boolean; requirePublisherUrl: boolean }): Job | undefined {
-  const $ = load(html);
+  const $ = typeof html === "string" ? load(html) : html;
   if (restrictedPage($)) return;
   const postings = linkedData($).filter(item => typeIs(item, "JobPosting"));
   const samePage = postings.filter(item => {

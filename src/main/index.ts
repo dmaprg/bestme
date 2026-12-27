@@ -1,12 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, session, shell, Tray } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
-import { jobSchema, manualJobSchema, type Job } from '../core/jobs'
+import { jobSchema, manualJobSchema, parseClipboardJob, type Job } from '../core/jobs'
 import { pdfTemplateSchema, resumeSchema, resumeTemplates } from '../core/resume'
 import { extractTemplate } from './resume/pdfTemplate'
-import { searchInputSchema, settingsInputSchema } from '../core/settings'
+import { personalProfileSchema, searchInputSchema, settingsInputSchema } from '../core/settings'
 import { channel, type BestMeApi, type MatchSession } from '../shared/api'
 import { AiService } from './ai'
 import { openCopilotLogin } from './ai/copilot'
@@ -132,6 +132,13 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   }
   const identifier = z.string().uuid()
   handle('getSettings', () => prefs.get())
+  handle('copyProfile', async input => {
+    const profile = personalProfileSchema.parse(input)
+    const text = 'BestMe-Profile: ' + JSON.stringify(profile)
+    await clipboard.writeText(text)
+    if (await clipboard.readText() !== text) throw new Error('Could not copy profile.')
+  })
+  handle('readJobClipboard', async () => parseClipboardJob(await clipboard.readText()))
   handle('saveSettings', input => {
     const result = prefs.save(settingsInputSchema.parse(input))
     window?.webContents.send('bestme:settings-changed')
@@ -204,17 +211,20 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   })
   handle('saveMatch', (id, answers) => {
     const match = activeMatch(id, answers)
-    if (match.answers.some((answer, i) => answer !== currentMatch?.answers[i])) delete match.draft
+    if (match.answers.some((answer, i) => answer !== currentMatch?.answers[i])) {
+      delete match.draft
+      delete match.generated
+    }
     store.saveMatch(match)
     currentMatch = match
     return store.matchHistory()
   })
   handle('draftMatch', async (id, answers) => {
     const match = activeMatch(id, answers)
-    match.draft = await workflow.draft(match, match.answers)
+    const output = await workflow.draft(match, match.answers)
     if (currentMatch?.id !== match.id) throw new Error('The active match changed.')
-    currentMatch = match
-    return match.draft
+    currentMatch = { ...match, ...output }
+    return output
   })
   handle('match', async input => {
     const value = z.object({ resumeVersionId: identifier, job: z.union([jobSchema, manualJobSchema]).optional(),

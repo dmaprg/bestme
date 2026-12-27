@@ -124,7 +124,8 @@ export class Workflows {
   async draft(match: MatchSession, answers: string[]) {
     if (!match.result.review) throw new Error('Run a detailed analysis first.')
     const resume = this.store.getResume(match.resumeVersionId).resume
-    return draftResume(resume, match.job, match.result.review, answers, manualGeneration(this.session('manual'), 'English draft'))
+    return draftResume(resume, match.job, match.result.review, answers, manualGeneration(this.session('manual'), 'Resume draft'),
+      this.preferences.get().resumeLanguage)
   }
 
   async review(resumeVersionId: string, job: Job, promptPath: string, language = 'en') {
@@ -164,7 +165,7 @@ export class Workflows {
       : this.cachedEvidence(job, resumeVersionId, engine)
     if (cached) return cached
     const generate = mode === 'background' ? session.generate : manualGeneration(session, '原文证据匹配')
-    const result = await evaluateMatch({ resume, job, language: resume.language }, generate)
+    const result = await evaluateMatch({ resume, job, language: resume.language === 'zh' ? 'zh' : 'en' }, generate)
     if (!result.items.length) {
       if (mode === 'review') return result
       throw new Error('No verifiable requirements were extracted. Review the job text or try another model.')

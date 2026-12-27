@@ -24,7 +24,8 @@ const server = createServer(async (req, res) => {
   if (input.title === 'Platform Engineer' && input.evidence) response = { summary: 'Seeking a platform engineering role.' }
   if (input.confirmations) {
     assert.equal(input.confirmations[0].answer, 'I deployed Kubernetes.')
-    response = { technologies: ['Kubernetes'], draft: 'Engineer with Kubernetes experience.' }
+    response = { technologies: ['Kubernetes'], draft: { title: 'Engineer', summary: 'Engineer with Kubernetes experience.',
+      skills: ['Kubernetes'], experience: [], education: [] } }
   } else if (typeof input.jobSources === 'string') {
     assert(!input.resumeSources.includes('smoke@example.com'))
     const rating = score => ({ score, reason: '岗位证据' })
@@ -326,6 +327,12 @@ try {
   await page.locator('.ai-bar [data-connected=true]').waitFor()
   assert((await page.locator('.ai-bar').innerText()).includes('fixture'))
 
+  await desktop.evaluate(({ clipboard }) => {
+    let value = 'BestMe-Job: ' + JSON.stringify({ title: 'Embedded job', company: 'Example',
+      url: 'https://example.org/jobs', description: 'Manage the platform infrastructure.' })
+    clipboard.writeText = async text => { value = text }
+    clipboard.readText = async () => value
+  })
   for (const [label, heading] of [
     ['Match a role', 'Role matching'], ['Job Monitor', 'Job Monitor'],
     ['Market insights', 'Market insights'], ['Settings', 'Settings']
@@ -350,6 +357,9 @@ try {
       await page.getByRole('button', { name: 'Evaluate match' }).click()
       await page.locator('.matching-breakdown tfoot').getByText('79.1%', { exact: true }).waitFor()
       assert.equal(await page.locator('.matching-breakdown tbody tr').count(), 5)
+      const sizes = await page.evaluate(() => ['.match-review h3 + p', '.matching-breakdown th', '.matching-breakdown td']
+        .map(selector => getComputedStyle(document.querySelector(selector)).fontSize))
+      assert.equal(new Set(sizes).size, 1, sizes.join(', '))
       const gaps = await page.locator('.match-review h3').evaluateAll(headings => headings.map(node => ({
         gap: node.nextElementSibling.getBoundingClientRect().top - node.getBoundingClientRect().bottom,
         lineHeight: parseFloat(getComputedStyle(node.nextElementSibling).lineHeight)
@@ -365,17 +375,34 @@ try {
       })
       assert.equal(new Set(layout.sizes).size, 1)
       assert.equal(new Set(layout.colors).size, 4)
-      assert.equal(await page.getByLabel('English resume draft').count(), 0)
+      assert.equal(await page.getByLabel('Resume draft').count(), 0)
       await page.getByLabel('Have you deployed Kubernetes?').fill('I deployed Kubernetes.')
       await page.getByRole('button', { name: 'Market insights', exact: true }).click()
       await page.getByRole('button', { name: 'Match a role', exact: true }).click()
-      await page.getByRole('button', { name: 'Generate English resume', exact: true }).click()
-      assert.equal(await page.getByLabel('English resume draft').inputValue(), 'Engineer with Kubernetes experience.')
+      await page.getByRole('button', { name: 'Generate resume', exact: true }).click()
+      assert.match(await page.getByLabel('Resume draft').inputValue(), /Engineer with Kubernetes experience/)
       assert.deepEqual(await page.evaluate(() => window.bestme.matchHistory()), [])
       await page.getByRole('button', { name: 'New match' }).click()
       await page.getByRole('dialog').getByRole('button', { name: 'Save match' }).click()
       await page.getByRole('button', { name: 'View match' }).click()
-      assert.equal(await page.getByLabel('English resume draft').inputValue(), 'Engineer with Kubernetes experience.')
+      assert.match(await page.getByLabel('Resume draft').inputValue(), /Engineer with Kubernetes experience/)
+      await page.getByRole('button', { name: 'Open in Resumes' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('button', { name: 'Discard' }).click()
+      await page.getByLabel('Full name').fill('Pending draft')
+      await page.getByRole('button', { name: 'Match a role', exact: true }).click()
+      await page.getByRole('button', { name: 'Open in Resumes' }).click()
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      assert.equal(await page.getByLabel('Full name').inputValue(), 'Pending draft')
+      await page.getByRole('button', { name: 'Match a role', exact: true }).click()
+      await page.getByRole('button', { name: 'Open in Resumes' }).click()
+      await dialog.getByRole('button', { name: 'Save new version' }).click()
+      await dialog.waitFor({ state: 'detached' })
+      assert.equal(await page.getByLabel('Full name').inputValue(), '')
+      const pending = await page.evaluate(async () => (await window.bestme.listResumes()).find(row => row.resume.name === 'Pending draft'))
+      assert.equal(pending.resume.title, 'Engineer')
+      await page.evaluate(id => window.bestme.deleteResumeVersion(id), pending.id)
+      await page.getByRole('button', { name: 'Match a role', exact: true }).click()
       await page.getByRole('button', { name: 'New match' }).click()
       assert.equal(await page.locator('.match-form input[type=file], .match-form input[type=checkbox]').count(), 0)
       await page.getByLabel('Job posting URL').evaluate(input => {
@@ -393,6 +420,9 @@ try {
       await page.getByRole('button', { name: 'New match' }).click()
       await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
       assert.equal(await page.getByLabel('Job posting URL').inputValue(), '')
+      await page.getByRole('button', { name: 'Paste job', exact: true }).click()
+      await page.getByText('Embedded job · Example', { exact: true }).waitFor()
+      await page.getByRole('button', { name: 'New match' }).click()
       assert.equal((await page.evaluate(() => window.bestme.matchHistory())).length, 1)
       await desktop.evaluate(({ ipcMain }) => {
         ipcMain.removeHandler('bestme:importJob')
@@ -452,6 +482,8 @@ try {
       assert.equal(await historyPanel.locator('input:checked').count(), 0)
     }
     if (label === 'Job Monitor') {
+      await page.getByRole('button', { name: 'Paste job', exact: true }).click()
+      await page.locator('input[value="Embedded job"]').waitFor()
       const scope = page.getByLabel('Companies to search')
       assert.equal(await scope.inputValue(), 'any-company')
       await page.getByText('Manage company job sources (Enabled: 4)', { exact: true }).waitFor()
@@ -468,19 +500,17 @@ try {
       assert.equal(await scope.inputValue(), 'monitored-only')
     }
   }
-  const personalProfile = { firstName: 'Pat', lastName: 'Lee', email: 'pat@example.org', phone: '5550100',
+  const personalProfile = { firstName: 'Pat', lastName: 'Lee', email: 'pat@example.org', phone: '(360) 555-0100', phoneCode: '+1',
     city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example' }
   for (const [key, label] of Object.entries({ firstName: 'First name', lastName: 'Last name', email: 'Email', phone: 'Phone',
     city: 'City', state: 'State / Province', linkedin: 'LinkedIn profile URL' })) {
-    await page.getByLabel(label, { exact: true }).fill(personalProfile[key])
+    await page.getByLabel(label, { exact: true }).fill(key === 'phone' ? '3605550100' : personalProfile[key])
   }
-  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
-    configurable: true, value: { writeText: async value => { window.copiedProfile = value } }
-  }))
   await page.getByRole('button', { name: 'Copy profile for extension' }).click()
-  const copiedProfile = await page.evaluate(() => window.copiedProfile)
+  const copiedProfile = await desktop.evaluate(({ clipboard }) => clipboard.readText())
   assert(copiedProfile.startsWith('BestMe-Profile: '))
   assert.deepEqual(JSON.parse(copiedProfile.slice('BestMe-Profile: '.length)), personalProfile)
+  await page.getByRole('combobox', { name: 'Resume language' }).selectOption('ja')
   const provider = page.getByLabel('Active provider')
   await provider.selectOption('copilot')
   await page.getByRole('button', { name: 'Open Copilot sign-in terminal', exact: true }).waitFor()
@@ -490,13 +520,14 @@ try {
   await page.getByLabel('API base URL').fill(`http://127.0.0.1:${server.address().port}/v1`)
   await page.getByRole('button', { name: 'Save & list models', exact: true }).click()
   await page.getByLabel('Discovered models').selectOption('fixture')
-  await page.getByRole('button', { name: 'Save settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Save settings', exact: true }).first().click()
   await page.getByText('Settings saved on this device.', { exact: true }).waitFor()
   assert.equal(await page.evaluate(async () => (await window.bestme.checkBraveSearch()).state), 'not-configured')
   await desktop.close()
   desktop = undefined
   page = await start()
   assert.deepEqual(await page.evaluate(async () => (await window.bestme.getSettings()).personalProfile), personalProfile)
+  assert.equal(await page.evaluate(async () => (await window.bestme.getSettings()).resumeLanguage), 'ja')
   assert.equal(await page.evaluate(async () => (await window.bestme.listResumes())[0]?.resume.title), 'Native build smoke')
   assert.equal(await page.evaluate(async () => (await window.bestme.listSearches())[0]?.scope), 'monitored-only')
   const profile = await page.evaluate(async () => {
@@ -526,7 +557,7 @@ try {
   assert.equal((await page.evaluate(() => window.bestme.listResumes())).length, 1)
   for (const lang of ['zh', 'es', 'ja', 'ar', 'fr', 'de', 'en']) {
     await page.locator('.nav-item').last().click()
-    await page.locator('select').filter({ has: page.locator('option[value="ar"]') }).selectOption(lang)
+    await page.locator('#settings-form select').filter({ has: page.locator('option[value="ar"]') }).first().selectOption(lang)
     await page.locator('.nav-item').first().click()
     await page.locator(`[lang="${lang}"] .studio-greeting strong`).waitFor()
     assert.equal(await page.locator('.workspace').evaluate(el => getComputedStyle(el).direction), lang === 'ar' ? 'rtl' : 'ltr')

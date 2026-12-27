@@ -9,7 +9,7 @@
   let profile
   function fill() {
     if (profile && postingMode(new URL(location.href)) === 'application') {
-      fillApplication(location.href, fields, profile.answers, touched, true)
+      fillApplication(location.href, fields, profile.answers, false, false, touched)
     }
   }
   const observer = new MutationObserver(() => {

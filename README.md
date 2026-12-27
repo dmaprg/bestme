@@ -15,9 +15,10 @@ BestMe 是一个本机优先的桌面简历和求职工作台，覆盖美国和�
    - Ctrl++ / Ctrl+- 缩放页面，Ctrl+0 还原。底栏显示当前 AI 服务、模型和连接状态，启动、保存配置后及每两分钟检查一次。
    - 启动时工作台随机显示一句中文鼓励语。选择 **File → About** 查看应用图标、当前版本和加粗的本次启动寄语。
 2. 在 **Settings** 选择或保存 AI 配置，测试连接后选择模型。支持本地 Ollama／OpenAI 兼容端点、自带密钥的 OpenAI 兼容／Anthropic API，以及具有 CLI 访问权限的 GitHub Copilot 账号。见 [AI 配置和 Copilot 登录](docs/ai-setup.md)。
-   - **Settings → Profile** 可保存姓名、邮箱、电话、城市、州或省、LinkedIn 链接。点击 **Copy profile for extension**，到[扩展](extension/README.md)的 **Application answers** 粘贴、核对并保存。个人资料不自动同步。打开 Workday 等雇主网站的 HTTPS 申请页，核对扩展显示的域名，点击 **Fill current page**。多步申请需逐页操作，最终由你核对并提交。
+   - **Settings → Profile** 可保存姓名、后缀、邮箱、电话和区号、地址、LinkedIn 和可选申请答案。点击 **Copy profile for extension**，到[扩展](extension/README.md)的 **Application answers** 粘贴、核对并保存。所填答案也会复制到系统剪贴板，不自动同步。打开 Workday 等雇主网站的 HTTPS 申请页，核对域名后点击 **Fill current page** 或 **Fill & continue**。后者仅尝试当前页面内明确的下一步，换页或暂停后需手动继续，最终由你核对并提交。
 3. 在 **Match a role** 输入企业官网的单条职位 URL，点击 **Import job**。程序自动选择公开招聘 API、结构化数据或 HTML 解析；符合条件的动态页面会尝试隔离渲染。检查职位名称和正文后选 **Evaluate match**。**Edit** 创建手动副本，不修改原职位。也可粘贴描述，或在[浏览器扩展](extension/README.md)中复制职位，在匹配页按 Ctrl+V（macOS 使用 ⌘V）。扩展可选配 Greenhouse、Lever 标准表单预填，提交前请在网站核对。
-   - 手动匹配自动请求 AI 深度评估，按界面语言提供画像对照、硬性门槛和 ATS 诊断、五项加权匹配度、优先修改建议及待确认问题。匹配度不是通过率。补充真实经历后，单击 **Generate English resume** 独立生成草稿，不改变原分数或简历。证据匹配按支持和未证实分组，冲突证据单独标注。勾选历史匹配记录，单击 **Delete** 并确认即可批量删除，不影响简历或职位监控。
+   - 地址栏不随职位变化时，可在[扩展](extension/README.md)中点击 **Extract & copy current job**，再在 **Match a role** 或 **Job Monitor → Official posting check** 点击 **Paste job**。复制不是官网验证，核对后再评估或检查。
+   - 手动匹配自动请求 AI 深度评估，按界面语言提供画像对照、硬性门槛和 ATS 诊断、五项加权匹配度、优先修改建议及待确认问题。匹配度不是通过率。补充真实经历后，单击 **Generate resume** 按 **Settings → Resume language** 独立生成草稿，不改变原分数或简历。点击 **Open in Resumes** 将新草稿和已保存的联系信息填入编辑器；可先保存旧稿为新版本、放弃或取消。新草稿需另行保存。旧版纯文本草稿需重新生成才能转入。证据匹配按支持和未证实分组，冲突证据单独标注。勾选历史匹配记录，单击 **Delete** 并确认即可批量删除，不影响简历或职位监控。
    - 切换页面保留当前分析。单击 **Save match** 才会把分析、回答和现有草稿保存在本机历史匹配中；退出前请保存。**New match** 清空输入及结果，未保存时会先询问。超过 10 条可按保存日期筛选。
 4. 在 **Job Monitor** 选择简历版本、搜索范围、频率和提醒阈值。可选择跨公司公开网页搜索加公司源，或仅搜索已启用的公司源。跨公司搜索需配置独立的 Brave Search API 密钥；没有密钥仍可使用公开公司源。见 [职位来源与搜索范围](docs/job-monitor.md)。定时任务在应用或托盘运行期间执行，完全退出后暂停，下次启动时补跑。
    - 官网核验可对照第三方职位和企业公开职位，查不到不代表虚假。定期搜索支持多组关键词；后台提醒仍使用独立的证据评分。

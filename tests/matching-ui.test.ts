@@ -38,6 +38,7 @@ describe('matching screen', () => {
       resumeEvidence: [{ origin: 'resume', path: 'summary', quote: 'Two years' }], suggestion: undefined }
     const match: MatchResult = { score: 60, ruleVersion: 'weighted-evidence-v1', items: [supported, missing, conflict] }
     const api: ComponentProps<typeof MatchingScreen>['api'] = {
+      getSettings: vi.fn(), readJobClipboard: vi.fn(),
       listResumes: vi.fn().mockResolvedValue([]), importJob: vi.fn(),
       openMatch: vi.fn(), draftMatch: vi.fn(), saveMatch: vi.fn(), matchHistory: vi.fn(), deleteMatches: vi.fn(),
       match: vi.fn().mockResolvedValue(match), findLearning: vi.fn().mockResolvedValue([resource])

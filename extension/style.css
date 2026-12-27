@@ -3,17 +3,18 @@ body { max-width: 680px; margin: auto; padding: 24px; }
 .popup { width: 320px; padding: 18px; }
 #site { overflow-wrap: anywhere; font-weight: 600; }
 #fill { width: 100%; color: white; background: #006250; }
-#fill:disabled { opacity: .5; cursor: not-allowed; }
+#continue { width: 100%; margin-top: 8px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
 header { display: flex; align-items: center; justify-content: space-between; color: #006250; }
 h1 { font-size: 1.45rem; margin-bottom: 0; }
 h2 { font-size: 1.15rem; grid-column: 1/-1; margin-bottom: 0; }
 p { color: #40575e; }
 label { display: block; font-weight: 500; margin-bottom: 12px; }
-input:not([type=checkbox]), textarea, button {
+input:not([type=checkbox]), select, textarea, button {
   box-sizing: border-box; font: inherit; border: 1px solid #a5babc; border-radius: 7px;
   padding: 7px 10px; color: inherit; background: white;
 }
-input:not([type=checkbox]), textarea { display: block; width: 100%; margin-top: 4px; }
+input:not([type=checkbox]), select, textarea { display: block; width: 100%; margin-top: 4px; }
 button { cursor: pointer; }
 button.primary { background: #006250; color: white; border-color: #006250; }
 button:hover { border-color: #00584a; box-shadow: 0 0 0 1px #00584a; }

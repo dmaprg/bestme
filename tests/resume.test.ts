@@ -1,10 +1,23 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { emptyResume, galleryTemplates, parseResumeText, renderResumeHtml, renderResumePreview, resumeSchema, resumeTemplates, usesPortrait } from '../src/core/resume'
+import { emptyResume, galleryTemplates, parseResumeText, renderResumeHtml, renderResumePreview, resumeSchema, resumeTemplates, usesPortrait, withProfile } from '../src/core/resume'
 import { resumeSources } from '../src/core/matching/sources'
 import { templateSample } from '../src/core/templateSamples'
 
 describe('resume documents', () => {
+  it('adds only resume contacts locally and renders localized sections', () => {
+    const draft = withProfile({ ...emptyResume(), language: 'ar', skills: ['Kubernetes'] }, {
+      firstName: 'Pat', lastName: 'Lee', suffix: 'Jr.', city: 'Miami', state: 'FL', phone: '3605550100',
+      linkedin: 'https://www.linkedin.com/in/example', street: 'Private Road', residency: 'Permanent Resident'
+    })
+    expect(draft).toMatchObject({ name: 'Pat Lee Jr.', location: 'Miami, FL', phone: '+1 (360) 555-0100' })
+    expect(JSON.stringify(draft)).not.toMatch(/Private Road|Permanent Resident/)
+    expect(JSON.stringify(resumeSources(draft))).not.toMatch(/linkedin|Pat Lee|Miami|555-0100/)
+    const html = renderResumeHtml(draft)
+    expect(html).toContain('dir="rtl"')
+    expect(html).toContain('المهارات')
+    expect(html).toContain('linkedin.com/in/example')
+  })
   it('renders distinct fictional examples and keeps user content separate', () => {
     expect(new Set(resumeTemplates.map(t => t.id)).size).toBe(18)
     const samples = galleryTemplates.map(({ id }) => resumeSchema.parse(templateSample(id)))

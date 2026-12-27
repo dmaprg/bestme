@@ -70,9 +70,12 @@ professional writing 10%, recruiter impression and profile fit 10%. For example,
 83/100 in skills contributes 24.9 points. This estimate is not a probability of
 passing screening and does not change the archived evidence score or alerts.
 Answer any follow-up questions with specific facts, not just “yes”.
-**Generate English resume** separately sends the filtered resume, job, priorities
-and answered questions to your chosen model. Verify every draft claim and restore
-contact details. To update the score, edit the resume, save a version and rerun.
+**Generate resume** separately sends the filtered resume, job, priorities
+and answered questions to your chosen model. **Settings → Resume language**
+controls the structured draft independently of the interface (default English).
+Verify every claim. **Open in Resumes** adds saved contact fields locally, not
+street address or application answers. Save a new version of any pending edits,
+discard them or cancel. Save the new draft and rerun to update the score.
 **Save match** stores a local snapshot including answers and the current draft.
 Save again after changes. Switching pages keeps the active match until exit.
 Scheduled checks do not request reviews or drafts.

@@ -1,16 +1,16 @@
 import { useLanguage } from '../../i18n'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { manualJobSchema, type Job, type LearningResource } from '../../../../core/jobs'
+import { jobPrefix, manualJobSchema, parseClipboardJob, type ClipboardJob, type Job, type LearningResource } from '../../../../core/jobs'
 import type { MatchItem } from '../../../../core/matching'
 import type { BestMeApi, HistoryRow, ManualMatchResult, MatchSession } from '../../../../shared/api'
-import { z } from 'zod'
 import { History } from './History'
-import type { ResumeVersion } from '../../../../core/resume'
+import { withProfile, type Resume, type ResumeVersion } from '../../../../core/resume'
 import { lookupLearning, safeUrl, type LearningState } from './learning'
 import './matching.css'
 
 type Props = {
-  api: Pick<BestMeApi, 'listResumes' | 'importJob' | 'match' | 'findLearning' | 'saveMatch' | 'draftMatch' | 'openMatch' | 'matchHistory' | 'deleteMatches'>
+  api: Pick<BestMeApi, 'getSettings' | 'readJobClipboard' | 'listResumes' | 'importJob' | 'match' | 'findLearning' | 'saveMatch' | 'draftMatch' | 'openMatch' | 'matchHistory' | 'deleteMatches'>
+  onTransfer?: (resume: Resume) => void
   active?: boolean
   initialJob?: Job
   initialMatch?: ManualMatchResult
@@ -140,12 +140,6 @@ function Review({ review }: { review: NonNullable<ManualMatchResult['review']> }
   </section>
 }
 
-const extensionJob = z.object({
-  title: z.string().trim().min(1).max(250), description: z.string().trim().min(20).max(60_000),
-  url: z.string().max(2048).refine(value => safeUrl(value)?.startsWith('https://') && !/[?#]/.test(value)),
-  company: z.string().trim().max(250).optional(), location: z.string().trim().max(500).optional()
-})
-
 function JobEditor({ job, onSave, cancel }: { job: Job; onSave: (job: Job) => void; cancel: () => void }) {
   const { t } = useLanguage()
   const [error, setError] = useState('')
@@ -189,7 +183,7 @@ function JobEditor({ job, onSave, cancel }: { job: Job; onSave: (job: Job) => vo
   </fieldset>
 }
 
-export function MatchingScreen({ api, active = true, initialJob, initialMatch, initialResumeVersionId }: Props) {
+export function MatchingScreen({ api, onTransfer, active = true, initialJob, initialMatch, initialResumeVersionId }: Props) {
   const { t, language } = useLanguage()
   function aiError(detail: string) {
     if (detail.includes('HTTP 503')) return t('AI unavailable (HTTP 503). Retry later or select another model.')
@@ -316,8 +310,8 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
     setActionError('')
     setOperation('draft')
     try {
-      const text = await api.draftMatch(session.id, session.answers)
-      setSession({ ...session, draft: text })
+      const output = await api.draftMatch(session.id, session.answers)
+      setSession({ ...session, ...output })
       setDirty(true)
     } catch (error) {
       setActionError(aiError(message(error, t('Could not generate a draft.'))))
@@ -412,29 +406,21 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
   const locked = dirty || matching || importing || !!operation
   const hasResume = resumes.some(version => version.id === resumeVersionId)
   const hasJob = mode === 'url' ? Boolean(job) : Boolean(description.trim())
+  function acceptJob(data: ClipboardJob) {
+    beforeReplace(() => {
+      reset({ ...data, id: crypto.randomUUID(), source: 'manual',
+        company: data.company || 'Unknown', location: data.location || '' })
+      window.scrollTo(0, 0)
+    })
+  }
   useEffect(() => {
     if (!active || busy || pending) return
     function paste(event: ClipboardEvent) {
       const text = event.clipboardData?.getData('text/plain')
-      const prefix = 'BestMe-Job: '
-      if (event.defaultPrevented || !text?.startsWith(prefix)) return
+      if (event.defaultPrevented || !text?.startsWith(jobPrefix)) return
       event.preventDefault()
-      let value: unknown
-      try {
-        if (text.length <= 512_000) value = JSON.parse(text.slice(prefix.length))
-      } catch (error) {
-        if (!(error instanceof SyntaxError)) throw error
-      }
-      const data = extensionJob.safeParse(value)
-      if (!data.success) {
-        setMatchError(t('Invalid job data on the clipboard.'))
-        return
-      }
-      beforeReplace(() => {
-        reset({ ...data.data, id: crypto.randomUUID(), source: 'manual',
-          company: data.data.company || 'Unknown', location: data.data.location || '' })
-        window.scrollTo(0, 0)
-      })
+      try { acceptJob(parseClipboardJob(text)) }
+      catch { setMatchError(t('Invalid job data on the clipboard.')) }
     }
     window.addEventListener('paste', paste)
     return () => window.removeEventListener('paste', paste)
@@ -465,6 +451,12 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
       </div>
       <div className="actions">
         <button type="button" disabled={busy} onClick={() => beforeReplace(() => reset())}>{t('New match')}</button>
+        <button type="button" disabled={busy} onClick={async () => {
+          setImporting(true)
+          try { acceptJob(await api.readJobClipboard()) }
+          catch { setMatchError(t('Invalid job data on the clipboard.')) }
+          finally { setImporting(false) }
+        }}>{t('Paste job')}</button>
         {session && <button type="button" className="primary" disabled={busy || !dirty} onClick={() => void save()}>
           {t(dirty ? 'Save match' : 'Match saved')}
         </button>}
@@ -568,18 +560,25 @@ export function MatchingScreen({ api, active = true, initialJob, initialMatch, i
         <textarea value={session.answers[index]} disabled={busy} rows={2} maxLength={2000} onChange={event => {
           const answers = [...session.answers]
           answers[index] = event.target.value
-          setSession({ ...session, answers, draft: undefined })
+          setSession({ ...session, answers, draft: undefined, generated: undefined })
           setDirty(true)
         }} />
       </label>)}
       <div className="actions">
         <button type="button" className="primary" disabled={busy || !hasResume} onClick={() => void draft()}>
-          {t(operation === 'draft' ? 'Generating…' : session.draft ? 'Regenerate English resume' : 'Generate English resume')}
+          {t(operation === 'draft' ? 'Generating…' : session.draft ? 'Regenerate resume' : 'Generate resume')}
         </button>
+        {session.generated && onTransfer && <button type="button" disabled={busy} onClick={async () => {
+          if (!session.generated) return
+          setOperation('open'); setActionError('')
+          try { onTransfer(withProfile(session.generated, (await api.getSettings()).personalProfile)) }
+          catch (error) { setActionError(String(error)) }
+          finally { setOperation(undefined) }
+        }}>{t('Open in Resumes')}</button>}
         {dirty && <button type="button" disabled={busy} onClick={() => void save()}>{t('Save match')}</button>}
       </div>
-      {session.draft && <label>{t('English resume draft')}
-        <textarea readOnly lang="en" dir="ltr" rows={18} value={session.draft} />
+      {session.draft && <label>{t('Resume draft')}
+        <textarea readOnly lang={session.generated?.language ?? 'en'} dir="auto" rows={18} value={session.draft} />
       </label>}
     </section>}
     {actionError && !pending && <p role="alert" className="error">{actionError}</p>}

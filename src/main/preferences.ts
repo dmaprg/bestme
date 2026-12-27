@@ -48,6 +48,7 @@ export class Preferences {
     return {
       ai, aiProfiles: { profiles, selected }, keepRunning: this.store.preference('keepRunning', true),
       personalProfile: this.store.preference('personalProfile', {}),
+      resumeLanguage: this.store.preference('resumeLanguage', 'en'),
       apiKeyConfigured: Boolean(encryptedKeys[selected[activeProvider]]),
       configuredAiProfileIds: Object.keys(encryptedKeys),
       searchKeyConfigured: Boolean(this.store.preference('encrypted:search', ''))
@@ -104,6 +105,7 @@ export class Preferences {
     if (searchKey !== undefined) this.store.setPreference('encrypted:search', searchKey)
     this.store.setPreference('keepRunning', input.keepRunning)
     if (input.personalProfile) this.store.setPreference('personalProfile', input.personalProfile)
+    if (input.resumeLanguage) this.store.setPreference('resumeLanguage', input.resumeLanguage)
     return this.get()
   }
 

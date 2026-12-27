@@ -3,7 +3,7 @@ import {
   TableCell, TableLayoutType, TableRow, TextRun, VerticalAlign, WidthType,
   type IParagraphOptions, type IRunPropertiesOptions, type ITableCellOptions
 } from 'docx'
-import { usesPortrait, type Resume } from '../../core/resume'
+import { resumeLabels, usesPortrait, type Resume } from '../../core/resume'
 
 // Word uses twips for page geometry, half-points for type and eighth-points for rules.
 const letter = { width: 12240, height: 15840 }
@@ -145,7 +145,7 @@ function header(resume: Resume, theme: Theme): Table[] {
   }
   line(clean(resume.name), { size: 48, bold: true, ...theme.name })
   line(clean(resume.title), { bold: true, ...theme.title })
-  line(join([resume.email, resume.phone, resume.location]), { size: 19, color: theme.contact ?? muted })
+  line(join([resume.email, resume.phone, resume.location, resume.linkedin || '']), { size: 19, color: theme.contact ?? muted })
   if (!lines.length) {
     if (!usesPortrait(template) || !resume.photo) return []
     lines.push(new Paragraph(''))
@@ -195,9 +195,8 @@ function entry(title: string, org: string, dates: { startDate: string; endDate: 
 
 function body(resume: Resume, theme: Theme): (Paragraph | Table)[] {
   const { template: t } = resume
-  const labels = resume.language === 'zh'
-    ? ['个人简介', '专业技能', '工作经历', '教育背景']
-    : ['Summary', 'Skills', 'Experience', 'Education']
+  const words = resumeLabels[resume.language]
+  const labels = [words.summary, words.skills, words.experience, words.education]
   const skills = resume.skills.map(clean).filter(Boolean)
   const sections: Line[][] = [
     clean(resume.summary) ? [{ kind: 'body', text: clean(resume.summary) }] : [],
@@ -291,7 +290,9 @@ export function renderResumeWord(resume: Resume): Promise<Buffer> {
   } : themes[resume.template]
   const base = {
     font: theme.serif ? serif : font('Arial'), size: 21, color: ink,
-    language: { value: resume.language === 'zh' ? 'zh-CN' : 'en-US', eastAsia: 'zh-CN' }
+    rightToLeft: resume.language === 'ar',
+    language: { value: { en: 'en-US', zh: 'zh-CN', es: 'es-ES', ja: 'ja-JP', ar: 'ar-SA', fr: 'fr-FR', de: 'de-DE' }[resume.language],
+      eastAsia: resume.language === 'ja' ? 'ja-JP' : 'zh-CN' }
   }
   const children = [...header(resume, theme), ...body(resume, theme)]
   return Packer.toBuffer(new Document({

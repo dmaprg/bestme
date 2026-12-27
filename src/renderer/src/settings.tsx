@@ -1,7 +1,8 @@
 import { useLanguage, languages, type Language } from './i18n'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  defaultAiEndpoints, defaultAiProfiles, maxAiProfiles, newAiConfig, personalProfileSchema, providers, usesAiKey,
+  defaultAiEndpoints, defaultAiProfiles, formatPhone, linkedInPrefix, maxAiProfiles, newAiConfig, profileChoices, providers, usesAiKey,
+  type PersonalProfile,
   type AiProfile, type AiProfiles, type AiStatus, type Provider, type Settings, type SettingsInput
 } from '../../core/settings'
 import type { BestMeApi } from '../../shared/api'
@@ -66,7 +67,7 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
     <small>{t('Saved locally for all resumes. Choose a photo in Preview. Saved versions keep their own copy.')}</small>
     <div className="actions">
       {photos.map((photo, index) => <button key={index} type="button" disabled={busy}
-        aria-pressed={selected === index} className={selected === index ? 'primary' : ''}
+        aria-pressed={selected === index} className="photo-choice"
         onClick={() => setSelected(selected === index ? undefined : index)}>
         <img width="80" height="80" alt={`${t('Resume photo')} ${index + 1}`} src={photo} />
       </button>)}
@@ -86,9 +87,23 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
 
 const profileFields = [
   ['firstName', 'First name', 'text'], ['lastName', 'Last name', 'text'], ['email', 'Email', 'email'],
-  ['phone', 'Phone', 'tel'], ['city', 'City', 'text'], ['state', 'State / Province', 'text'],
-  ['linkedin', 'LinkedIn profile URL', 'url']
+  ['street', 'Street address', 'text'], ['city', 'City', 'text'], ['county', 'County', 'text'],
+  ['state', 'State / Province', 'text'], ['postalCode', 'Postal code', 'text']
 ] as const
+const choiceLabels = {
+  suffix: 'Suffix', residency: 'US residency status', age18: 'At least 18 years old?',
+  gender: 'Gender', veteran: 'Veteran status', authorized: 'Authorized to work in the US?',
+  sponsorship: 'Require visa sponsorship?'
+} as const
+const regions = [
+  'Alabama','Alaska','Arizona','Arkansas','California','Colorado','Connecticut','Delaware','District of Columbia',
+  'Florida','Georgia','Hawaii','Idaho','Illinois','Indiana','Iowa','Kansas','Kentucky','Louisiana','Maine','Maryland',
+  'Massachusetts','Michigan','Minnesota','Mississippi','Missouri','Montana','Nebraska','Nevada','New Hampshire',
+  'New Jersey','New Mexico','New York','North Carolina','North Dakota','Ohio','Oklahoma','Oregon','Pennsylvania',
+  'Rhode Island','South Carolina','South Dakota','Tennessee','Texas','Utah','Vermont','Virginia','Washington',
+  'West Virginia','Wisconsin','Wyoming','Alberta','British Columbia','Manitoba','New Brunswick','Newfoundland and Labrador',
+  'Northwest Territories','Nova Scotia','Nunavut','Ontario','Prince Edward Island','Quebec','Saskatchewan','Yukon'
+]
 
 export function SettingsScreen({ api }: { api: BestMeApi }) {
   const { t, language, setLanguage } = useLanguage()
@@ -163,13 +178,23 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
     })
     setStatus(undefined)
   }
+  const personal = settings.personalProfile ?? {}
+  function editProfile(key: keyof PersonalProfile, value: string) {
+    setCopyStatus(undefined)
+    setMessage('')
+    setSettings(previous => previous && ({ ...previous, personalProfile: { ...previous.personalProfile, [key]: value } }))
+  }
+  function normalizedProfile() {
+    const phoneCode = personal.phoneCode || '+1'
+    return { ...personal, phoneCode, phone: formatPhone(personal.phone || '', phoneCode) }
+  }
   async function save(check: boolean) {
-    if (!settings || !aiProfiles) return
+    if (!settings || !aiProfiles || busy) return
     setBusy(check ? 'ai' : 'save'); setError(''); setMessage('')
     if (check) setStatus(undefined)
     try {
       const saved = await api.saveSettings({ aiProfiles, ai: config, keepRunning: settings.keepRunning,
-        personalProfile: settings.personalProfile, apiKeyUpdates, searchKey })
+        personalProfile: normalizedProfile(), resumeLanguage: settings.resumeLanguage, apiKeyUpdates, searchKey })
       setSettings(saved); setProfiles(saved.aiProfiles ?? defaultAiProfiles(saved.ai))
       setApiKeyUpdates({}); setSearchKey(undefined)
       setMessage(t("Settings saved on this device."))
@@ -189,33 +214,58 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
     catch (error) { setError(String(error)) } finally { setBusy(undefined) }
   }
   function submit(event: FormEvent) { event.preventDefault(); void save(false) }
-  return <form onSubmit={submit} lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+  return <form id="settings-form" onSubmit={submit} lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
     <fieldset className="settings-fields stack" disabled={Boolean(busy)} aria-busy={Boolean(busy)} aria-label={t("BestMe settings")}>
     <section className="panel form-section">
-      <label>{t('Software language')}
+      <div className="fields"><label>{t('Software language')}
         <select value={language} onChange={event => setLanguage(event.target.value as Language)}>
           {Object.entries(languages).map(([code, label]) =>
             <option key={code} value={code} lang={code} dir="auto">{label}</option>)}
         </select>
       </label>
+      <label>{t('Resume language')}
+        <select value={settings.resumeLanguage ?? 'en'} onChange={event => setSettings({ ...settings, resumeLanguage: event.target.value as Language })}>
+          {Object.entries(languages).map(([code, label]) =>
+            <option key={code} value={code} lang={code} dir="auto">{label}</option>)}
+        </select>
+      </label></div>
     </section>
     <section className="panel form-section">
       <h2>{t('Profile')}</h2>
+      <small>{t('Copy includes optional answers. Clipboard history may retain them.')}</small>
       <div className="fields">
         {profileFields.map(([key, label, type]) => <label key={key}>{t(label)}
-          <input type={type} maxLength={400} value={settings.personalProfile?.[key] ?? ''}
-            onChange={event => {
-              setCopyStatus(undefined)
-              setSettings({ ...settings, personalProfile: { ...settings.personalProfile, [key]: event.target.value } })
-            }} />
+          <input type={type} maxLength={400} list={key === 'state' ? 'regions' : undefined}
+            value={personal[key] ?? ''} onChange={event => editProfile(key, event.target.value)} />
         </label>)}
+        <datalist id="regions">{regions.map(region => <option key={region} value={region} />)}</datalist>
+        <div className="profile-phone">
+          <label>{t('Dial code')}<input dir="ltr" type="tel" maxLength={4} pattern="\+[1-9][0-9]{0,2}"
+            value={personal.phoneCode ?? '+1'} onChange={e => editProfile('phoneCode', e.target.value)} /></label>
+          <label>{t('Phone')}<input type="tel" dir="ltr" maxLength={40} value={personal.phone ?? ''}
+            onChange={e => editProfile('phone', formatPhone(e.target.value, personal.phoneCode))} /></label>
+        </div>
+        {Object.entries(choiceLabels).map(([key, label]) => {
+          const field = key as keyof typeof choiceLabels
+          return <label key={key}>{t(label)}
+            <select value={personal[field] ?? ''} onChange={event => editProfile(field, event.target.value)}>
+              <option value="">—</option>
+              {profileChoices[field].map(option => <option key={option} value={option}>
+                {option === 'No' && language === 'en' ? option : t(option === 'No' ? 'No (answer)' : option)}
+              </option>)}
+            </select>
+          </label>
+        })}
       </div>
-      <div className="actions">
-        <button type="button" disabled={!profileFields.some(([key]) => settings.personalProfile?.[key]?.trim())}
+      <div className="actions linkedin-row">
+        <label>{t('LinkedIn profile URL')}
+          <input dir="ltr" type="url" maxLength={400} value={personal.linkedin || linkedInPrefix}
+            onChange={event => editProfile('linkedin', event.target.value.replace(linkedInPrefix + 'https://', 'https://'))} />
+        </label>
+        <button type="button" disabled={!Object.entries(personal).some(([key, value]) => key !== 'phoneCode' && value?.trim() && value !== linkedInPrefix)}
           onClick={event => {
             if (!event.currentTarget.form?.reportValidity()) return
-            const profile = personalProfileSchema.parse(settings.personalProfile)
-            void navigator.clipboard.writeText('BestMe-Profile: ' + JSON.stringify(profile))
+            void api.copyProfile(normalizedProfile())
               .then(() => setCopyStatus('copied'), () => setCopyStatus('failed'))
           }}>{t('Copy profile for extension')}</button>
         {copyStatus === 'copied' && <small role="status">{t('Paste in Application answers, then save.')}</small>}

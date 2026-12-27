@@ -1,5 +1,27 @@
 import { z } from "zod";
 
+const clipboardJob = z.object({
+  title: z.string().trim().min(1).max(250), description: z.string().trim().min(20).max(60_000),
+  url: z.string().max(2048).refine(value => {
+    const url = URL.parse(value)
+    return url?.protocol === 'https:' && !url.username && !url.password && !/[?#]/.test(value)
+  }),
+  company: z.string().trim().max(250).optional(), location: z.string().trim().max(500).optional()
+})
+export type ClipboardJob = z.infer<typeof clipboardJob>
+export const jobPrefix = 'BestMe-Job: '
+export function parseClipboardJob(text: string): ClipboardJob {
+  if (text.startsWith(jobPrefix) && text.length <= 512_000) {
+    try {
+      const result = clipboardJob.safeParse(JSON.parse(text.slice(jobPrefix.length)))
+      if (result.success) return result.data
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
+    }
+  }
+  throw new Error('Invalid job data on the clipboard.')
+}
+
 export const jobSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),

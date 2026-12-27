@@ -25,6 +25,7 @@ export function PostingDetails({ job }: { job: Job }) {
 export function PostingCheck({ api }: { api: BestMeApi }) {
   const { t, language } = useLanguage()
   const [input, setInput] = useState<VerificationInput>({})
+  const [description, setDescription] = useState('')
   const [result, setResult] = useState<VerificationResult>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -32,7 +33,7 @@ export function PostingCheck({ api }: { api: BestMeApi }) {
   function field(key: keyof VerificationInput, label: string, maxLength: number) {
     return <label>{t(label)}<input type={key === 'url' ? 'url' : 'text'} value={input[key] || ''} disabled={busy}
       maxLength={maxLength} onChange={event => {
-        setInput({ ...input, [key]: event.target.value }); setResult(undefined); setError('')
+        setInput({ ...input, [key]: event.target.value }); setResult(undefined); setError(''); setDescription('')
       }} /></label>
   }
   async function check(event: FormEvent) {
@@ -47,6 +48,17 @@ export function PostingCheck({ api }: { api: BestMeApi }) {
       <p className="muted">{t('Enter a URL or paste the company and title or requisition ID. Restricted sites are not read. A match does not prove hiring intent.')}</p></div>
     <form className="form-section" onSubmit={check}>
       {field('url', 'Job posting URL', 2048)}
+      <div><button type="button" disabled={busy} onClick={async () => {
+        setBusy(true); setError('')
+        try {
+          const job = await api.readJobClipboard()
+          setInput({ url: job.url, company: job.company?.slice(0, 150), title: job.title.slice(0, 200), location: job.location?.slice(0, 150) })
+          setDescription(job.description); setResult(undefined)
+        } catch { setError(t('Invalid job data on the clipboard.')) }
+        finally { setBusy(false) }
+      }}>{t('Paste job')}</button></div>
+      {description && <details><summary>{t('Job description')} · {t('Unverified')}</summary>
+        <textarea readOnly rows={6} value={description} /></details>}
       <div className="fields">
         {field('company', 'Company', 150)}{field('title', 'Job title', 200)}
         {field('location', 'Location', 150)}{field('requisitionId', 'Requisition ID', 100)}

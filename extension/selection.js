@@ -53,3 +53,88 @@ async function currentPosting(tab) {
   })
   return frame?.result
 }
+
+// Runs in the active tab only after an explicit extraction request.
+function extractPosting(expectedUrl) {
+  if (location.href !== expectedUrl || location.protocol !== 'https:') return null
+  const excluded = 'form,input,textarea,select,button,[contenteditable],nav,aside,footer,[hidden],[inert],[aria-hidden=true]'
+  const visible = node => !node.closest(excluded) && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  const all = (root, selector) => [...root.querySelectorAll(selector)].filter(visible)
+  function text(root) {
+    const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    const lines = []
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.data.trim() || !visible(node.parentElement) || node.parentElement.closest('style,script,noscript')) continue
+      const block = node.parentElement.closest('p,li,div,h1,h2,h3,h4,section')
+      if (lines.at(-1)?.block === block && lines.length) lines.at(-1).value += ' ' + node.data.trim()
+      else lines.push({ block, value: node.data.trim() })
+    }
+    return lines.map(line => line.value).join('\n')
+  }
+  const bodySelector = '[data-automation-id="jobPostingDescription"],.job__description,.job-description,.jobDescription,#jobDescriptionText,#job-description,[itemprop="description"],.jobs-description__content,.jobs-description-content__text,[data-test="jobDescriptionContent"]'
+  const titleSelector = '[data-automation-id="jobPostingHeader"],.posting-headline h2,.app-title,.job__title h1,.job-title,.jobs-unified-top-card__job-title,.job-details-jobs-unified-top-card__job-title,[itemprop="title"]'
+  const jobs = []
+  function scan(doc) {
+    const dialogs = all(doc, 'dialog[open],[role=dialog],[aria-modal=true]')
+    if (dialogs.length > 1) return
+    const root = dialogs[0] || doc
+    const url = doc.location.origin + doc.location.pathname
+    const greenhouse = /^(boards|job-boards(?:\.eu)?)\.greenhouse\.io$/.test(doc.location.hostname)
+    const lever = /^jobs\.(eu\.)?lever\.co$/.test(doc.location.hostname)
+    const selector = lever ? '.posting-page .content .section-wrapper, .posting-page .posting-description, .posting-page .content > .section' :
+      greenhouse ? `${bodySelector},#content` : bodySelector
+    let bodies = all(root, selector)
+    if (lever && !bodies.length) bodies = all(root, '.posting-page .content, .posting-description')
+    bodies = bodies.filter(node => !bodies.some(other => other !== node && other.contains(node)))
+    if (bodies.length > 1 && !lever) return
+    const first = selector => all(root, selector)[0]?.innerText.trim()
+    const headings = all(root, titleSelector)
+    const titles = headings.length ? headings : all(root, dialogs.length ? 'h1,h2' : 'h1').filter(h => !bodies.some(body => body.contains(h)))
+    const title = titles.length === 1 ? titles[0].innerText.trim() : ''
+    const description = bodies.map(text).join('\n').trim()
+    if (description.length >= 20 && description.length <= 60000 && title && title.length <= 250) {
+      jobs.push({ title, description, url,
+        company: first('[itemprop=hiringOrganization],.job-company,.company-name')?.slice(0, 150),
+        location: first('[data-automation-id=locations],.posting-categories .location,.job__location,.job-location')?.slice(0, 150) })
+    } else if (!bodies.length && !dialogs.length && !doc.querySelector('input[type=password]')) {
+      const postings = []
+      for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
+        if (script.textContent.length > 500000) continue
+        let data
+        try { data = JSON.parse(script.textContent) }
+        catch (error) { if (error instanceof SyntaxError) continue; throw error }
+        for (const entry of [data].flat()) {
+          for (const item of [entry, ...Array.isArray(entry?.['@graph']) ? entry['@graph'] : []]) {
+            if ([item?.['@type']].flat().includes('JobPosting')) postings.push(item)
+          }
+        }
+      }
+      const item = postings[0]
+      if (postings.length === 1 && typeof item.title === 'string' && typeof item.description === 'string') {
+        const template = doc.createElement('template')
+        template.innerHTML = item.description
+        template.content.querySelectorAll('script,style,form,[hidden]').forEach(node => node.remove())
+        template.content.querySelectorAll('br,p,li,div,h2,h3').forEach(node => node.after('\n'))
+        const description = template.content.textContent.trim()
+        const normalize = text => text.replace(/\s+/g, ' ').toLowerCase()
+        const page = normalize(doc.body.innerText)
+        if (item.title.trim() && item.title.length <= 250 && page.includes(normalize(item.title)) &&
+            description.length >= 20 && description.length <= 60000 && page.includes(normalize(description).slice(0, 60))) {
+          jobs.push({ title: item.title, description, url,
+            company: typeof item.hiringOrganization?.name === 'string' ? item.hiringOrganization.name.slice(0, 150) : undefined })
+        }
+      }
+    }
+    for (const frame of all(root, 'iframe')) {
+      if (doc === document && frame.contentDocument?.location.protocol === 'https:') scan(frame.contentDocument)
+    }
+  }
+  scan(document)
+  if (jobs.length === 1) return jobs[0]
+  if (jobs.length) return null
+  const frames = all(document, 'iframe[src]').map(frame => URL.parse(frame.src)).filter(url =>
+    url?.protocol === 'https:' && !url.username && !url.password && !url.port &&
+    (/^(boards|job-boards(?:\.eu)?)\.greenhouse\.io$/.test(url.hostname) ||
+      /^jobs\.(eu\.)?lever\.co$/.test(url.hostname)))
+  return frames.length === 1 ? { frameUrl: frames[0].href } : null
+}

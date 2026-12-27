@@ -1,9 +1,10 @@
 import { isIP } from "node:net";
+import { load, type CheerioAPI } from "cheerio";
 import type { Job } from "../../core/jobs.js";
-import { boardPosting, fetchBoardPosting, isBoardHost } from "./boards.js";
+import { boardPosting, fetchBoardPosting, isBoardHost, postingQuery, postingSelector, type BoardPosting } from "./boards.js";
 import { boundedMap, braveLinks } from "./brave.js";
 import { PublicFetchError, publicUrl, type PublicFetch } from "./http.js";
-import { countryFromLocation, htmlTypes, needsRendering, parseEmployerPage } from "./parse.js";
+import { countryFromLocation, htmlTypes, linkedData, needsRendering, pageUrl, parseEmployerPage, restrictedPage, typeIs } from "./parse.js";
 import type { RenderPosting } from "./render.js";
 import { createRobotsGate } from "./robots.js";
 
@@ -42,7 +43,6 @@ const accountRoute = /^(?:log-?in|log-?out|sign-?in|sign-?out|sign-?up|register|
 const credentials = /^(?:access[_-]?token|id[_-]?token|session(?:id)?|password|signature|x-amz-signature|auth(?:orization)?|api[_-]?key)$/i;
 const detailArea = /^(?:jobs?|careers?|positions?|openings?|vacanc(?:y|ies)|requisitions?|opportunit(?:y|ies)|job[-_](?:posting|detail|opening)s?|jobdetails|jobsearch|stellenangebote|emplois|postes)$/i;
 const listRoute = /^(?:search(?:[-_]results?)?|results?|list(?:ing)?s?|all(?:[-_]jobs)?|categories|departments|teams|locations|browse|index(?:\.html?)?|home|about|join|talent[-_]community|apply|share|redirect|api|assets|static)$/i;
-const postingQuery = /^(?:gh_jid|job(?:[_-]?(?:id|req(?:uisition)?id))|requisition(?:[_-]?id)|posting(?:[_-]?id)|req(?:[_-]?id))$/i;
 const tracking = /^(utm_.+|fbclid|gclid|gh_src|lever-source)$/i;
 
 function segments(url: URL): string[] | undefined {
@@ -78,6 +78,41 @@ function samePublisher(first: URL, other: URL): boolean {
   return first.hostname.replace(/^www\./, "") === other.hostname.replace(/^www\./, "");
 }
 
+function homepage(url: URL): boolean {
+  return /^\/(?:home|index\.html?)?\/?$/i.test(url.pathname) && !postingSelector(url);
+}
+
+function wrapperPosting($: CheerioAPI, original: URL, url: URL): BoardPosting | undefined {
+  const requested = postingSelector(original, true);
+  const observed = postingSelector(url, true);
+  if (requested === null || observed === null || (requested && observed && requested !== observed) || restrictedPage($)) return;
+  const id = requested ?? observed;
+  const postings = linkedData($).filter(item => typeIs(item, "JobPosting"));
+  if (!id && ($(".job-list, [data-job-list], [itemtype$='/ItemList']").length || postings.length > 1)) return;
+  const detail = possibleJobDetail(url);
+
+  // Read only identifiers, never the embedded documents or scripts. A board
+  // embed without its own posting ID requires an exact ID from the wrapper.
+  let match: BoardPosting | undefined;
+  let explicit = false;
+  for (const node of $("a[href], iframe[src], iframe[data-src], script[src]").toArray()) {
+    const element = $(node);
+    if (element.closest("nav, aside, footer, template, [hidden], .related-jobs, [data-related-jobs]").length) continue;
+    const link = element.is("a");
+    for (const attr of link ? ["href"] : ["src", "data-src"]) {
+      const target = pageUrl(element.attr(attr) ?? "", url);
+      if (!target || target.protocol !== "https:" || !isBoardHost(target) || !acceptablePublicPage(target)) continue;
+      if (element.is("script") && !/^\/embed\/(?:job_app|job_board)\/js\/?$/.test(target.pathname)) continue;
+      const posting = boardPosting(target, link ? undefined : id);
+      if (!posting || (id && posting.id !== id)) continue;
+      if (match && (match.kind !== posting.kind || match.slug !== posting.slug || match.id !== posting.id || match.eu !== posting.eu)) return;
+      match = posting;
+      explicit ||= !link || !!id || (detail && (!postings.length || /\bapply\b/i.test(element.text())));
+    }
+  }
+  return explicit ? match : undefined;
+}
+
 export async function importPublicJob(fetch: PublicFetch, input: string | URL, discovery = false,
   robots = createRobotsGate(fetch), render?: RenderPosting): Promise<Job> {
   const url = publicUrl(input);
@@ -89,7 +124,8 @@ export async function importPublicJob(fetch: PublicFetch, input: string | URL, d
   }
   const board = boardPosting(url);
   if (board) return fetchBoardPosting(fetch, board);
-  const scope = (target: URL) => samePublisher(url, target) && (discovery
+  if (isBoardHost(url) || homepage(url)) throw new Error("Use a single job detail URL, not a homepage or board.");
+  const scope = (target: URL) => samePublisher(url, target) && !homepage(target) && (discovery
     ? possibleJobDetail(target)
     : acceptablePublicPage(target) && !isBoardHost(target));
   const allowed = async (target: URL) => {
@@ -100,12 +136,17 @@ export async function importPublicJob(fetch: PublicFetch, input: string | URL, d
   const acceptsApplication = (target: URL) => acceptablePublicPage(target)
     && (url.protocol !== "https:" || target.protocol === "https:")
     && (samePublisher(url, target) || !!boardPosting(target));
-  const parse = (text: string, fetched: URL, allowCanonical = scope) => {
+  const parse = (text: string | CheerioAPI, fetched: URL, allowCanonical = scope) => {
     const official = officialEmployerPage(fetched);
     return parseEmployerPage(text, fetched, allowCanonical, official, { acceptsApplication, requirePublisherUrl: discovery && !official });
   };
   const page = await fetch(url, { allowed, types: htmlTypes });
-  let job = parse(page.text, page.url);
+  const document = load(page.text);
+  if (!discovery) {
+    const target = wrapperPosting(document, url, page.url);
+    if (target) return fetchBoardPosting(fetch, target);
+  }
+  let job = parse(document, page.url);
   if (!job && !discovery && render && page.url.protocol === "https:" && possibleJobDetail(page.url) && needsRendering(page.text)) {
     const resourceAllowed = (target: URL) => target.origin === page.url.origin && acceptablePublicPage(target)
       && !segments(target)!.some(part => /^(?:apply|application|submit|redirect)$/i.test(part)) && robots(target);

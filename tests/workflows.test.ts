@@ -181,9 +181,12 @@ describe('job archive and durable workflows', () => {
       expect(generate.mock.calls[1]![0]).toContain('侧重服务稳定性')
       generate.mockResolvedValueOnce({ ...response, ratings: { ...ratings, impact: rating(101) } })
       await expect(reviewResume(resume, job, path, generate)).rejects.toThrow('invalid scores')
-      const write = vi.fn().mockResolvedValue({ draft: 'Built Kubernetes services.', technologies: ['Kubernetes'] })
+      const write = vi.fn().mockResolvedValue({ draft: { ...emptyResume(), summary: 'Built Kubernetes services.' }, technologies: ['Kubernetes'] })
       await expect(draftResume(resume, job, first, [''], write)).rejects.toThrow('Unverified technologies')
-      await expect(draftResume(resume, job, first, ['Built Kubernetes services.'], write)).resolves.toBe('Built Kubernetes services.')
+      await expect(draftResume(resume, job, first, ['Built Kubernetes services.'], write, 'fr')).resolves.toMatchObject({
+        draft: 'Profil\nBuilt Kubernetes services.', generated: { language: 'fr', email: '' }
+      })
+      expect(write.mock.calls[1][0]).toContain('BCP 47: fr')
       expect(write.mock.calls[1][1].confirmations).toEqual([{ question: first.questions[0], answer: 'Built Kubernetes services.' }])
       expect(JSON.stringify(write.mock.calls[1][1])).not.toMatch(/RAW_IMPORT|private@example/)
       await expect(draftResume(resume, job, first, ['no@example.org'], write)).rejects.toThrow('contact details')

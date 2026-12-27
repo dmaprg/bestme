@@ -1,7 +1,7 @@
 {
   "name": "bestme",
   "productName": "BestMe",
-  "version": "1.2.8",
+  "version": "1.2.9",
   "description": "A local-first resume and job discovery workspace",
   "author": "BestMe contributors",
   "private": true,
@@ -49,5 +49,5 @@
     "vite": "^7.1.7",
     "vitest": "^4.0.18"
   },
-  "releasedAt": "2026-12-27T04:39:04.856Z"
+  "releasedAt": "2026-12-27T06:27:37.207Z"
 }

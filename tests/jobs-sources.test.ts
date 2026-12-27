@@ -88,6 +88,77 @@ describe("official posting check", () => {
 });
 
 describe("public ATS sources", () => {
+  const ghEndpoint = "https://boards-api.greenhouse.io/v1/boards/affirm/jobs/901?pay_transparency=true";
+  const leverEndpoint = `https://api.eu.lever.co/v0/postings/palantir/${leverId}?mode=json`;
+  const leverJob = { id: leverId, text: "Developer", descriptionPlain: "Work on public APIs" };
+
+  function fixture(html: string, robots = "User-agent: *\nAllow: /") {
+    const requests: string[] = [];
+    const fetch = createPublicFetcher(publicAnswers, async url => {
+      requests.push(url.href);
+      const response = url.href === ghEndpoint ? Response.json({ ...gh, application_deadline: "2099-01-01" })
+        : url.href === leverEndpoint ? Response.json(leverJob)
+        : url.hostname === "example.com" && url.pathname === "/robots.txt" ? new Response(robots)
+        : url.hostname === "example.com" ? new Response(html, { headers: { "content-type": "text/html" } })
+        : undefined;
+      if (!response) throw new Error("Unexpected destination");
+      return { response, dispose: async () => {} };
+    }, 0);
+    return { fetch, requests };
+  }
+
+  it("uses exact API endpoints for query-based hosted jobs and retains a posting-specific canonical", async () => {
+    const { fetch, requests } = fixture("");
+    await expect(importPublicJob(fetch, "https://boards.greenhouse.io/Affirm?gh_jid=901&utm_source=a"))
+      .resolves.toMatchObject({ id: "greenhouse:affirm:901" });
+    await expect(importPublicJob(fetch, `https://jobs.eu.lever.co/palantir/?lever-job-id=${leverId}`))
+      .resolves.toMatchObject({ id: `lever:palantir:${leverId}` });
+    expect(requests).toEqual([ghEndpoint, leverEndpoint]);
+    expect(parseBoardJob("greenhouse", "affirm", { ...gh, absolute_url: "https://boards.greenhouse.io/affirm?gh_jid=901" })?.url)
+      .toBe("https://job-boards.greenhouse.io/affirm/jobs/901");
+  });
+
+  it.each([
+    ["/careers?gh_jid=901", '<script src="//boards.greenhouse.io/embed/job_board/js?for=affirm"></script>'],
+    ["/jobs/901", '<iframe src="https://job-boards.greenhouse.io/embed/job_board?for=affirm"></iframe>'],
+    ["/jobs/engineer", '<iframe data-src="//boards.greenhouse.io/embed/job_app?for=affirm&amp;token=901"></iframe>'],
+    ["/openings?jobId=901", `<a href="${gh.absolute_url}">A</a><a href="https://boards.greenhouse.io/affirm/jobs/902">B</a>`],
+    ["/jobs/engineer", `<a href="${gh.absolute_url}">Role</a><a href="https://boards.greenhouse.io/affirm/jobs/901#app">Apply</a>`],
+  ])("resolves an exact Greenhouse wrapper at %s without loading embeds", async (path, html) => {
+    const { fetch, requests } = fixture(html);
+    const url = `https://example.com${path}`;
+    await expect(importPublicJob(fetch, url)).resolves.toMatchObject({ id: "greenhouse:affirm:901", official: true });
+    expect(requests).toEqual(["https://example.com/robots.txt", url, ghEndpoint]);
+  });
+
+  it("verifies an EU Lever wrapper directly without search, rendering or third-party page requests", async () => {
+    const { fetch, requests } = fixture(`<iframe src="https://other.com/apply"></iframe>
+      <a href="https://jobs.eu.lever.co/palantir/${leverId}/apply?lever-source=web">Apply</a>`);
+    const url = `https://example.com/careers?lever-job-id=${leverId}`;
+    await expect(verifyPosting(fetch, { url }, [], "key")).resolves.toMatchObject({
+      status: "verified", unreadable: false, evidence: [{ job: { id: `lever:palantir:${leverId}`, title: "Developer" } }],
+    });
+    expect(requests).toEqual(["https://example.com/robots.txt", url, leverEndpoint]);
+  });
+
+  it("does not guess a board or job, import homepages, or follow restricted or unauthorised embeds", async () => {
+    const anchor = `<a href="${gh.absolute_url}">Role</a>`;
+    for (const [path, html] of [
+      ["/", anchor + structured(posting)], ["/jobs/902", anchor], ["/jobs?gh_jid=901", "<p>Affirm</p>"],
+      ["/jobs/role?gh_jid=901&gh_jid=902", anchor], ["/jobs/role", `<title>Access denied</title>${anchor}`],
+      ["/jobs/role", `${anchor}<iframe src="https://jobs.eu.lever.co/palantir/${leverId}"></iframe>`],
+      ["/jobs/role", `<iframe src="https://boards.greenhouse.io.evil.com/affirm/jobs/901"></iframe>
+        <a href="https://boards.greenhouse.io/affirm/jobs/901?access_token=secret">Role</a>`],
+    ]) {
+      const { fetch, requests } = fixture(html);
+      await expect(importPublicJob(fetch, `https://example.com${path}`)).rejects.toThrow(/single job|No individual/);
+      expect(requests.every(request => new URL(request).hostname === "example.com")).toBe(true);
+    }
+    const { fetch, requests } = fixture(anchor, "User-agent: *\nDisallow: /jobs");
+    await expect(importPublicJob(fetch, "https://example.com/jobs/role")).rejects.toThrow("robots.txt");
+    expect(requests).toEqual(["https://example.com/robots.txt"]);
+  });
+
   it("uses source IDs, employer canonical links, and actual Greenhouse dates", () => {
     const job = parseBoardJob("greenhouse", "affirm", gh);
     expect(jobSchema.parse(job)).toMatchObject({
