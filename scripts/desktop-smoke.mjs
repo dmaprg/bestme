@@ -145,6 +145,28 @@ try {
   assert.match(stamp.text, /\[\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}\]$/)
   assert((await readFile(`docs/releases/v${version}.md`, 'utf8')).includes(manifest.releasedAt))
   await aboutBox.getByRole('button', { name: 'OK' }).click()
+  async function checkPane() {
+    await page.waitForFunction(() => {
+      const pane = document.getElementById('template-gallery').getBoundingClientRect()
+      const top = Math.max(0, document.querySelector('.resume-studio').getBoundingClientRect().top)
+      return Math.abs(pane.bottom - document.querySelector('.ai-bar').getBoundingClientRect().top) < 2 &&
+        Math.abs(pane.top - top) < 2
+    }, null, { timeout: 4000 })
+  }
+  await checkPane()
+  const originalSize = await desktop.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    const size = win.getSize()
+    win.setSize(size[0], 620)
+    return size
+  })
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await page.waitForFunction(() => scrollY > 0)
+  await checkPane()
+  await desktop.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(...size), originalSize)
+  await checkPane()
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await checkPane()
   const sheet = cards.first().locator('.template-sheet')
   const before = await sheet.boundingBox()
   const divider = await page.getByRole('separator', { name: 'Resize templates' }).boundingBox()
@@ -174,6 +196,16 @@ try {
   assert(await page.getByRole('button', { name: 'Upload photo' }).isDisabled())
   const userPhoto = await page.getByRole('img', { name: 'Resume photo 1' }).getAttribute('src')
   assert.match(userPhoto, /^data:image\/jpeg;base64,/)
+  const removePhoto = page.getByRole('button', { name: 'Remove photo' })
+  assert.equal(await removePhoto.count(), 1)
+  assert(await removePhoto.isDisabled())
+  await page.getByRole('button', { name: 'Resume photo 2' }).click()
+  assert(await removePhoto.isEnabled())
+  await removePhoto.click()
+  await page.getByRole('img', { name: 'Resume photo 3' }).waitFor({ state: 'detached' })
+  assert(await removePhoto.isDisabled())
+  await upload.setInputFiles(join('resources', 'templates', 'mosaic.jpg'))
+  await page.getByRole('img', { name: 'Resume photo 3' }).waitFor()
   await page.getByRole('button', { name: 'Resumes', exact: true }).click()
   const fullName = page.getByLabel('Full name')
   await fullName.fill('Studio Test')
@@ -318,6 +350,11 @@ try {
       await page.getByRole('button', { name: 'Evaluate match' }).click()
       await page.locator('.matching-breakdown tfoot').getByText('79.1%', { exact: true }).waitFor()
       assert.equal(await page.locator('.matching-breakdown tbody tr').count(), 5)
+      const gaps = await page.locator('.match-review h3').evaluateAll(headings => headings.map(node => ({
+        gap: node.nextElementSibling.getBoundingClientRect().top - node.getBoundingClientRect().bottom,
+        lineHeight: parseFloat(getComputedStyle(node.nextElementSibling).lineHeight)
+      })))
+      assert(gaps.length >= 10 && gaps.every(({ gap, lineHeight }) => gap > 0 && gap <= lineHeight), JSON.stringify(gaps))
       assert.equal(await page.locator('.evidence-group').count(), 2)
       const layout = await page.evaluate(() => {
         const style = selector => getComputedStyle(document.querySelector(selector))
@@ -431,6 +468,19 @@ try {
       assert.equal(await scope.inputValue(), 'monitored-only')
     }
   }
+  const personalProfile = { firstName: 'Pat', lastName: 'Lee', email: 'pat@example.org', phone: '5550100',
+    city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example' }
+  for (const [key, label] of Object.entries({ firstName: 'First name', lastName: 'Last name', email: 'Email', phone: 'Phone',
+    city: 'City', state: 'State / Province', linkedin: 'LinkedIn profile URL' })) {
+    await page.getByLabel(label, { exact: true }).fill(personalProfile[key])
+  }
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: async value => { window.copiedProfile = value } }
+  }))
+  await page.getByRole('button', { name: 'Copy profile for extension' }).click()
+  const copiedProfile = await page.evaluate(() => window.copiedProfile)
+  assert(copiedProfile.startsWith('BestMe-Profile: '))
+  assert.deepEqual(JSON.parse(copiedProfile.slice('BestMe-Profile: '.length)), personalProfile)
   const provider = page.getByLabel('Active provider')
   await provider.selectOption('copilot')
   await page.getByRole('button', { name: 'Open Copilot sign-in terminal', exact: true }).waitFor()
@@ -446,6 +496,7 @@ try {
   await desktop.close()
   desktop = undefined
   page = await start()
+  assert.deepEqual(await page.evaluate(async () => (await window.bestme.getSettings()).personalProfile), personalProfile)
   assert.equal(await page.evaluate(async () => (await window.bestme.listResumes())[0]?.resume.title), 'Native build smoke')
   assert.equal(await page.evaluate(async () => (await window.bestme.listSearches())[0]?.scope), 'monitored-only')
   const profile = await page.evaluate(async () => {

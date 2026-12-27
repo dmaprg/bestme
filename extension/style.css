@@ -1,6 +1,9 @@
 :root { font: 15px/1.5 system-ui, sans-serif; color: #172c36; background: #f7faf9; }
 body { max-width: 680px; margin: auto; padding: 24px; }
 .popup { width: 320px; padding: 18px; }
+#site { overflow-wrap: anywhere; font-weight: 600; }
+#fill { width: 100%; color: white; background: #006250; }
+#fill:disabled { opacity: .5; cursor: not-allowed; }
 header { display: flex; align-items: center; justify-content: space-between; color: #006250; }
 h1 { font-size: 1.45rem; margin-bottom: 0; }
 h2 { font-size: 1.15rem; grid-column: 1/-1; margin-bottom: 0; }

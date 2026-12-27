@@ -23,6 +23,10 @@
   overflow-wrap: anywhere;
 }
 
+.matching-screen .match-review { gap: 1rem; line-height: 1.5; }
+.matching-screen .match-review :is(h2, h3, p, ol) { margin-block: 0; }
+.matching-screen .match-review > div > h3 { margin-bottom: 1rem; }
+
 .matching-screen .matching-heading {
   display: flex;
   flex-wrap: wrap;

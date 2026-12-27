@@ -5,6 +5,10 @@
 <link rel="stylesheet" href="style.css">
 <body class="popup">
 <header><strong>BestMe</strong><button id="language" type="button"></button></header>
+<p id="site"></p>
+<button id="fill" type="button" data-label="fill" disabled></button>
+<p id="fill-result" role="status" data-label="manual"></p>
+<hr>
 <h1 data-label="export"></h1>
 <p id="hint" role="status"></p>
 <form id="export" hidden>
@@ -15,6 +19,8 @@
 <hr>
 <p id="state"></p>
 <button id="options" data-label="settings"></button>
+<script src="fields.js"></script>
+<script src="content.js"></script>
 <script src="selection.js"></script>
 <script src="ui.js"></script>
 </body>

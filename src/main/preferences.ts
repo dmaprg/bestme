@@ -47,6 +47,7 @@ export class Preferences {
     const ai = aiConfigSchema.parse(profiles.find(profile => profile.id === selected[activeProvider]))
     return {
       ai, aiProfiles: { profiles, selected }, keepRunning: this.store.preference('keepRunning', true),
+      personalProfile: this.store.preference('personalProfile', {}),
       apiKeyConfigured: Boolean(encryptedKeys[selected[activeProvider]]),
       configuredAiProfileIds: Object.keys(encryptedKeys),
       searchKeyConfigured: Boolean(this.store.preference('encrypted:search', ''))
@@ -102,6 +103,7 @@ export class Preferences {
     }
     if (searchKey !== undefined) this.store.setPreference('encrypted:search', searchKey)
     this.store.setPreference('keepRunning', input.keepRunning)
+    if (input.personalProfile) this.store.setPreference('personalProfile', input.personalProfile)
     return this.get()
   }
 

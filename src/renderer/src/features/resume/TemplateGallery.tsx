@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import atlas from '../../../../../resources/templates/atlas.jpg'
 import folio from '../../../../../resources/templates/folio.jpg'
 import mosaic from '../../../../../resources/templates/mosaic.jpg'
@@ -76,8 +76,29 @@ export function TemplateGallery({ visible, selected, disabled, templates, onSele
     onSelect(id)
   }
   const drag = useRef({ x: 0, width: 0, total: 1 })
+  const gallery = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const pane = gallery.current
+    const studio = pane?.parentElement
+    if (!visible || !pane || !studio) return
+    const fit = () => {
+      const top = Math.max(0, studio.getBoundingClientRect().top)
+      pane.style.setProperty('--gallery-top', `${top}px`)
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    const header = studio.previousElementSibling
+    if (header) observer.observe(header)
+    window.addEventListener('scroll', fit, { passive: true })
+    window.addEventListener('resize', fit)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('scroll', fit)
+      window.removeEventListener('resize', fit)
+    }
+  }, [visible])
   const resize = (value: number) => setWidth(Math.max(24, Math.min(56, value)))
-  return <aside id="template-gallery" aria-label="Resume templates" hidden={!visible} style={{ width: `${width}%` }}>
+  return <aside ref={gallery} id="template-gallery" aria-label="Resume templates" hidden={!visible} style={{ width: `${width}%` }}>
     <div className="template-divider" role="separator" aria-label="Resize templates" aria-orientation="vertical"
       aria-valuemin={24} aria-valuemax={56} aria-valuenow={Math.round(width)} tabIndex={0}
       onPointerDown={event => {

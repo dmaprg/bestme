@@ -28,7 +28,7 @@ try {
       scripting: {
         async executeScript({ func, args }) {
           window.executed = true
-          return [{ result: func(...args) }]
+          return [{ result: await func(...args) }]
         }
       },
       i18n: { getUILanguage: () => 'en' }
@@ -49,17 +49,33 @@ try {
       document.body.append(...body.childNodes)
       if (selector) getSelection().selectAllChildren(document.querySelector(selector))
     }, { markup: markup.replace(/<script.*|<link.*/g, ''), selector })
-    await page.addScriptTag({ path: file(name === 'options' ? 'fields.js' : 'selection.js') })
+    if (!await page.evaluate(() => typeof fields !== 'undefined')) await page.addScriptTag({ path: file('fields.js') })
+    if (name === 'popup') {
+      await page.addScriptTag({ path: file('content.js') })
+      await page.addScriptTag({ path: file('selection.js') })
+    }
     await page.addScriptTag({ path: file('ui.js') })
   }
   await ui('options')
   assert.equal(await page.isChecked('#enabled'), false)
   assert.equal(await page.inputValue('[name=gender]'), '')
   assert.equal(await page.inputValue('[name=veteran]'), '')
-  await page.fill('[name=firstName]', 'Pat')
   await page.fill('[name=gender]', 'Non-binary')
   await page.fill('[name=veteran]', 'I decline to answer')
-  await page.fill('[name=email]', 'pat@example.org')
+  const personal = { firstName: 'Pat', lastName: 'Lee', email: 'pat@example.org', phone: '5550100',
+    city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example' }
+  async function pasteProfile(value) {
+    await page.locator('#paste-profile').evaluate((input, value) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', 'BestMe-Profile: ' + JSON.stringify(value))
+      input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+    }, value)
+  }
+  await pasteProfile({ ...personal, gender: 'Other' })
+  assert.equal(await page.inputValue('[name=firstName]'), '')
+  await pasteProfile(personal)
+  assert.equal(await page.inputValue('[name=location]'), personal.city)
+  assert.equal(await page.inputValue('[name=gender]'), 'Non-binary')
   await page.check('#enabled')
   await page.click('#language')
   assert.equal(await page.textContent('h1'), '申请表答案')
@@ -166,7 +182,45 @@ try {
     assert.equal(await page.evaluate(() => window.executed), true)
     assert.equal(await page.isVisible('#export'), false)
   }
-  console.log('BestMe extension: local options, autofill, exclusions, selection and clipboard checks passed.')
+  html = `<div data-automation-id="jobApplicationPage">
+    <div data-automation-id="formField-legalNameSection_firstName"><label>First Name *</label><input id="given"></div>
+    <input id="last" data-automation-id="legalNameSection_lastName">
+    <span id="phone-label">Phone Number</span><input id="phone" aria-labelledby="phone-label">
+    <input id="work-city" autocomplete="address-level2">
+    <button type="button" aria-label="State" aria-haspopup="listbox" aria-controls="regions" aria-expanded="false"
+      onclick="this.setAttribute('aria-expanded','true');document.querySelector('#regions').hidden=false">Select One</button>
+    <ul hidden id="regions" role="listbox"><li role="option">Other</li>
+      <li role="option" onclick="this.setAttribute('aria-selected','true')">Washington</li></ul>
+    <label>LinkedIn Profile URL<input id="social"></label>
+    <label>Gender<select id="identity"><option value="">Choose</option><option>Non-binary</option></select></label>
+    <input id="existing" aria-label="Email" value="keep@example.org">
+    <button type="submit" onclick="window.submitted=true">Submit</button>
+    </div>`
+  await page.goto('https://example.wd5.myworkdayjobs.com/en-US/Careers/job/test/apply')
+  await ui('popup', { profile: { ...data.profile, enabled: false } })
+  assert.equal(await page.inputValue('#given'), '')
+  await page.click('#fill')
+  await page.waitForSelector('#fill-result[data-label=filled]')
+  assert.equal(await page.getAttribute('#fill-result', 'data-count'), '7')
+  for (const [id, key] of [['given','firstName'], ['last','lastName'], ['phone','phone'], ['work-city','city'], ['social','linkedin']]) {
+    assert.equal(await page.inputValue(`#${id}`), personal[key])
+  }
+  assert.equal(await page.textContent('[aria-selected=true]'), 'Washington')
+  assert.equal(await page.inputValue('#existing'), 'keep@example.org')
+  assert.equal(await page.inputValue('#identity'), 'Non-binary')
+  assert.equal(await page.evaluate(() => window.submitted), false)
+  html = `<form id="job-application"><input name="first_name"><input autocomplete="email">
+    <label>Reference email<input id="ref" autocomplete="email"></label></form>
+    <form id="newsletter"><label>Email<input id="other"></label></form>`
+  await page.goto('https://employer.example/careers/apply')
+  await ui('popup', data)
+  await page.click('#fill')
+  await page.waitForSelector('#fill-result[data-label=filled]')
+  assert.equal(await page.inputValue('[name=first_name]'), personal.firstName)
+  assert.equal(await page.inputValue('#other'), '')
+  assert.equal(await page.inputValue('#ref'), '')
+  assert.equal(await page.evaluate(() => window.submitted), false)
+  console.log('BestMe extension: options, automatic and click-only fill, Workday, exclusions and clipboard checks passed.')
 } finally {
   await browser.close()
 }

@@ -52,7 +52,14 @@ export function defaultAiProfiles(legacy: AiConfig = defaultAiConfig): AiProfile
 }
 
 const apiKeySchema = z.string().trim().max(4096)
+const contactText = z.string().trim().max(400)
+export const personalProfileSchema = z.object({
+  firstName: contactText, lastName: contactText, email: contactText, phone: contactText,
+  city: contactText, state: contactText, linkedin: contactText
+}).partial()
+
 export const settingsInputSchema = z.object({
+  personalProfile: personalProfileSchema.optional(),
   ai: aiConfigSchema,
   aiProfiles: aiProfilesSchema.optional(),
   apiKey: apiKeySchema.optional(),

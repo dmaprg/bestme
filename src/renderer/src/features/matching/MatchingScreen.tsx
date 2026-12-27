@@ -109,7 +109,7 @@ const ratingLabels = {
 
 function Review({ review }: { review: NonNullable<ManualMatchResult['review']> }) {
   const { t } = useLanguage()
-  return <section className="panel stack">
+  return <section className="panel stack match-review">
     <div className="matching-heading">
       <h2>{t('Overall resume fit')}</h2>
       <strong className="matching-score">{review.total}%</strong>

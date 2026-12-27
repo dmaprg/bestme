@@ -1,12 +1,12 @@
 .resume-studio { display: flex; align-items: flex-start; }
+.workspace:has(#template-gallery:not([hidden])) { padding-bottom: 32px; }
 .resume-studio .resume-screen { flex: 1; grid-template-columns: minmax(0, 1fr); }
 #template-gallery:not([hidden]) {
   display: flex;
   flex: none;
   position: sticky;
-  top: 16px;
-  height: calc(100vh - 186px);
-  min-height: 280px;
+  top: 0;
+  height: calc(100dvh - 32px - var(--gallery-top, 0px));
   min-width: 154px;
   max-width: calc(100% - 320px);
 }

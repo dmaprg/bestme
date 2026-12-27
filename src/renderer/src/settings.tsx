@@ -1,7 +1,7 @@
 import { useLanguage, languages, type Language } from './i18n'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  defaultAiEndpoints, defaultAiProfiles, maxAiProfiles, newAiConfig, providers, usesAiKey,
+  defaultAiEndpoints, defaultAiProfiles, maxAiProfiles, newAiConfig, personalProfileSchema, providers, usesAiKey,
   type AiProfile, type AiProfiles, type AiStatus, type Provider, type Settings, type SettingsInput
 } from '../../core/settings'
 import type { BestMeApi } from '../../shared/api'
@@ -40,6 +40,7 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
   const { t } = useLanguage()
   const input = useRef<HTMLInputElement>(null)
   const [photos, setPhotos] = useState<string[]>([])
+  const [selected, setSelected] = useState<number>()
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -54,6 +55,7 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
       const next = typeof selection === 'number' ? photos.filter((_, index) => index !== selection)
         : [...new Set([...photos, ...await Promise.all(selection.map(preparePhoto))])]
       setPhotos(await api.savePhotos(next))
+      setSelected(undefined)
     } catch (error) {
       setError(error instanceof Error ? t(error.message) : String(error))
     } finally { setBusy(false) }
@@ -63,10 +65,11 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
     <h2>{t('Resume photo')} · {photos.length}/3</h2>
     <small>{t('Saved locally for all resumes. Choose a photo in Preview. Saved versions keep their own copy.')}</small>
     <div className="actions">
-      {photos.map((photo, index) => <div key={index} className="stack">
+      {photos.map((photo, index) => <button key={index} type="button" disabled={busy}
+        aria-pressed={selected === index} className={selected === index ? 'primary' : ''}
+        onClick={() => setSelected(selected === index ? undefined : index)}>
         <img width="80" height="80" alt={`${t('Resume photo')} ${index + 1}`} src={photo} />
-        <button type="button" disabled={busy} onClick={() => void change(index)}>{t('Remove photo')}</button>
-      </div>)}
+      </button>)}
       <input style={{ display: 'none' }} multiple ref={input} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || photos.length >= 3}
         onChange={event => {
           const files = Array.from(event.currentTarget.files ?? [])
@@ -74,14 +77,23 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
           if (files.length) void change(files)
         }} />
       <button type="button" disabled={busy || photos.length >= 3} onClick={() => input.current?.click()}>{t('Upload photo')}</button>
+      <button type="button" disabled={busy || selected === undefined}
+        onClick={() => selected !== undefined && void change(selected)}>{t('Remove photo')}</button>
     </div>
     {error && <div role="alert" className="error">{error}</div>}
   </section>
 }
 
+const profileFields = [
+  ['firstName', 'First name', 'text'], ['lastName', 'Last name', 'text'], ['email', 'Email', 'email'],
+  ['phone', 'Phone', 'tel'], ['city', 'City', 'text'], ['state', 'State / Province', 'text'],
+  ['linkedin', 'LinkedIn profile URL', 'url']
+] as const
+
 export function SettingsScreen({ api }: { api: BestMeApi }) {
   const { t, language, setLanguage } = useLanguage()
   const [settings, setSettings] = useState<Settings>()
+  const [copyStatus, setCopyStatus] = useState<'copied' | 'failed'>()
   const [aiProfiles, setProfiles] = useState<AiProfiles>()
   const [activeProvider, setActiveProvider] = useState<Provider>('local')
   const [apiKeyUpdates, setApiKeyUpdates] = useState<NonNullable<SettingsInput['apiKeyUpdates']>>({})
@@ -156,7 +168,8 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
     setBusy(check ? 'ai' : 'save'); setError(''); setMessage('')
     if (check) setStatus(undefined)
     try {
-      const saved = await api.saveSettings({ aiProfiles, ai: config, keepRunning: settings.keepRunning, apiKeyUpdates, searchKey })
+      const saved = await api.saveSettings({ aiProfiles, ai: config, keepRunning: settings.keepRunning,
+        personalProfile: settings.personalProfile, apiKeyUpdates, searchKey })
       setSettings(saved); setProfiles(saved.aiProfiles ?? defaultAiProfiles(saved.ai))
       setApiKeyUpdates({}); setSearchKey(undefined)
       setMessage(t("Settings saved on this device."))
@@ -185,6 +198,29 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
             <option key={code} value={code} lang={code} dir="auto">{label}</option>)}
         </select>
       </label>
+    </section>
+    <section className="panel form-section">
+      <h2>{t('Profile')}</h2>
+      <div className="fields">
+        {profileFields.map(([key, label, type]) => <label key={key}>{t(label)}
+          <input type={type} maxLength={400} value={settings.personalProfile?.[key] ?? ''}
+            onChange={event => {
+              setCopyStatus(undefined)
+              setSettings({ ...settings, personalProfile: { ...settings.personalProfile, [key]: event.target.value } })
+            }} />
+        </label>)}
+      </div>
+      <div className="actions">
+        <button type="button" disabled={!profileFields.some(([key]) => settings.personalProfile?.[key]?.trim())}
+          onClick={event => {
+            if (!event.currentTarget.form?.reportValidity()) return
+            const profile = personalProfileSchema.parse(settings.personalProfile)
+            void navigator.clipboard.writeText('BestMe-Profile: ' + JSON.stringify(profile))
+              .then(() => setCopyStatus('copied'), () => setCopyStatus('failed'))
+          }}>{t('Copy profile for extension')}</button>
+        {copyStatus === 'copied' && <small role="status">{t('Paste in Application answers, then save.')}</small>}
+        {copyStatus === 'failed' && <small role="alert" className="error">{t('Could not copy profile.')}</small>}
+      </div>
     </section>
     <PhotoLibrary api={api} />
     <section className="panel form-section">
