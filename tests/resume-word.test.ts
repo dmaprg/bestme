@@ -6,6 +6,12 @@ import { emptyResume, photoTemplates, resumeTemplates } from '../src/core/resume
 import { renderResumeWord } from '../src/main/resume/word'
 
 describe('native Word layouts', () => {
+  it('fits the template tables to the selected ISO B5 sheet', async () => {
+    const zip = await JSZip.loadAsync(await renderResumeWord({ ...emptyResume(), template: 'atlas', name: 'Test' }, 'B5'))
+    const $ = load(await zip.file('word/document.xml')!.async('string'), { xml: true })
+    expect($('w\\:pgSz').attr()).toMatchObject({ 'w:w': '9978', 'w:h': '14173' })
+    expect($('w\\:tblW').first().attr('w:w')).toBe('8050')
+  })
   it('embeds the original user JPEG only for portrait layouts', async () => {
     const jpeg = readFileSync('resources/templates/folio.jpg')
     const photo = `data:image/jpeg;base64,${jpeg.toString('base64')}`

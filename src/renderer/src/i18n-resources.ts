@@ -484,6 +484,8 @@ export const translations: Readonly<Record<string, Translation>> = {
   "Experience": row("工作经历", "Experiencia", "職歴", "الخبرة", "Expérience", "Berufserfahrung"),
   "Education": row("教育经历", "Educación", "学歴", "التعليم", "Formation", "Ausbildung"),
   "Preview": row("预览", "Vista previa", "プレビュー", "معاينة", "Aperçu", "Vorschau"),
+  "Paper size": row("打印纸尺寸", "Tamaño del papel", "用紙サイズ", "حجم الورق", "Format du papier", "Papierformat"),
+  "Resize preview": row("拖动调整预览高度", "Ajustar altura de vista previa", "プレビューの高さを変更", "ضبط ارتفاع المعاينة", "Ajuster la hauteur de l’aperçu", "Vorschauhöhe ändern"),
   "Resume template preview": row("简历模板预览", "Vista previa del CV", "履歴書プレビュー", "معاينة قالب السيرة", "Aperçu du modèle de CV", "Lebenslaufvorschau"),
   "e.g. Jan 2022": row("如 2022年1月", "p. ej. ene 2022", "例：2022年1月", "مثل يناير 2022", "ex. janv. 2022", "z. B. Jan. 2022"),
   "e.g. Present": row("如 至今", "p. ej. actualidad", "例：現在", "مثل حتى الآن", "ex. aujourd’hui", "z. B. heute"),

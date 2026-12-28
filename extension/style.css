@@ -1,4 +1,5 @@
 :root { font: 15px/1.5 system-ui, sans-serif; color: #172c36; background: #f7faf9; }
+[hidden] { display: none !important; }
 body { max-width: 680px; margin: auto; padding: 24px; }
 .popup { width: 320px; padding: 18px; }
 #site { overflow-wrap: anywhere; font-weight: 600; }

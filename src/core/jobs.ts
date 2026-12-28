@@ -4,7 +4,8 @@ const clipboardJob = z.object({
   title: z.string().trim().min(1).max(250), description: z.string().trim().min(20).max(60_000),
   url: z.string().max(2048).refine(value => {
     const url = URL.parse(value)
-    return url?.protocol === 'https:' && !url.username && !url.password && !/[?#]/.test(value)
+    return url?.protocol === 'https:' && !url.username && !url.password &&
+      (!/[?#]/.test(value) || /^https:\/\/jobs\.nvidia\.com\/careers\/job\?pid=\d{1,20}$/.test(value))
   }),
   company: z.string().trim().max(250).optional(), location: z.string().trim().max(500).optional()
 })

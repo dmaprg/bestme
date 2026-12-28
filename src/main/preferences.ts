@@ -50,6 +50,7 @@ export class Preferences {
       personalProfile: this.store.preference('personalProfile', {}),
       resumeLanguage: this.store.preference('resumeLanguage', 'en'),
       matchLanguage: this.store.preference('matchLanguage', undefined),
+      paperSize: this.store.preference('paperSize', 'Letter'),
       apiKeyConfigured: Boolean(encryptedKeys[selected[activeProvider]]),
       configuredAiProfileIds: Object.keys(encryptedKeys),
       searchKeyConfigured: Boolean(this.store.preference('encrypted:search', ''))
@@ -108,6 +109,7 @@ export class Preferences {
     if (input.personalProfile) this.store.setPreference('personalProfile', input.personalProfile)
     if (input.resumeLanguage) this.store.setPreference('resumeLanguage', input.resumeLanguage)
     if (input.matchLanguage) this.store.setPreference('matchLanguage', input.matchLanguage)
+    if (input.paperSize) this.store.setPreference('paperSize', input.paperSize)
     return this.get()
   }
 

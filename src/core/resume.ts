@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { formatPhone, resumeLanguageSchema, type PersonalProfile } from './settings'
+import { formatPhone, paperDimensions, resumeLanguageSchema, type PaperSize, type PersonalProfile } from './settings'
 
 export const resumeTemplates = [
   { id: 'atlas', label: 'Atlas' },
@@ -322,7 +322,6 @@ function resumeMarkup(resume: Resume, sample?: string) {
 }
 
 const resumePrintStyles = `<style>
-  @page { size: Letter; margin: 15mm 17mm; }
   img.portrait { object-fit: cover; }
   * { box-sizing: border-box; }
   .resume-document { margin: 0; color: #172033; background: #fff; font: 10.5pt/1.45 Arial, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; text-align: start; overflow-wrap: anywhere; }
@@ -458,8 +457,9 @@ export function renderResumePreview(resume: Resume, sample?: string): string {
 }
 
 /** Self-contained, escaped HTML for selectable-text PDF output. */
-export function renderResumeHtml(resume: Resume): string {
+export function renderResumeHtml(resume: Resume, paper: PaperSize = 'Letter'): string {
   const { documentTitle, markup } = resumeMarkup(resume)
+  const size = paper === 'Letter' ? paper : paperDimensions[paper].map(mm => `${mm}mm`).join(' ')
   return `<!doctype html>
 <html lang="${resume.language}"${resume.language === 'ar' ? ' dir="rtl"' : ''}>
 <head>
@@ -467,6 +467,7 @@ export function renderResumeHtml(resume: Resume): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
 <title>${documentTitle}</title>
+<style>@page { size: ${size}; margin: 15mm 17mm; }</style>
 ${layoutStyles(resume)}
 </head>
 <body class="${resume.template} resume-document"><main>${markup}</main></body></html>`

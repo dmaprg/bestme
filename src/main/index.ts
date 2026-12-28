@@ -18,7 +18,7 @@ import { fetchPublic } from './jobs/http'
 import { verifyPosting } from './jobs/verification'
 import { extraLearning } from './jobs/learning-extra'
 import { Preferences } from './preferences'
-import { exportResume, exportWord, importResume } from './resume'
+import { exportResume, exportWord, importResume, resumePdf } from './resume'
 import { Workflows } from './workflows'
 
 app.setName('BestMe')
@@ -192,8 +192,9 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
     return store.saveResume(value.resume, value.resumeId)
   })
   handle('importResume', () => importResume())
-  handle('exportResume', input => exportResume(resumeSchema.parse(input)))
-  handle('exportWord', input => exportWord(resumeSchema.parse(input)))
+  handle('previewResume', input => resumePdf(resumeSchema.parse(input), prefs.get().paperSize))
+  handle('exportResume', input => exportResume(resumeSchema.parse(input), prefs.get().paperSize))
+  handle('exportWord', input => exportWord(resumeSchema.parse(input), prefs.get().paperSize))
   handle('renameResumeVersion', (id, name) => store.renameResumeVersion(identifier.parse(id), z.string().trim().min(1).max(100).parse(name)))
   handle('deleteResumeVersion', id => store.deleteResumeVersion(identifier.parse(id)))
   handle('suggestResume', input => workflow.suggest(resumeSchema.parse(input)))

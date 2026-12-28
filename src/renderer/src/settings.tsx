@@ -2,7 +2,7 @@ import { useLanguage, languages, type Language } from './i18n'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   defaultAiEndpoints, defaultAiProfiles, formatPhone, linkedInPrefix, maxAiProfiles, newAiConfig, profileChoices, providers, usesAiKey,
-  type PersonalProfile,
+  paperDimensions, paperSizeSchema, type PersonalProfile,
   type AiProfile, type AiProfiles, type AiStatus, type Provider, type Settings, type SettingsInput
 } from '../../core/settings'
 import type { BestMeApi } from '../../shared/api'
@@ -62,8 +62,8 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
     } finally { setBusy(false) }
   }
 
-  return <section className="panel form-section">
-    <h2>{t('Resume photo')} · {photos.length}/3</h2>
+  return <>
+    <h3>{t('Resume photo')} · {photos.length}/3</h3>
     <small>{t('Saved locally for all resumes. Choose a photo in Preview. Saved versions keep their own copy.')}</small>
     <div className="actions">
       {photos.map((photo, index) => <button key={index} type="button" disabled={busy}
@@ -82,7 +82,7 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
         onClick={() => selected !== undefined && void change(selected)}>{t('Remove photo')}</button>
     </div>
     {error && <div role="alert" className="error">{error}</div>}
-  </section>
+  </>
 }
 
 const profileFields = [
@@ -204,6 +204,7 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
     try {
       const saved = await api.saveSettings({ aiProfiles, ai: config, keepRunning: settings.keepRunning,
         personalProfile: normalizedProfile(), resumeLanguage: settings.resumeLanguage, matchLanguage: settings.matchLanguage ?? language,
+        paperSize: settings.paperSize,
         apiKeyUpdates, searchKey })
       setBaseline(saved)
       setSettings(saved); setProfiles(saved.aiProfiles ?? defaultAiProfiles(saved.ai))
@@ -306,7 +307,20 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
         {copyStatus === 'failed' && <small role="alert" className="error">{t('Could not copy profile.')}</small>}
       </div>
     </section>
-    <PhotoLibrary api={api} />
+    <section className="panel form-section">
+      <div className="row-between">
+        <h2>{t('Resume')}</h2>
+        <label>{t('Paper size')}
+          <select value={settings.paperSize ?? 'Letter'} onChange={event =>
+            setSettings({ ...settings, paperSize: paperSizeSchema.parse(event.target.value) })}>
+            {paperSizeSchema.options.map(size => <option key={size} value={size}>
+              {size} · {paperDimensions[size].join(' × ')} mm
+            </option>)}
+          </select>
+        </label>
+      </div>
+      <PhotoLibrary api={api} />
+    </section>
     <section className="panel form-section">
       <h2>{t("AI connection")}</h2>
       <label>{t("Active provider")}<select value={activeProvider} onChange={event => {

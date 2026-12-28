@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  emptyResume, parseResumeText, renderResumePreview, templateChoices, usesPortrait, type PdfTemplate, type Resume, type ResumeVersion
+  emptyResume, parseResumeText, templateChoices, usesPortrait, type PdfTemplate, type Resume, type ResumeVersion
 } from '../../../../core/resume'
 import './resume.css'
 import { TemplateGallery } from './TemplateGallery'
+import { ResumePreview } from './ResumePreview'
 import { mergeSkills, Skills } from './Skills'
 import { languages, useLanguage } from '../../i18n'
 
@@ -16,6 +17,7 @@ type ResumeApi = {
   saveResume(input: { resumeId?: string; resume: Resume }): Promise<ResumeVersion>
   importResume(): Promise<Resume | null>
   exportResume(resume: Resume): Promise<boolean>
+  previewResume(resume: Resume): Promise<Uint8Array>
   exportWord(resume: Resume): Promise<boolean>
   renameResumeVersion(id: string, name: string): Promise<void>
   deleteResumeVersion(id: string): Promise<void>
@@ -66,15 +68,6 @@ function TextArea({ label, value, onChange, rows = 4 }: {
     <span>{t(label)}</span>
     <textarea rows={rows} value={value} onChange={(event) => onChange(event.target.value)} />
   </label>
-}
-
-function ResumePreview({ resume }: { resume: Resume }) {
-  return <div className="resume-preview" role="region" aria-label="Resume template preview" tabIndex={0} ref={(element) => {
-    if (!element) return
-    // Share the escaped print markup and styles without a frame or app-wide CSS changes.
-    const root = element.shadowRoot ?? element.attachShadow({ mode: 'open' })
-    root.innerHTML = renderResumePreview(resume)
-  }} />
 }
 
 function Entries<T extends { location: string; startDate: string; endDate: string }>({
@@ -172,7 +165,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
     const choice = templates.find(template => template.id === id)
     if (choice) update({ template: choice.base, pdfLayout: choice.layout })
   }
-  const preparedResume = documentFields(draft)
+  const preparedResume = useMemo(() => documentFields(draft), [draft])
   const hasContent = [draft.title, draft.name, draft.email, draft.phone, draft.linkedin || '', draft.location, draft.summary].some((value) => value.trim())
     || !!(preparedResume.skills.length || preparedResume.experience.length || preparedResume.education.length)
   const dirty = JSON.stringify(preparedResume) !== JSON.stringify(documentFields(selected?.resume ?? emptyResume()))
@@ -481,7 +474,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
             </select>
           </label>
           {hasContent
-            ? <ResumePreview resume={preparedResume} />
+            ? <ResumePreview resume={preparedResume} print={api.previewResume} />
             : <p>{t('Add content to see a preview.')}</p>}
         </>}
       </fieldset>

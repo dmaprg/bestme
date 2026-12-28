@@ -208,6 +208,9 @@ try {
   assert(await removePhoto.isDisabled())
   await upload.setInputFiles(join('resources', 'templates', 'mosaic.jpg'))
   await page.getByRole('img', { name: 'Resume photo 3' }).waitFor()
+  await page.getByRole('combobox', { name: 'Paper size' }).selectOption('B5')
+  await page.getByRole('button', { name: 'Save settings', exact: true }).first().click()
+  await page.getByText('Settings saved on this device.', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Resumes', exact: true }).click()
   const fullName = page.getByLabel('Full name')
   await fullName.fill('Studio Test')
@@ -237,17 +240,42 @@ try {
   await page.locator('.resume-steps').getByRole('button', { name: /Preview/ }).click()
   const picker = page.locator('.resume-editor select')
   assert.equal(await picker.inputValue(), 'summit')
-  const personalPortrait = page.locator('.resume-preview img.portrait')
-  assert.equal(await personalPortrait.count(), 0)
+  const sheets = page.locator('.resume-preview canvas')
+  const ready = page.locator('.resume-preview canvas[data-ready=true]').first()
+  async function previewPixels() {
+    await ready.waitFor({ timeout: 10000 })
+    return ready.evaluate(canvas => canvas.toDataURL().length)
+  }
+  await previewPixels()
+  assert(await ready.evaluate(canvas => Math.abs(canvas.width / canvas.height - 176 / 250) < .005))
   await cards.first().click()
+  const noPortrait = await previewPixels()
+  const previews = new Set()
   for (const index of [3, 2, 1]) {
     const choice = page.getByRole('button', { name: `Resume photo ${index}` })
     await choice.click()
-    assert.equal(await personalPortrait.getAttribute('src'), await choice.locator('img').getAttribute('src'))
+    assert.equal(await choice.getAttribute('aria-pressed'), 'true')
+    previews.add(await previewPixels())
   }
-  assert.equal(await personalPortrait.getAttribute('src'), userPhoto)
+  assert.equal(previews.size, 3)
+  assert(!previews.has(noPortrait))
   await page.getByRole('button', { name: 'Remove photo' }).click()
-  assert.equal(await personalPortrait.count(), 0)
+  assert.equal(await previewPixels(), noPortrait)
+  await page.locator('.resume-steps').getByRole('button', { name: /Profile/ }).click()
+  await page.getByLabel('Professional summary').fill('A line of evidence about the work delivered.\n'.repeat(110))
+  await page.locator('.resume-steps').getByRole('button', { name: /Preview/ }).click()
+  await previewPixels()
+  assert(await sheets.count() >= 2)
+  const grip = page.getByRole('button', { name: 'Resize preview' })
+  await grip.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  const bounds = await grip.boundingBox()
+  const previewHeight = () => page.locator('.resume-preview').evaluate(node => node.offsetHeight)
+  const originalHeight = await previewHeight()
+  await page.mouse.move(bounds.x + 20, bounds.y + 6)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + 20, Math.min(bounds.y + 86, await page.evaluate(() => innerHeight - 34)), { steps: 5 })
+  await page.mouse.up()
+  assert(await previewHeight() > originalHeight + 50, JSON.stringify({ bounds, originalHeight, height: await previewHeight() }))
   await picker.selectOption('harbor')
   assert.equal(await page.locator('.template-panel h2 span').innerText(), 'Harbor ✓')
   assert.equal(await cards.filter({ hasText: 'Harbor' }).getAttribute('aria-pressed'), 'true')
@@ -330,7 +358,7 @@ try {
 
   await desktop.evaluate(({ clipboard }) => {
     let value = 'BestMe-Job: ' + JSON.stringify({ title: 'Embedded job', company: 'Example',
-      url: 'https://example.org/jobs', description: 'Manage the platform infrastructure.' })
+      url: 'https://jobs.nvidia.com/careers/job?pid=893398806259', description: 'Manage the platform infrastructure.' })
     clipboard.writeText = async text => { value = text }
     clipboard.readText = async () => value
   })
@@ -360,7 +388,7 @@ try {
       assert.equal(await page.locator('.matching-breakdown tbody tr').count(), 5)
       const sizes = await page.evaluate(() => ['.match-review h3 + p', '.matching-breakdown th', '.matching-breakdown td']
         .map(selector => getComputedStyle(document.querySelector(selector)).fontSize))
-      assert.deepEqual(sizes.slice(1).map(parseFloat), [parseFloat(sizes[0]) - 1, parseFloat(sizes[0]) - 1])
+      assert.deepEqual(sizes, ['13px', '13px', '13px'])
       const gaps = await page.locator('.match-review h3').evaluateAll(headings => headings.map(node => ({
         gap: node.nextElementSibling.getBoundingClientRect().top - node.getBoundingClientRect().bottom,
         lineHeight: parseFloat(getComputedStyle(node.nextElementSibling).lineHeight)
@@ -427,6 +455,7 @@ try {
       assert.equal(await page.getByLabel('Job posting URL').inputValue(), '')
       await page.getByRole('button', { name: 'Paste job', exact: true }).click()
       await page.getByText('Embedded job · Example', { exact: true }).waitFor()
+      assert.equal(await page.getByLabel('Job posting URL').inputValue(), 'https://jobs.nvidia.com/careers/job?pid=893398806259')
       await page.getByRole('button', { name: 'New match' }).click()
       assert.equal((await page.evaluate(() => window.bestme.matchHistory())).length, 1)
       await desktop.evaluate(({ ipcMain }) => {
@@ -527,13 +556,20 @@ try {
     }
     const spare = [
       fits('[data-field=email] input', 'engineer.sample@example.com'),
-      fits('.profile-phone input:not([pattern])', '0(360) 555-01000'),
+      fits('.profile-phone input:not([pattern])', '(360) 555-0100'),
       fits('[data-field=veteran] select', 'I am not a protected veteran', 22)
     ]
-    return { width: panel.clientWidth, rows: rows.size, widths, spare }
+    const authorized = panel.querySelector('[data-field=authorized]')
+    const line = document.createRange()
+    line.selectNodeContents(authorized.firstChild)
+    const gap = panel.getBoundingClientRect().right - panel.querySelector('[data-field=gender]').getBoundingClientRect().right
+    const copyOffset = panel.querySelector('button').getBoundingClientRect().bottom - panel.querySelector('[data-field=linkedin]').getBoundingClientRect().bottom
+    return { width: panel.clientWidth, rows: rows.size, widths, spare, lines: line.getClientRects().length, gap, copyOffset }
   })
   assert(layout.rows <= (layout.width >= 970 ? 3 : 4), JSON.stringify(layout))
   assert(layout.spare.every(px => px >= 0), JSON.stringify(layout))
+  assert.equal(layout.lines, 1, JSON.stringify(layout))
+  if (layout.width >= 970 && layout.width < 990) assert(layout.gap < 25 && layout.copyOffset < 2, JSON.stringify(layout))
   assert(layout.widths.linkedin < (layout.width - 190) * 0.4)
   await page.getByRole('combobox', { name: 'Generated Resume language' }).selectOption('ja')
   await page.getByRole('combobox', { name: 'Match analysis language' }).selectOption('es')
@@ -574,6 +610,7 @@ try {
   assert.deepEqual(await page.evaluate(async () => (await window.bestme.getSettings()).personalProfile), personalProfile)
   assert.equal(await page.evaluate(async () => (await window.bestme.getSettings()).resumeLanguage), 'ja')
   assert.equal(await page.evaluate(async () => (await window.bestme.getSettings()).matchLanguage), 'es')
+  assert.equal(await page.evaluate(async () => (await window.bestme.getSettings()).paperSize), 'B5')
   assert.equal(await page.evaluate(async () => (await window.bestme.listResumes())[0]?.resume.title), 'Native build smoke')
   assert.equal(await page.evaluate(async () => (await window.bestme.listSearches())[0]?.scope), 'monitored-only')
   const profile = await page.evaluate(async () => {

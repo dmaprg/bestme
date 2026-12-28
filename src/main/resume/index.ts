@@ -2,6 +2,7 @@ import { BrowserWindow, dialog, type OpenDialogOptions, type SaveDialogOptions }
 import { readFile, writeFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { parseResumeText, renderResumeHtml, resumeSchema, type Resume } from '../../core/resume'
+import type { PaperSize } from '../../core/settings'
 
 async function extractText(path: string): Promise<string> {
   const extension = extname(path).toLowerCase()
@@ -51,30 +52,32 @@ async function exportPath(resume: Resume, extension: 'pdf' | 'docx') {
   return selection.canceled ? undefined : selection.filePath
 }
 
-export async function exportWord(input: Resume): Promise<boolean> {
+export async function exportWord(input: Resume, paper: PaperSize = 'Letter'): Promise<boolean> {
   const resume = resumeSchema.parse(input)
   const filePath = await exportPath(resume, 'docx')
   if (!filePath) return false
   const { renderResumeWord } = await import('./word')
-  await writeFile(filePath, await renderResumeWord(resume))
+  await writeFile(filePath, await renderResumeWord(resume, paper))
   return true
 }
 
-export async function exportResume(input: Resume): Promise<boolean> {
+export async function exportResume(input: Resume, paper: PaperSize = 'Letter'): Promise<boolean> {
   const resume = resumeSchema.parse(input)
   const filePath = await exportPath(resume, 'pdf')
   if (!filePath) return false
+  await writeFile(filePath, await resumePdf(resume, paper))
+  return true
+}
 
+export async function resumePdf(resume: Resume, paper: PaperSize = 'Letter'): Promise<Uint8Array> {
   const printWindow = new BrowserWindow({
     show: false,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false }
   })
   try {
-    const document = Buffer.from(renderResumeHtml(resume)).toString('base64')
+    const document = Buffer.from(renderResumeHtml(resume, paper)).toString('base64')
     await printWindow.loadURL(`data:text/html;charset=utf-8;base64,${document}`)
-    const pdf = await printWindow.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true })
-    await writeFile(filePath, pdf)
-    return true
+    return await printWindow.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true })
   } finally {
     if (!printWindow.isDestroyed()) printWindow.destroy()
   }

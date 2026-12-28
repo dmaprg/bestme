@@ -53,6 +53,11 @@ export function defaultAiProfiles(legacy: AiConfig = defaultAiConfig): AiProfile
 
 const apiKeySchema = z.string().trim().max(4096)
 export const resumeLanguageSchema = z.enum(['en', 'zh', 'es', 'ja', 'ar', 'fr', 'de'])
+export const paperSizeSchema = z.enum(['Letter', 'A4', 'B5', 'A5', 'Legal'])
+export type PaperSize = z.infer<typeof paperSizeSchema>
+export const paperDimensions: Record<PaperSize, [number, number]> = {
+  Letter: [215.9, 279.4], A4: [210, 297], B5: [176, 250], A5: [148, 210], Legal: [215.9, 355.6]
+}
 export const linkedInPrefix = 'https://www.linkedin.com/in/'
 export const profileChoices = {
   suffix: ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'],
@@ -89,6 +94,7 @@ export const settingsInputSchema = z.object({
   personalProfile: personalProfileSchema.optional(),
   resumeLanguage: resumeLanguageSchema.optional(),
   matchLanguage: resumeLanguageSchema.optional(),
+  paperSize: paperSizeSchema.optional(),
   ai: aiConfigSchema,
   aiProfiles: aiProfilesSchema.optional(),
   apiKey: apiKeySchema.optional(),

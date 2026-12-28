@@ -4,11 +4,10 @@ import {
   type IParagraphOptions, type IRunPropertiesOptions, type ITableCellOptions
 } from 'docx'
 import { resumeLabels, usesPortrait, type Resume } from '../../core/resume'
+import { paperDimensions, type PaperSize } from '../../core/settings'
 
 // Word uses twips for page geometry, half-points for type and eighth-points for rules.
-const letter = { width: 12240, height: 15840 }
 const margin = { top: 850, bottom: 850, left: 964, right: 964 }
-const width = letter.width - margin.left - margin.right
 const ink = '172033'
 const muted = '46536B'
 const white = 'FFFFFF'
@@ -124,7 +123,7 @@ type Column = ITableCellOptions & { twips: number }
 function columns(cells: Column[]) {
   return new Table({
     layout: TableLayoutType.FIXED, borders: TableBorders.NONE,
-    width: { size: width, type: WidthType.DXA }, columnWidths: cells.map(cell => cell.twips),
+    width: { size: cells.reduce((sum, cell) => sum + cell.twips, 0), type: WidthType.DXA }, columnWidths: cells.map(cell => cell.twips),
     margins: { left: 0, right: 0, top: 0, bottom: 0 },
     rows: [new TableRow({
       children: cells.map(({ twips, ...cell }) => new TableCell({
@@ -134,7 +133,7 @@ function columns(cells: Column[]) {
   })
 }
 
-function header(resume: Resume, theme: Theme): Table[] {
+function header(resume: Resume, theme: Theme, width: number): Table[] {
   const { template } = resume
   const lines: Paragraph[] = []
   function line(value: string, style: IRunPropertiesOptions) {
@@ -193,7 +192,7 @@ function entry(title: string, org: string, dates: { startDate: string; endDate: 
   return lines
 }
 
-function body(resume: Resume, theme: Theme): (Paragraph | Table)[] {
+function body(resume: Resume, theme: Theme, width: number): (Paragraph | Table)[] {
   const { template: t } = resume
   const words = resumeLabels[resume.language]
   const labels = [words.summary, words.skills, words.experience, words.education]
@@ -281,7 +280,7 @@ function body(resume: Resume, theme: Theme): (Paragraph | Table)[] {
   return [columns(t === 'grove' ? cells.reverse() : cells)]
 }
 
-export function renderResumeWord(resume: Resume): Promise<Buffer> {
+export function renderResumeWord(resume: Resume, paper: PaperSize = 'Letter'): Promise<Buffer> {
   const layout = resume.pdfLayout
   const theme: Theme = layout ? {
     serif: layout.serif, align: layout.align, name: { size: layout.nameSize * 2, color: layout.accent },
@@ -294,7 +293,9 @@ export function renderResumeWord(resume: Resume): Promise<Buffer> {
     language: { value: { en: 'en-US', zh: 'zh-CN', es: 'es-ES', ja: 'ja-JP', ar: 'ar-SA', fr: 'fr-FR', de: 'de-DE' }[resume.language],
       eastAsia: resume.language === 'ja' ? 'ja-JP' : 'zh-CN' }
   }
-  const children = [...header(resume, theme), ...body(resume, theme)]
+  const [pageWidth, pageHeight] = paperDimensions[paper].map(mm => Math.round(mm * 1440 / 25.4))
+  const width = pageWidth - margin.left - margin.right
+  const children = [...header(resume, theme, width), ...body(resume, theme, width)]
   return Packer.toBuffer(new Document({
     creator: 'BestMe',
     styles: {
@@ -305,7 +306,7 @@ export function renderResumeWord(resume: Resume): Promise<Buffer> {
       }
     },
     sections: [{
-      properties: { page: { size: letter, margin } },
+      properties: { page: { size: { width: pageWidth, height: pageHeight }, margin } },
       children: children.length ? children : [new Paragraph('')]
     }]
   }))

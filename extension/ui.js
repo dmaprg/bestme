@@ -33,15 +33,16 @@ const labels = {
   openFrame: ['Open embedded posting, then extract again', '打开内嵌职位后再次提取'],
   ambiguous: ['Open one job or its embedded frame in a new tab, or select the job text and reopen BestMe.', '请单独打开具体职位或在新标签页打开其内嵌页面，或选中职位正文后重新打开扩展。'],
   select: [
-    'Select 20–60,000 visible job characters outside forms on Indeed, LinkedIn, Glassdoor, Greenhouse or Lever, then reopen BestMe.',
-    '在 Indeed、LinkedIn、Glassdoor、Greenhouse 或 Lever 职位页的表单外选中 20–60,000 个字符的可见职位描述，再打开 BestMe。'
+    'Wait for the job to load, then extract it. You can also select the description on supported sites before opening BestMe.',
+    '等待职位加载完成后点击提取。支持的网站也可先选中正文再打开扩展。'
   ],
   review: ['Review the title and selected text, then copy the job.', '核对职位名称和选中文字，然后复制职位。'],
   title: ['Job title', '职位名称'],
   description: ['Job description', '职位描述'],
   copy: ['Copy job to clipboard', '复制职位到剪贴板'],
   copied: ['Copied. Click Paste job in Match a role or Job Monitor.', '已复制。请在职位匹配或职位监控中点击「粘贴职位」。'],
-  failed: ['Could not copy. Check clipboard permissions and try again.', '复制失败，请检查剪贴板权限后重试。'],
+  failed: ['Job extracted. Automatic copy failed. Press Ctrl+C / ⌘C to copy the selected BestMe data below.', '已提取职位，自动复制失败。请按 Ctrl+C / ⌘C 复制下方已选中的 BestMe 数据。'],
+  extractError: ['Cannot read this tab. Refresh the posting and reopen BestMe.', '无法读取此标签页，请刷新职位页后重新打开 BestMe。'],
   on: ['Automatic mode: Greenhouse and Lever only', '自动模式仅限 Greenhouse 和 Lever'],
   off: ['Automatic mode is off · Click to fill', '自动模式已关闭 · 可点击填写']
 }
@@ -183,9 +184,27 @@ async function popup(profile) {
   }
   if (job) display()
   const extract = $('#extract')
+  const manualCopy = $('#manual-copy')
+  async function copyJob() {
+    const payload = 'BestMe-Job: ' + JSON.stringify(job)
+    manualCopy.hidden = true
+    try {
+      await navigator.clipboard.writeText(payload)
+      $('#hint').dataset.label = 'copied'
+    } catch {
+      $('#hint').dataset.label = 'failed'
+      manualCopy.value = payload
+      manualCopy.hidden = false
+      manualCopy.focus()
+      manualCopy.select()
+    }
+    translate()
+  }
   extract.disabled = false
   extract.onclick = async () => {
     extract.disabled = true
+    manualCopy.hidden = true
+    $('#export').hidden = true
     $('#open-frame').hidden = true
     try {
       const [frame] = await chrome.scripting.executeScript({
@@ -199,26 +218,21 @@ async function popup(profile) {
       else {
         job = frame.result
         display()
-        $('#export').requestSubmit()
+        await copyJob()
       }
     } catch {
-      $('#hint').dataset.label = 'blocked'
+      $('#hint').dataset.label = 'extractError'
     } finally {
       extract.disabled = false
       translate()
+      if (manualCopy.hidden) $('#hint').scrollIntoView({ block: 'nearest' })
     }
   }
   $('#export').onsubmit = async event => {
     event.preventDefault()
     job.title = $('#title').value.trim()
     if (!job.title) return $('#title').focus()
-    try {
-      await navigator.clipboard.writeText('BestMe-Job: ' + JSON.stringify(job))
-      $('#hint').dataset.label = 'copied'
-    } catch {
-      $('#hint').dataset.label = 'failed'
-    }
-    translate()
+    await copyJob()
   }
 }
 

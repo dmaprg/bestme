@@ -71,31 +71,40 @@ function extractPosting(expectedUrl) {
     }
     return lines.map(line => line.value).join('\n')
   }
-  const bodySelector = '[data-automation-id="jobPostingDescription"],.job__description,.job-description,.jobDescription,#jobDescriptionText,#job-description,[itemprop="description"],.jobs-description__content,.jobs-description-content__text,[data-test="jobDescriptionContent"]'
+  const bodySelector = '[data-automation-id="jobPostingDescription"],.job__description,.job-description,.jobDescription,#jobDescriptionText,#job-description,[itemprop="description"],.jobs-description__content,.jobs-description-content__text,[data-test="jobDescriptionContent"],.careers-listing-details__body,#RoleDetails .dangerousHtmlContent'
   const titleSelector = '[data-automation-id="jobPostingHeader"],.posting-headline h2,.app-title,.job__title h1,.job-title,.jobs-unified-top-card__job-title,.job-details-jobs-unified-top-card__job-title,[itemprop="title"]'
   const jobs = []
   function scan(doc) {
+    // Cookie and privacy banners are dialogs too, but not posting containers.
     const dialogs = all(doc, 'dialog[open],[role=dialog],[aria-modal=true]')
+      .filter(node => all(node, bodySelector).length)
     if (dialogs.length > 1) return
     const root = dialogs[0] || doc
-    const url = doc.location.origin + doc.location.pathname
+    const source = new URL(doc.location.href)
+    const pid = source.searchParams.get('pid')
+    const keepPid = source.origin === 'https://jobs.nvidia.com' && source.pathname === '/careers/job' && /^\d{1,20}$/.test(pid)
+    const url = source.origin + source.pathname + (keepPid ? `?pid=${pid}` : '')
     const greenhouse = /^(boards|job-boards(?:\.eu)?)\.greenhouse\.io$/.test(doc.location.hostname)
     const lever = /^jobs\.(eu\.)?lever\.co$/.test(doc.location.hostname)
-    const selector = lever ? '.posting-page .content .section-wrapper, .posting-page .posting-description, .posting-page .content > .section' :
+    const selector = lever ? '.posting-page .content .section-wrapper:not(.accent-section), .posting-page .posting-description, .posting-page .content > .section' :
       greenhouse ? `${bodySelector},#content` : bodySelector
     let bodies = all(root, selector)
     if (lever && !bodies.length) bodies = all(root, '.posting-page .content, .posting-description')
     bodies = bodies.filter(node => !bodies.some(other => other !== node && other.contains(node)))
-    if (bodies.length > 1 && !lever) return
+    const stripe = source.hostname === 'stripe.com' && /^\/(?:careers|jobs)\/listing\/[^/]+\/\d+\/?$/.test(source.pathname)
+      && all(root, 'h1.careers-detail-hero__title').length === 1
+    if (bodies.length > 1 && !lever && !(stripe && bodies.every(node => node.matches('.careers-listing-details__body')))) return
     const first = selector => all(root, selector)[0]?.innerText.trim()
-    const headings = all(root, titleSelector)
+    const headings = all(root, stripe ? 'h1.careers-detail-hero__title'
+      : source.hostname === 'careers.walmart.com' ? '#RoleDetails h1' : titleSelector)
     const titles = headings.length ? headings : all(root, dialogs.length ? 'h1,h2' : 'h1').filter(h => !bodies.some(body => body.contains(h)))
     const title = titles.length === 1 ? titles[0].innerText.trim() : ''
     const description = bodies.map(text).join('\n').trim()
     if (description.length >= 20 && description.length <= 60000 && title && title.length <= 250) {
-      jobs.push({ title, description, url,
-        company: first('[itemprop=hiringOrganization],.job-company,.company-name')?.slice(0, 150),
-        location: first('[data-automation-id=locations],.posting-categories .location,.job__location,.job-location')?.slice(0, 150) })
+      const company = first('[itemprop=hiringOrganization],.job-company,.company-name')?.slice(0, 150)
+        || (source.hostname === 'careers.walmart.com' ? 'Walmart' : source.hostname === 'stripe.com' ? 'Stripe' : '')
+      const location = first('[data-automation-id=locations],.posting-categories .location,.job__location,.job-location')?.slice(0, 150)
+      jobs.push({ title, description, url, ...(company && { company }), ...(location && { location }) })
     } else if (!bodies.length && !dialogs.length && !doc.querySelector('input[type=password]')) {
       const postings = []
       for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
@@ -120,8 +129,8 @@ function extractPosting(expectedUrl) {
         const page = normalize(doc.body.innerText)
         if (item.title.trim() && item.title.length <= 250 && page.includes(normalize(item.title)) &&
             description.length >= 20 && description.length <= 60000 && page.includes(normalize(description).slice(0, 60))) {
-          jobs.push({ title: item.title, description, url,
-            company: typeof item.hiringOrganization?.name === 'string' ? item.hiringOrganization.name.slice(0, 150) : undefined })
+          const company = item.hiringOrganization?.name
+          jobs.push({ title: item.title, description, url, ...(typeof company === 'string' && { company: company.slice(0, 150) }) })
         }
       }
     }

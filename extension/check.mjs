@@ -198,6 +198,34 @@ try {
   await page.click('#extract')
   await page.waitForSelector('#hint[data-label=ambiguous]')
   assert.equal(await page.evaluate(() => window.copied), null)
+  html = `<div role="dialog">Privacy notice</div><div id="RoleDetails"><h1>Process Engineer</h1>
+    <div class="dangerousHtmlContent"><h2>Position Summary</h2><p>${job}</p></div></div>`
+  await page.goto('https://careers.walmart.com/us/en/jobs/R-2561862')
+  await ui('popup', data)
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: async () => { throw new Error('Clipboard unavailable') } }
+  }))
+  await page.click('#extract')
+  await page.waitForSelector('#hint[data-label=failed]')
+  const fallback = page.locator('#manual-copy')
+  assert.match(await fallback.inputValue(), /^BestMe-Job: .*Process Engineer.*Position Summary/)
+  assert(await fallback.evaluate(node => node.selectionStart === 0 && node.selectionEnd === node.value.length))
+  html = `<div role="dialog">Cookie choices</div><div class="posting-page"><div class="content">
+    <div class="section-wrapper accent-section"><div class="posting-headline"><h2>Developer</h2></div></div>
+    <div class="section-wrapper"><p>${job}</p></div></div></div>`
+  await page.goto('https://jobs.lever.co/example/role')
+  await ui('popup', data)
+  assert.equal(await page.evaluate(() => extractPosting(location.href)?.description), job)
+  html = `<h1 class="careers-detail-hero__title">AI Engineer</h1>
+    <section class="careers-listing-details__body">${job}</section>
+    <section class="careers-listing-details__body">Required experience</section>`
+  await page.goto('https://stripe.com/careers/listing/ai-engineer/8144196?gh_jid=8144196')
+  await ui('popup', data)
+  assert.equal(await page.evaluate(() => extractPosting(location.href)?.description), `${job}\nRequired experience`)
+  html = `<h1>Developer</h1><div class="job-description">${job}</div>`
+  await page.goto('https://jobs.nvidia.com/careers/job?pid=893398806259&tracking=discard#top')
+  await page.addScriptTag({ path: file('selection.js') })
+  assert.equal(await page.evaluate(() => extractPosting(location.href)?.url), 'https://jobs.nvidia.com/careers/job?pid=893398806259')
   html = `<h1>Developer</h1><article>${job}</article><script type="application/ld+json">${JSON.stringify({
     '@graph': [{ '@type': 'JobPosting', title: 'Developer', description: `<p>${job}</p>` }]
   })}</script>`

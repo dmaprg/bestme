@@ -16,7 +16,11 @@
 
 **隐私**：答案只保存在此浏览器的扩展本地存储，不同步，不额外加密。开启后所有受支持的雇主页面（含已打开页面）均可在提交前读取已填内容。取消勾选并保存可停用，或选择“删除答案”；均不会撤回已填入网站的内容。桌面应用和浏览器答案相互独立。
 
+**1.3.1 更新**：重新加载扩展、确认写入剪贴板权限后刷新职位页。若自动复制失败，请在弹窗选中的 BestMe 数据上按 Ctrl+C，再回到软件粘贴职位。不会读取系统剪贴板。NVIDIA 职位链接保留纯数字 `pid` 用于定位职位，其他查询参数和片段移除。
+
 ## English
+
+**1.3.1**: Reload BestMe, allow clipboard writing and refresh existing job tabs. If automatic copy is unavailable, press Ctrl+C or ⌘C on the selected BestMe data in the popup. The extension does not request clipboard read access. NVIDIA job links retain only the numeric posting ID.
 
 1. In `chrome://extensions` or `edge://extensions`, enable Developer mode → Load unpacked → choose this `extension` directory. No build required. Reload existing job tabs after installing or updating. Switch language in either the popup or options.
 2. On a supported public listing, select visible job text **outside the form** (20–60,000 characters). Open the extension, check the title and text, and click **Copy job to clipboard**. In BestMe → **Match a role**, paste with Ctrl+V (⌘V on macOS). Check the imported job before evaluating. Copying replaces your clipboard and may leave a copy in OS clipboard history. BestMe does not poll the clipboard.

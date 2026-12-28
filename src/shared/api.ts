@@ -37,6 +37,7 @@ export interface BestMeApi {
   saveResume(input: { resumeId?: string; resume: Resume }): Promise<ResumeVersion>
   importResume(): Promise<Resume | null>
   exportResume(resume: Resume): Promise<boolean>
+  previewResume(resume: Resume): Promise<Uint8Array>
   exportWord(resume: Resume): Promise<boolean>
   renameResumeVersion(id: string, displayName: string): Promise<void>
   deleteResumeVersion(id: string): Promise<void>
@@ -66,7 +67,7 @@ export interface BestMeApi {
 
 export const methods = [
   'getSettings', 'saveSettings', 'copyProfile', 'readJobClipboard', 'checkAi', 'openCopilotLogin', 'checkBraveSearch',
-  'listResumes', 'saveResume', 'importResume', 'exportResume', 'exportWord', 'renameResumeVersion', 'deleteResumeVersion',
+  'listResumes', 'saveResume', 'importResume', 'previewResume', 'exportResume', 'exportWord', 'renameResumeVersion', 'deleteResumeVersion',
   'listPdfTemplates', 'importPdfTemplate', 'savePdfTemplate', 'listPhotos', 'savePhotos',
   'draftMatch', 'saveMatch', 'matchHistory', 'openMatch', 'deleteMatches',
   'suggestResume', 'suggestSkills', 'importJob', 'verifyPosting', 'match', 'findLearning', 'listSources', 'saveSources', 'listSearches',
