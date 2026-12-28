@@ -7,6 +7,9 @@ body { max-width: 680px; margin: auto; padding: 24px; }
 #continue { width: 100%; margin-top: 8px; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 header { display: flex; align-items: center; justify-content: space-between; color: #006250; }
+header strong { display: flex; align-items: center; gap: 8px; }
+#language { width: auto; margin: 0; }
+#site { direction: ltr; }
 h1 { font-size: 1.45rem; margin-bottom: 0; }
 h2 { font-size: 1.15rem; grid-column: 1/-1; margin-bottom: 0; }
 p { color: #40575e; }

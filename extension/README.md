@@ -1,6 +1,6 @@
 # BestMe · Chrome / Edge (Manifest V3)
 
-**安装**：在 `chrome://extensions` 或 `edge://extensions` 开启开发者模式，选择“加载已解压的扩展程序”，选择本 `extension` 文件夹。无需构建。安装或更新后刷新已打开的职位页面。弹窗和设置页均可切换中英文。
+**安装**：在 `chrome://extensions` 或 `edge://extensions` 开启开发者模式，选择“加载已解压的扩展程序”，选择本 `extension` 文件夹。无需构建。安装或更新后刷新已打开的职位页面。1.3.3 使用桌面版图标。弹窗和设置页共享语言选择：英语、中文、西班牙语、日语、阿拉伯语、法语、德语。
 
 **复制职位**：打开具体职位，点击扩展的「提取并复制当前职位」。可识别部分 HTTPS 页面中的独立详情、弹窗及与页面内容相符的职位元数据，不要求网址随职位变化。跨域嵌入页可能需要点击链接单独打开再提取。无法确定时可用下列选文导出方式。到 BestMe「职位匹配」或「职位监控 → 官网职位核验」点击「粘贴职位」，匹配页也支持 Ctrl+V。核对标题、正文和雇主后再分析或验证。复制会覆盖剪贴板，应用不会轮询。
 
@@ -12,7 +12,7 @@
 
 **选文导出**：在下方列出的职位页选中表单外的职位描述（20–60,000 字符），打开扩展，核对或补充标题后点击「复制职位到剪贴板」。导出网址移除查询参数和片段；如职位编号在参数中，网址可能无法重新定位到原职位。
 
-**自动填写（仅 Greenhouse 和 Lever）**：在“申请表答案”逐项填写，勾选同意后保存一次即可。默认关闭。性别、退伍军人身份等均无默认值，不从姓名或简历推断。可选答案通过下拉框选择，留空跳过。动态出现的字段也会检查。无法识别的控件、附件、声明、验证和最终提交均由用户操作。请逐项核对。
+**自动填写（1.3.3）**：默认关闭。升级保留答案，但不会把旧版 Greenhouse 和 Lever 授权自动扩展到其他网站。需在“申请表答案”勾选同意、保存并在浏览器中允许访问所有 HTTPS 网站。拒绝授权仍可点击填写。只在可识别的求职申请表中填写匹配的空白原生控件，包括 Greenhouse、Lever、Workday 和雇主官网；检查已打开页面和动态出现的字段。不会点击按钮或继续下一步。性别、退伍军人身份等均无默认值，不从姓名或简历推断。留空跳过。无法识别的控件、附件、声明、验证和最终提交均由用户操作。请逐项核对。
 
 **隐私**：答案只保存在此浏览器的扩展本地存储，不同步，不额外加密。开启后所有受支持的雇主页面（含已打开页面）均可在提交前读取已填内容。取消勾选并保存可停用，或选择“删除答案”；均不会撤回已填入网站的内容。桌面应用和浏览器答案相互独立。
 
@@ -28,7 +28,7 @@
 3. In BestMe **Settings → Profile**, save your details, then click **Copy profile for extension**. Paste in **Application answers**, review the imported fields and save. Contact, address and optional answers are copied, including sensitive selections. Repeat to update. Clipboard history may retain this information. Blank means skip.
 4. For Workday and other HTTPS employer application pages, verify the origin shown in the popup, then click **Fill current page** on each step. No automatic mode required. The extension recognizes common Workday controls, visible standard inputs, native selects, radio groups and some explicitly linked listboxes. Review all fields yourself. Embedded frames, unsupported widgets, attachments, attestations, verification, navigation and final submission remain manual.
 5. **Fill & continue** can also choose recognized Yes/No buttons and advance unambiguous same-URL steps. Stop on the page or restart after navigation. Limited to eight advances or 90 seconds. Review and submit manually.
-6. Optional automatic filling on Greenhouse and Lever only is **off by default**. Check the consent box and save to enable it on matching open tabs and subsequent applications, including dynamically added standard controls.
+6. **1.3.3** uses the desktop icon and shares one popup/options language setting (English, Chinese, Spanish, Japanese, Arabic, French and German). Automatic filling is **off by default**, even after upgrading from Greenhouse/Lever-only consent. Your saved answers remain available. To opt in, check the consent box, save and allow browser access to all HTTPS sites. Refusing access leaves manual filling available. Only recognized job applications are eligible, including Greenhouse, Lever, Workday and HTTPS employer sites. Open tabs and newly added standard controls are checked. No button clicks, navigation or submission in automatic mode. Leave unknown or sensitive answers blank to skip.
 
 **1.3.2**：Lever 职位正文提取会排除申请按钮和独立的申请链接，保留正文中的普通链接文字。
 **1.3.2**: Lever extraction skips application controls and standalone Apply links while retaining ordinary link text in the description.
@@ -37,18 +37,16 @@ Answers are stored in this browser profile's `chrome.storage.local`, not synced 
 
 ## Scope · 支持范围
 
-**Selection + optional autofill · 选文及可选自动填写**
+**Supported selection URLs · 支持选文导出的网址**
 
 - `https://job-boards.greenhouse.io/{board}/jobs/{number}` (also `job-boards.eu.greenhouse.io`, `boards.greenhouse.io`)
 - `https://jobs.lever.co/{board}/{uuid}` and `/apply` (also `jobs.eu.lever.co`)
-
-**Selection without automatic filling · 选文导出，不在后台填写**
 
 - Indeed (`indeed.com`, including `www` and two-letter subdomains): `/viewjob?jk=…`, `/m/viewjob?jk=…`, `/jobs?vjk=…`
 - LinkedIn (`linkedin.com`, including `www` and two-letter subdomains): `/jobs/view/{id or slug-id}`, `/jobs/search/` and `/jobs/collections/{name}/` with `currentJobId`
 - Glassdoor (`glassdoor.com`, `.ca`, `.co.uk`, with or without `www`): `/job-listing/….htm`, `/Job/….htm?jl=…`, `/partner/jobListing.htm?jobListingId=…`
 
-Opening the popup grants temporary `activeTab` access. `scripting` reads selected text on the listed job pages or fills a recognized application on an HTTPS site only when you request it. Top-level pages only. Static content scripts are limited to Greenhouse and Lever. The `storage` permission keeps settings local.
+Opening the toolbar popup grants temporary `activeTab` access. `scripting` reads selected text on the listed job pages or fills an application on request. Automatic mode separately requests optional `https://*/*` access and dynamically registers a top-level script to recognize applications. The browser permission covers every HTTPS site; form recognition is a heuristic, not employer verification. Only enable it if comfortable with that risk. Disabling or deleting answers unregisters the script and releases site access. `storage` keeps settings local.
 
 **Clipboard format · 剪贴板格式** — `BestMe-Job: ` followed by JSON, `{ "title": "Engineer", "description": "Selected job text here.", "url": "https://job-boards.greenhouse.io/example/jobs/123" }`. Trimmed title 1–250, trimmed description 20–60,000 (UTF-16 code units). URL retains only HTTPS origin and pathname, excluding credentials, query and fragment. Links relying on query parameters for a job ID may not reopen the exact listing. No answers, company or location fields are exported.
 
@@ -59,6 +57,7 @@ With the repository's Playwright and Chromium installed, run `node .\extension\c
 ```powershell
 $env:BROWSER_CHANNEL = 'msedge'
 node .\extension\check.mjs
+node .\extension\check-mv3.mjs
 ```
 
-Synthetic fixtures intercept browser requests and stub extension and clipboard APIs. These checks exercise the options, application scripts, popup and clipboard format, not live sites or extension installation.
+`check.mjs` uses intercepted fixtures and stubbed extension and clipboard APIs. `check-mv3.mjs` loads a disposable unpacked test copy in a fresh browser profile with access only to the intercepted `employer.example` fixture. It exercises real storage, popup, dynamic registration and isolated-world injection, not live sites or native permission prompts. Manually check the toolbar gesture and approve/deny prompts in an installed browser.

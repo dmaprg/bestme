@@ -1,5 +1,5 @@
 // Serialized by chrome.scripting; keep helpers inside the function.
-async function fillApplication(expectedUrl, fields, answers, advance = false, zh = false, remembered) {
+async function fillApplication(expectedUrl, fields, answers, advance = false, messages, remembered) {
   if (location.href !== expectedUrl || location.protocol !== 'https:') return null
   const automatic = !!remembered
   if (automatic && globalThis.bestMeFlow) return 0
@@ -7,7 +7,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, zh
   const touched = remembered || new WeakSet()
   const clickedQuestions = new Set()
   const normalize = text => text.trim().replace(/\s+/g, ' ').toLowerCase()
-  const canonical = text => normalize(text).replace(/[\s*:?：？]+$/, '').replace(/\s*\(required\)$/, '')
+  const canonical = text => normalize(text).replace(/[\s*✱∗＊:?：？]+$/, '').replace(/\s*\((required|optional)\)$/, '')
     .replace(/\bu\.?s\.?a?\.?(?=\s|$)/g, 'united states').replace(/,/g, '')
   const questions = new Map(Object.entries(fields).flatMap(([key, labels]) =>
     labels.map(label => [canonical(label), key])))
@@ -91,8 +91,9 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, zh
         control.getAttribute('aria-label') || labelled(control)
     if (label) return questions.get(canonical(label))
     if (grouped) return
-    const automation = control.dataset.automationId || container?.dataset.automationId.slice(10)
-    if (Object.hasOwn(workday, automation)) return workday[automation]
+    for (const automation of [control.dataset.automationId, container?.dataset.automationId.slice(10), control.id]) {
+      if (Object.hasOwn(workday, automation)) return workday[automation]
+    }
     if (Object.hasOwn(hints, control.autocomplete)) return hints[control.autocomplete]
     const name = (control.name || control.id).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ')
     return questions.get(canonical(name))
@@ -100,6 +101,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, zh
 
   function eligible(control) {
     if (touched.has(control) || (automatic && control === document.activeElement) ||
+        control.matches('[aria-readonly=true], :is(input,select,button)[role]:not([role=textbox], [role=radio], [role=button], [role=combobox])') ||
         control.matches(':disabled, [readonly], [multiple], [list]') ||
         control.closest('[hidden], [inert], [aria-hidden=true], [aria-disabled=true]') ||
         !control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false
@@ -168,19 +170,37 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, zh
   }
 
   function applications() {
-    const known = [...document.querySelectorAll('form#application_form, form#application-form')]
-    if (automatic && !known.length) return []
-    const scope = known.length ? known : [...document.querySelectorAll(
-      '[data-automation-id="jobApplicationPage"], [data-automation-id="jobApplication"], [data-automation-id="applyFlowPage"]')]
-    const forms = scope.length ? scope : [...document.querySelectorAll('form, [role=form]')]
-    if (!scope.length && document.querySelector('[data-automation-id^="formField-"] :is(input,select,button):not(form *)')) forms.push(document.body)
+    const workdayPage = '[data-automation-id="jobApplicationPage"], [data-automation-id="jobApplication"], [data-automation-id="applyFlowPage"]'
+    const workdayField = '[data-automation-id^="formField-"]'
+    const forms = [...document.querySelectorAll('form, [role=form]')]
+    for (const page of document.querySelectorAll(workdayPage)) {
+      if (!page.closest('form, [role=form]') && !page.querySelector('form, [role=form]')) forms.push(page)
+    }
+    const path = location.pathname
+    const applyPath = /\/(?:apply|job[-_]application|applications?)(?:\/|$)/i.test(path)
+    const jobPath = /\/(?:jobs?|careers?|recruiting|positions?)(?:\/|$)/i.test(path)
+    const greenhouse = /^(boards|job-boards(?:\.eu)?)\.greenhouse\.io$/.test(location.hostname) &&
+      /\/jobs\/\d+\/?$|^\/embed\/job_app\/?$/.test(path)
+    const lever = /^jobs\.(eu\.)?lever\.co$/.test(location.hostname) && /^\/[\w-]+\/[\w-]+(?:\/apply)?\/?$/.test(path)
+    if (automatic && /\/(?:account|login|sign[-_]?in|checkout|payment|subscribe)(?:\/|$)/i.test(path)) return []
+    if (applyPath && document.querySelector(`${workdayField} :is(input,select,button):not(form *)`) &&
+        !document.querySelector(workdayPage)) forms.push(document.body)
     return forms.filter(form => {
+      const identity = [form.id, form.className, form.getAttribute('aria-label'), form.getAttribute('name'),
+        form.getAttribute('action'), form.querySelector('legend,h1,h2')?.textContent,
+        form.querySelector('button[type=submit],button:not([type])')?.textContent,
+        form.querySelector('input[type=submit]')?.value].join(' ')
       if (form.querySelector('input[type=password], input[autocomplete^="cc-"], input[autocomplete=one-time-code]') ||
-          /newsletter|subscribe|login|sign[-_ ]?in|checkout|payment|contact[-_ ]?us/i.test(`${form.id} ${form.getAttribute('name') || ''}`)) return false
-      return scope.length || form.querySelector('[data-automation-id^="formField-"], input[type=file][name*="resume" i], input[name*="linkedin" i]') ||
-        /applic(ation|ant)|apply|career|recruit|candidate|job[-_ ]?form|求职|应聘/i.test(
-          [form.id, form.getAttribute('aria-label'), form.getAttribute('name'), form.querySelector('legend,h1,h2')?.textContent,
-            form.querySelector('button[type=submit]')?.textContent, forms.length === 1 ? location.pathname + ' ' + document.title : ''].join(' '))
+          /newsletter|subscribe|login|sign[-_ ]?(in|up)|checkout|payment|contact[-_ ]?us|job[-_ ]?alert|search/i.test(identity)) return false
+      if (form.matches(workdayPage) || form === document.body) return true
+      const applicant = form.querySelector(`${workdayField}, input[type=file]:is([name*="resume" i],[id*="resume" i],[name="cv" i]), .application-question, input[name*="linkedin" i]`)
+      const explicit = /job[-_ ]?(?:application|form)|apply (?:now|for (?:this|the) (?:job|position))|submit[-_ ]?application|求职|应聘/i.test(identity)
+      const application = /applic(ation|ant)|apply|candidate/i.test(identity)
+      const context = applyPath || greenhouse || lever || form.closest(workdayPage) || /job application|apply for this job/i.test(document.title)
+      if (!automatic) return explicit || application || applicant || ((context || jobPath) && forms.length === 1)
+      return explicit || ((application || applicant) && (context || jobPath)) ||
+        (context && form.querySelector('input:is([autocomplete=given-name], [name=first_name], [id=first_name], [name=firstName])') &&
+          form.querySelector('input:is([type=email], [name=email], [autocomplete=email], [id=email])'))
     })
   }
 
@@ -211,7 +231,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, zh
         fillRadio(control, form, key, answer)
         continue
       }
-      if (!select && control.matches('[role=combobox]')) continue
+      if (!select && control.matches('[role=combobox], [aria-autocomplete], [aria-haspopup]')) continue
       let value = answer
       if (select) {
         const matches = [...control.options].filter(option =>
@@ -281,7 +301,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, zh
   const stop = document.createElement('button')
   stop.type = 'button'
   stop.style.cssText = 'background:#006250;color:white;padding:12px;border:2px solid white;border-radius:8px;cursor:pointer;font:16px system-ui'
-  stop.textContent = zh ? 'BestMe · 停止填写并继续' : 'BestMe · Stop fill & continue'
+  stop.textContent = messages.stop
   panel.append(stop)
   document.body.append(host)
   const events = new AbortController()
@@ -290,7 +310,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, zh
     stopped = true
     events.abort()
     delete globalThis.bestMeFlow
-    stop.textContent = zh ? 'BestMe 已停止 · 请手动核对 ×' : 'BestMe stopped · Review manually ×'
+    stop.textContent = messages.stopped
     stop.onclick = () => host.remove()
     setTimeout(() => host.remove(), 8000)
   }

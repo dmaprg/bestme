@@ -1,6 +1,27 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { emptyResume, galleryTemplates, parseResumeText, previewField, previewLink, renderResumeHtml, renderResumePreview, resumeSchema, resumeTemplates, usesPortrait, withProfile } from '../src/core/resume'
+import { parseRevision, revisionFields, type Revision } from '../src/core/resumeRevision'
+
+it('keeps AI revisions scoped to prose and to the correct employment entry', () => {
+  const job = { role: '', startDate: '', endDate: '', location: '', company: 'Private', highlights: ['Built', 'tools'] }
+  const resume = { ...emptyResume(), email: 'private@example.org', sourceText: 'Private', experience: [job, { ...job }] }
+  const fields = revisionFields(resume, 'Experience')
+  expect(fields.map(({ text }) => text)).toEqual(['Built\ntools', 'Built\ntools'])
+  fields[1].set('Built tools')
+  expect(resume.experience.map(item => item.highlights)).toEqual([['Built', 'tools'], ['Built tools']])
+})
+
+it('rejects unsupported changes to metrics, indices and repeated edit targets', () => {
+  const request: Revision = { section: 'Profile', mode: 'optimize', fields: [
+    { label: 'Professional summary', text: 'Managed 3 teams' }, { label: 'Skills', text: 'Python' }
+  ] }
+  const valid = { index: 0, text: 'Managed 3 teams.' }
+  expect(parseRevision(request, { changes: [valid] })).toEqual([valid])
+  for (const changes of [[valid, valid], [{ index: 2, text: 'Other' }], [{ index: 0, text: 'Managed 30 teams' }]]) {
+    expect(() => parseRevision(request, { changes })).toThrow()
+  }
+})
 
 it('repairs wrapped sentences without joining independent bullets or replacing the original', () => {
   const raw = 'Sam Green\nSummary\nDesigned tools for\nCloud teams.\nExperience\nEngineer\n2020 - Present\n• Built services\nacross regions.\n• Maintained CI.'

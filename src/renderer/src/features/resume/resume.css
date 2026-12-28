@@ -61,6 +61,10 @@
   pointer-events: none;
 }
 .studio-dialog.template-zoom { width: min(92vw, 820px); max-height: 94vh; padding: 0; background: #edf1ec; }
+.studio-dialog.revision-review { width: min(90vw, 760px); max-height: 85vh; overflow: auto; }
+.revision-review :is(del, ins) { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; font-weight: 400; text-decoration: none; }
+.revision-review del { background: #fff0ed; }
+.revision-review ins { background: #e8f7ef; }
 .template-zoom > .zoom-page { padding: 0 12px 12px; }
 .zoom-controls { position: sticky; top: 0; z-index: 1; background: #edf1ec; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; overflow-wrap: anywhere; }
 .template-panel .template-import { margin: 0 9px 6px; padding: 5px; }
@@ -173,7 +177,7 @@
 .preview-field, .preview-photo { position: absolute; }
 .preview-field { cursor: text; }
 .preview-field:hover { background: #246caa19; outline: 1px dashed #5496bb; }
-.preview-sheet textarea.preview-edit { position: absolute; z-index: 1; font-size: 14px; padding: 4px; line-height: 1.4; }
+.preview-sheet textarea.preview-edit { position: absolute; z-index: 1; font-size: 14px; padding: 4px; line-height: 1.4; resize: both; overflow: auto; }
 .preview-photo { object-fit: cover; }
 [data-template=atlas] .preview-photo { border: .24cqw solid white; border-radius: 7%; }
 [data-template=ledger] .preview-photo { border: .38cqw double #253141; }

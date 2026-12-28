@@ -1,6 +1,7 @@
 // Only exact, known application questions are eligible. No value is derived from another.
-const fields = {
-  firstName: ['First name', '名', 'Given name', 'Legal first name', 'First name (legal)'],
+// Automatic scripts may be injected again when enabling on already open tabs.
+var fields = {
+  firstName: ['First name', '名', 'Given name', 'Legal first name', 'First name (legal)', 'Given name(s)'],
   lastName: ['Last name', '姓', 'Family name', 'Surname', 'Legal last name'],
   name: ['Full name', '姓名', 'Name'],
   email: ['Email', '电子邮箱', 'Email address', '邮箱'],
@@ -33,8 +34,8 @@ const fields = {
     'Will you require visa sponsorship now or in the future', 'Will you now or in the future require sponsorship for employment visa status (e.g., H-1B visa status)']
 }
 
-const yesNo = ['Yes', 'No']
-const answerChoices = {
+var yesNo = ['Yes', 'No']
+var answerChoices = {
   suffix: ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'],
   residency: ['U.S. Citizen', 'Permanent Resident', 'Other'],
   age18: yesNo,

@@ -7,6 +7,7 @@ BestMe 是一个本机优先的桌面简历和求职工作台，覆盖美国和�
 ## 开始使用
 
 1. 在 **Resumes** 按步骤建立简历，或导入有文字层的 PDF／DOCX。核对导入后的字段，再保存版本或导出 PDF。扫描版请粘贴可用文本。
+   - **Profile / Experience / Education** 均提供 **AI grammar repair**（拼写、语法、标点、断行）和 **AI optimization**（按 **Settings → Resume Elements** 的勾选项优化表达）。仅发送当前步骤的标题、摘要、技能或本步骤的职位与业绩、学历与说明，不发送独立联系字段、机构名称字段、照片或导入原文。云端服务需开启手动 AI 授权。检查原文与建议，取消勾选不合适的修改后应用到草稿；请特别核实职责和数据，再保存版本。
    - 单击右侧模板应用版式，双击放大预览，按 Esc 退出。到 **Settings → Resume Elements → Resume photo** 上传最多三张共用照片，选中一张后可点击 **Remove photo** 删除。在简历的 **4. Preview** 中单击缩略图直接切换照片，无需重排页面。带照片的模板在预览、PDF 和 Word 中使用所选照片，不会把示例照片写入简历。照片不发送给 AI。删除共用照片不会修改已保存的简历版本。
    - **Templates → Import PDF template** 从不超过 25 MB 的 PDF 首页文字层估算分栏、标题对齐和字号、字体类别及强调色。不是逐像素复制；扫描件需先做 OCR。默认名称为不含扩展名的文件名，可在保存前或放大预览后重命名。应用仅保存名称与版式参数，不存入原文或照片；卡片显示虚构履历，单击将版式用于当前简历。导出支持 PDF 和 Word。
    - 填写职位标题后，可用 **Suggest a summary draft** 和 **Suggest Skills** 生成摘要与常见技能。技能会合并去重，请删除不符合实际的建议。空格或 Enter 确认标签，Shift+空格输入词间空格，点击 × 删除。支持粘贴用逗号、分号或换行分隔的列表。
@@ -17,7 +18,7 @@ BestMe 是一个本机优先的桌面简历和求职工作台，覆盖美国和�
    - 启动时工作台随机显示一句中文鼓励语。选择 **File → About** 查看应用图标、当前版本和加粗的本次启动寄语。
 2. 在 **Settings** 选择或保存 AI 配置，测试连接后选择模型。支持本地 Ollama／OpenAI 兼容端点、自带密钥的 OpenAI 兼容／Anthropic API，以及具有 CLI 访问权限的 GitHub Copilot 账号。见 [AI 配置和 Copilot 登录](docs/ai-setup.md)。
    - **Settings → Profile** 可保存姓名、后缀、邮箱、电话和区号、地址、LinkedIn 和可选申请答案。点击 **Copy profile for extension**，到[扩展](extension/README.md)的 **Application answers** 粘贴、核对并保存。所填答案也会复制到系统剪贴板，不自动同步。打开 Workday 等雇主网站的 HTTPS 申请页，核对域名后点击 **Fill current page** 或 **Fill & continue**。后者仅尝试当前页面内明确的下一步，换页或暂停后需手动继续，最终由你核对并提交。
-3. 在 **Match a role** 输入企业官网的单条职位 URL，点击 **Import job**。程序自动选择公开招聘 API、结构化数据或 HTML 解析；符合条件的动态页面会尝试隔离渲染。检查职位名称和正文后选 **Evaluate match**。**Edit** 创建手动副本，不修改原职位。也可粘贴描述，或在[浏览器扩展](extension/README.md)中复制职位，在匹配页按 Ctrl+V（macOS 使用 ⌘V）。扩展可选配 Greenhouse、Lever 标准表单预填，提交前请在网站核对。
+3. 在 **Match a role** 输入企业官网的单条职位 URL，点击 **Import job**。程序自动选择公开招聘 API、结构化数据或 HTML 解析；符合条件的动态页面会尝试隔离渲染。检查职位名称和正文后选 **Evaluate match**。**Edit** 创建手动副本，不修改原职位。也可粘贴描述，或在[浏览器扩展](extension/README.md)中复制职位，在匹配页按 Ctrl+V（macOS 使用 ⌘V）。扩展可手动填写已识别的申请表，授权后也可在更多 HTTPS 招聘页面自动填写。请核对答案、补充未识别项并手动提交。
    - 地址栏不随职位变化时，可在[扩展](extension/README.md)中点击 **Extract & copy current job**，再在 **Match a role** 或 **Job Monitor → Official posting check** 点击 **Paste job**。复制不是官网验证，核对后再评估或检查。
    - 手动匹配自动请求 AI 深度评估，按 **Match analysis language** 提供画像对照、硬性门槛和 ATS 诊断、五项加权匹配度、优先修改建议及待确认问题。匹配度不是通过率。补充真实经历后，单击 **Generate resume** 按 **Generated Resume language** 独立生成草稿，不改变原分数或简历。点击 **Open in Resumes**，若匹配未保存会先询问是否保存，再将草稿和已保存的联系信息填入编辑器；可先保存旧稿为新版本、放弃或取消。新草稿需另行保存。旧版纯文本草稿将按文本解析，请检查字段。证据匹配按支持和未证实分组，冲突证据单独标注。勾选历史匹配记录，单击 **Delete** 并确认即可批量删除，不影响简历或职位监控。
    - 切换页面保留当前分析。单击 **Save match** 才会把分析、回答和现有草稿保存在本机历史匹配中；退出前请保存。**New match** 清空输入及结果，未保存时会先询问。超过 10 条可按保存日期筛选。

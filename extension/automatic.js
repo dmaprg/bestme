@@ -1,4 +1,6 @@
 (() => {
+  if (globalThis.bestMeAutomatic) return
+  globalThis.bestMeAutomatic = true
   const touched = new WeakSet()
   function remember(event) {
     if (event.isTrusted) touched.add(event.target)
@@ -8,7 +10,7 @@
   let timer
   let profile
   function fill() {
-    if (profile && postingMode(new URL(location.href)) === 'application') {
+    if (profile) {
       fillApplication(location.href, fields, profile.answers, false, false, touched)
     }
   }
@@ -18,9 +20,11 @@
       fill()
     }, 150)
   })
-  function update(next) {
+  async function update() {
     observer.disconnect()
-    profile = next?.enabled === true && next.answers ? next : null
+    profile = null
+    const { profile: next, automaticHttps } = await chrome.storage.local.get(['profile', 'automaticHttps'])
+    profile = automaticHttps === true && next?.answers ? next : null
     if (!profile) return
     observer.observe(document.body, {
       subtree: true, childList: true, attributes: true,
@@ -29,7 +33,7 @@
     fill()
   }
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.profile) update(changes.profile.newValue)
+    if (area === 'local' && (changes.profile || changes.automaticHttps)) update()
   })
-  chrome.storage.local.get('profile').then(({ profile }) => update(profile))
+  update()
 })()

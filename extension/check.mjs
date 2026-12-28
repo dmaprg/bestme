@@ -6,13 +6,15 @@ import { chromium } from 'playwright'
 
 const file = name => fileURLToPath(new URL(name, import.meta.url))
 const manifest = JSON.parse(await readFile(file('manifest.json'), 'utf8'))
+assert.deepEqual(manifest.optional_host_permissions, ['https://*/*'])
+assert(!manifest.host_permissions && !manifest.content_scripts)
 const browser = await chromium.launch(process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {})
 try {
   const page = await browser.newPage()
   page.setDefaultTimeout(4000)
   page.on('pageerror', error => { throw error })
   let html
-  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: html }))
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }))
   await page.addInitScript(() => {
     const listeners = []
     window.chrome = {
@@ -25,15 +27,27 @@ try {
         onChanged: { addListener(fn) { listeners.push(fn) } }
       },
       tabs: { query: async () => [{ id: 1, url: location.href }] },
+      permissions: {
+        request: async () => !window.deny,
+        contains: async () => !!window.data.automaticHttps,
+        remove: async () => true
+      },
       scripting: {
-        async executeScript({ func, args }) {
+        getRegisteredContentScripts: async () => [],
+        registerContentScripts: async scripts => { window.registered = scripts },
+        unregisterContentScripts: async () => { window.registered = [] },
+        async executeScript({ func, args, files }) {
+          if (files) return []
           window.executed = true
           return [{ result: await func(...args) }]
         }
       },
       i18n: { getUILanguage: () => 'en' }
     }
-    window.change = profile => listeners.forEach(fn => fn({ profile: { newValue: profile } }, 'local'))
+    window.change = profile => {
+      window.data = { profile, automaticHttps: true }
+      listeners.forEach(fn => fn({ profile: { newValue: profile } }, 'local'))
+    }
     window.submitted = false
     document.addEventListener('submit', event => {
       event.preventDefault()
@@ -54,6 +68,7 @@ try {
       await page.addScriptTag({ path: file('content.js') })
       await page.addScriptTag({ path: file('selection.js') })
     }
+    await page.addScriptTag({ path: file('languages.js') })
     await page.addScriptTag({ path: file('ui.js') })
   }
   await ui('options')
@@ -81,12 +96,27 @@ try {
   for (const [key, value] of Object.entries(personal)) {
     if (key !== 'city') assert.equal(await page.inputValue(`[name=${key}]`), value)
   }
+  for (const language of ['en', 'es', 'ja', 'ar', 'fr', 'de', 'zh']) {
+    await page.selectOption('#language', language)
+    assert.equal(await page.getAttribute('html', 'dir'), language === 'ar' ? 'rtl' : 'ltr')
+    assert.equal(await page.inputValue('[name=gender]'), 'Non-binary')
+    assert.ok(await page.evaluate(() => Object.keys(labels).every(key => !!text(key)) &&
+      [...document.querySelectorAll('[data-field], #answers option')].every(node => !!node.textContent)))
+  }
   await page.check('#enabled')
-  await page.click('#language')
   assert.equal(await page.textContent('h1'), '申请表答案')
   await page.click('.primary')
   const data = await page.evaluate(() => window.data)
-  assert.equal(data.profile.enabled, true)
+  assert.equal(data.automaticHttps, true)
+  const [automatic] = await page.evaluate(() => window.registered)
+  await ui('options', { profile: { ...data.profile, enabled: true } })
+  assert.equal(await page.isChecked('#enabled'), false)
+  await page.evaluate(() => { window.deny = true })
+  await page.check('#enabled')
+  await page.click('.primary')
+  assert.equal(await page.evaluate(() => window.data.automaticHttps), undefined)
+  assert.equal(await page.evaluate(() => window.data.profile.answers.firstName), 'Pat')
+  assert.match(await page.textContent('[role=status]'), /Automatic mode is off/)
   await ui('options', data)
   page.once('dialog', dialog => dialog.accept())
   await page.click('#clear')
@@ -114,13 +144,13 @@ try {
       <label>Veteran status<select class="skip"><option value="">Choose</option><option>No</option></select></label>
       <button>Submit</button>
     </form><form><label>Email<input class="skip"></label></form>`
-  async function open(url, profile) {
+  async function open(url, profile, automaticHttps = true) {
     await page.goto(url)
-    await page.evaluate(value => { window.data = { profile: value } }, profile)
-    for (const script of manifest.content_scripts[0].js) await page.addScriptTag({ path: file(script) })
+    await page.evaluate(value => { window.data = value }, { profile, automaticHttps })
+    for (const script of automatic.js) await page.addScriptTag({ path: file(script) })
   }
   const greenhouse = 'https://job-boards.greenhouse.io/test/jobs/123'
-  await open(greenhouse + '?ref=test#tracking', { ...data.profile, enabled: false })
+  await open(greenhouse + '?ref=test#tracking', { ...data.profile, enabled: true }, false)
   assert.equal(await page.inputValue('#first'), '')
   await page.evaluate(profile => window.change(profile), data.profile)
   assert.equal(await page.inputValue('#first'), 'Pat')
@@ -161,6 +191,22 @@ try {
   assert.equal(await page.isChecked('#decline'), false)
   await open('https://jobs.lever.co/test/account', data.profile)
   assert.equal(await page.inputValue('#first'), '')
+  const original = html
+  html = `<form class="application--form"><div class="application-question">
+    <div class="application-label">Email<span>✱</span></div><input id="contact"></div>
+    <input id="widget" role="combobox" aria-label="Email"><button type="submit">Send</button></form>`
+  for (const url of [lever, greenhouse, 'https://employer.example/careers/job/42']) {
+    await open(url, data.profile)
+    assert.equal(await page.inputValue('#contact'), personal.email, url)
+    assert.equal(await page.inputValue('#widget'), '')
+    assert.equal(await page.evaluate(() => window.submitted), false)
+  }
+  html = `<form><label>Email<input name="email"></label></form>
+    <form id="job-alert"><input name="first_name"><input type="email"></form>
+    <form id="application-form"><input type="password"><input name="first_name"></form>`
+  await open('https://employer.example/careers/apply', data.profile)
+  assert.ok(await page.locator('input').evaluateAll(nodes => nodes.every(node => node.value === '')))
+  html = original
 
   const indeed = 'https://www.indeed.com/viewjob?jk=123&tracking=drop#intro'
   for (const url of [indeed, 'https://www.linkedin.com/jobs/view/engineer-123/?ref=drop',
@@ -274,9 +320,18 @@ try {
   assert.equal(await page.inputValue('#existing'), 'keep@example.org')
   assert.equal(await page.inputValue('#identity'), 'Non-binary')
   assert.equal(await page.evaluate(() => window.submitted), false)
+  await open('https://example.wd5.myworkdayjobs.com/en-US/Careers/job/test/apply', data.profile)
+  assert.equal(await page.inputValue('#given'), personal.firstName)
+  assert.equal(await page.inputValue('#last'), personal.lastName)
+  assert.equal(await page.getAttribute('[aria-haspopup=listbox]', 'aria-expanded'), 'false')
+  assert.equal(await page.evaluate(() => window.submitted), false)
   html = `<form id="job-application"><input name="first_name"><input autocomplete="email">
     <label>Reference email<input id="ref" autocomplete="email"></label></form>
     <form id="newsletter"><label>Email<input id="other"></label></form>`
+  await open('https://employer.example/careers/apply', data.profile)
+  assert.equal(await page.inputValue('[name=first_name]'), personal.firstName)
+  assert.equal(await page.inputValue('#other'), '')
+  assert.equal(await page.inputValue('#ref'), '')
   await page.goto('https://employer.example/careers/apply')
   await ui('popup', data)
   await page.click('#fill')

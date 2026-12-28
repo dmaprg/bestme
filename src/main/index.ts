@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { jobSchema, manualJobSchema, parseClipboardJob, type Job } from '../core/jobs'
 import { pdfTemplateSchema, resumeSchema, resumeTemplates } from '../core/resume'
+import { revisionSchema } from '../core/resumeRevision'
 import { extractTemplate } from './resume/pdfTemplate'
 import { personalProfileSchema, searchInputSchema, settingsInputSchema } from '../core/settings'
 import { channel, type BestMeApi, type MatchSession } from '../shared/api'
@@ -198,6 +199,7 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   handle('renameResumeVersion', (id, name) => store.renameResumeVersion(identifier.parse(id), z.string().trim().min(1).max(100).parse(name)))
   handle('deleteResumeVersion', id => store.deleteResumeVersion(identifier.parse(id)))
   handle('suggestResume', input => workflow.suggest(resumeSchema.parse(input)))
+  handle('reviseResume', input => workflow.reviseResume(revisionSchema.parse(input)))
   handle('suggestSkills', (title, language) => workflow.suggestSkills(
     z.string().trim().min(1).max(500).parse(title), resumeSchema.shape.language.parse(language)))
   handle('verifyPosting', input => verifyPosting(fetchPublic, input, store.sources(defaultSources), prefs.key('search')))

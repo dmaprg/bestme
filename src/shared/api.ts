@@ -3,6 +3,7 @@ import type { GhostAssessment, MarketReport } from '../core/insights'
 import type { MatchResult } from '../core/matching'
 import type { ResumeReview } from '../main/ai/review'
 import type { PdfTemplate, Resume, ResumeVersion } from '../core/resume'
+import type { Revision, RevisionChange } from '../core/resumeRevision'
 import type { AiStatus, SavedSearch, SearchInput, Settings, SettingsInput } from '../core/settings'
 import type { ArchiveEntry } from '../main/database'
 import type { BraveSearchStatus } from '../main/preferences'
@@ -42,6 +43,7 @@ export interface BestMeApi {
   renameResumeVersion(id: string, displayName: string): Promise<void>
   deleteResumeVersion(id: string): Promise<void>
   suggestResume(resume: Resume): Promise<string>
+  reviseResume(request: Revision): Promise<RevisionChange[]>
   suggestSkills(title: string, language: Resume['language']): Promise<string[]>
   importJob(url: string): Promise<Job>
   verifyPosting(input: VerificationInput): Promise<VerificationResult>
@@ -70,7 +72,7 @@ export const methods = [
   'listResumes', 'saveResume', 'importResume', 'previewResume', 'exportResume', 'exportWord', 'renameResumeVersion', 'deleteResumeVersion',
   'listPdfTemplates', 'importPdfTemplate', 'savePdfTemplate', 'listPhotos', 'savePhotos',
   'draftMatch', 'saveMatch', 'matchHistory', 'openMatch', 'deleteMatches',
-  'suggestResume', 'suggestSkills', 'importJob', 'verifyPosting', 'match', 'findLearning', 'listSources', 'saveSources', 'listSearches',
+  'suggestResume', 'reviseResume', 'suggestSkills', 'importJob', 'verifyPosting', 'match', 'findLearning', 'listSources', 'saveSources', 'listSearches',
   'saveSearch', 'deleteSearch', 'runSearch', 'listArchive', 'getReports', 'refreshReport', 'getGhost', 'openExternal'
 ] as const satisfies readonly (keyof BestMeApi)[]
 export const channel = (name: keyof BestMeApi) => `bestme:${name}`

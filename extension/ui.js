@@ -1,4 +1,8 @@
 const labels = {
+  language: ['Language', '语言'],
+  stop: ['Stop fill & continue', '停止填写并继续'],
+  stopped: ['Stopped · Review manually', '已停止 · 请手动核对'],
+  denied: ['Answers saved. Automatic mode is off. Allow HTTPS site access to enable it.', '答案已保存，自动填写未开启。请允许访问 HTTPS 网站后再启用。'],
   settings: ['Application answers', '申请表答案'],
   paste: ['Paste BestMe profile here (Ctrl+V / ⌘V)', '在这里粘贴 BestMe 个人资料（Ctrl+V / ⌘V）'],
   imported: ['Profile imported. Review the fields and save.', '个人资料已导入，请核对后保存。'],
@@ -19,8 +23,8 @@ const labels = {
     '所有答案均可留空，仅保存在此浏览器本地，BestMe 不额外加密。请分开填写电话号码和国家区号。留空即跳过，不会推断答案。'
   ],
   consent: [
-    'Automatically fill empty matching fields on supported Greenhouse and Lever applications, including open tabs. Sites can read answers immediately. I will review and submit myself.',
-    '在支持的 Greenhouse 和 Lever 申请表中自动填写匹配的空白字段（包括已打开的标签页）。网站可立即读取答案。我将自行核对并提交。'
+    'Allow access to all HTTPS sites to automatically fill matching empty fields on recognized job applications, including open tabs. Sites can read answers immediately. I will review and submit myself.',
+    '允许访问所有 HTTPS 网站，在识别出的求职申请表中自动填写匹配的空白字段（包括已打开的标签页）。网站可立即读取答案。我将自行核对并提交。'
   ],
   save: ['Save', '保存'],
   saved: ['Saved locally.', '已在本地保存。'],
@@ -43,7 +47,7 @@ const labels = {
   copied: ['Copied. Click Paste job in Match a role or Job Monitor.', '已复制。请在职位匹配或职位监控中点击「粘贴职位」。'],
   failed: ['Job extracted. Automatic copy failed. Press Ctrl+C / ⌘C to copy the selected BestMe data below.', '已提取职位，自动复制失败。请按 Ctrl+C / ⌘C 复制下方已选中的 BestMe 数据。'],
   extractError: ['Cannot read this tab. Refresh the posting and reopen BestMe.', '无法读取此标签页，请刷新职位页后重新打开 BestMe。'],
-  on: ['Automatic mode: Greenhouse and Lever only', '自动模式仅限 Greenhouse 和 Lever'],
+  on: ['Automatic mode: recognized HTTPS applications', '自动模式：已识别的 HTTPS 求职申请表'],
   off: ['Automatic mode is off · Click to fill', '自动模式已关闭 · 可点击填写']
 }
 
@@ -53,20 +57,58 @@ const translatedChoices = {
   'I am a protected veteran': '我是受保护的退伍军人', 'I am not a protected veteran': '我不是受保护的退伍军人'
 }
 const $ = selector => document.querySelector(selector)
-let zh, status
-const text = key => labels[key][zh ? 1 : 0]
+let locale, status
+const text = key => translations[key]?.[locale - 2] ?? labels[key][locale]
 function translate() {
-  document.documentElement.lang = zh ? 'zh' : 'en'
-  $('#language').textContent = zh ? 'English' : '中文'
+  document.documentElement.lang = $('#language').value
+  document.documentElement.dir = $('#language').value === 'ar' ? 'rtl' : 'ltr'
+  $('#language').ariaLabel = text('language')
+  if ($('#manual-copy')) $('#manual-copy').ariaLabel = text('export')
   for (const node of document.querySelectorAll('[data-label]')) node.textContent = text(node.dataset.label).replace('{count}', node.dataset.count || '')
-  for (const node of document.querySelectorAll('[data-field]')) node.textContent = fields[node.dataset.field][zh ? 1 : 0]
+  for (const node of document.querySelectorAll('[data-field]')) {
+    const key = node.dataset.field
+    node.textContent = locale < 2 ? fields[key][locale] : translations[key][locale - 2]
+  }
   for (const option of document.querySelectorAll('#answers option:not([data-label])')) {
-    option.textContent = zh && Object.hasOwn(translatedChoices, option.value) ? translatedChoices[option.value] : option.value
+    if (Object.hasOwn(translatedChoices, option.value)) {
+      option.textContent = locale === 1 ? translatedChoices[option.value] : translations[option.value][locale - 2] ?? option.value
+    }
   }
   if (status) $('[role=status]').textContent = text(status)
 }
 
-function options(profile) {
+const access = { origins: ['https://*/*'] }
+const script = { id: 'automatic', matches: access.origins, js: ['fields.js', 'content.js', 'automatic.js'] }
+
+async function disable() {
+  await chrome.storage.local.remove('automaticHttps')
+  await chrome.scripting.unregisterContentScripts()
+  if (await chrome.permissions.contains(access)) await chrome.permissions.remove(access)
+}
+
+async function save(answers, requested) {
+  // Must request from the Save gesture, before any asynchronous storage work.
+  const allowed = requested && await chrome.permissions.request(access).catch(() => false)
+  if (allowed) {
+    try {
+      const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [script.id] })
+      if (!registered.length) await chrome.scripting.registerContentScripts([script])
+      await chrome.storage.local.set({ profile: { answers }, automaticHttps: true })
+      const tabs = await chrome.tabs.query({ url: access.origins })
+      await Promise.allSettled(tabs.map(tab =>
+        chrome.scripting.executeScript({ target: { tabId: tab.id }, files: script.js })))
+      return 'saved'
+    } catch {
+      // Fall back to click-only if registration fails.
+    }
+  }
+  await disable()
+  await chrome.storage.local.set({ profile: { answers } })
+  $('#enabled').checked = false
+  return requested ? 'denied' : 'saved'
+}
+
+function options(profile, automatic) {
   const form = $('#settings')
   for (const key of Object.keys(fields)) {
     if (key === 'suffix') {
@@ -94,7 +136,7 @@ function options(profile) {
     label.append(caption, input)
     $('#answers').append(label)
   }
-  $('#enabled').checked = !!profile?.enabled
+  $('#enabled').checked = automatic
   $('#paste-profile').oninput = event => { event.target.value = '' }
   $('#paste-profile').onpaste = event => {
     event.preventDefault()
@@ -128,12 +170,12 @@ function options(profile) {
   form.onsubmit = async event => {
     event.preventDefault()
     const answers = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]))
-    await chrome.storage.local.set({ profile: { enabled: $('#enabled').checked, answers } })
-    status = 'saved'
+    status = await save(answers, $('#enabled').checked)
     translate()
   }
   $('#clear').onclick = async () => {
     if (!confirm(text('confirm'))) return
+    await disable()
     await chrome.storage.local.remove('profile')
     form.reset()
     status = 'deleted'
@@ -141,9 +183,9 @@ function options(profile) {
   }
 }
 
-async function popup(profile) {
+async function popup(profile, automatic) {
   $('#options').onclick = () => chrome.runtime.openOptionsPage()
-  $('#state').dataset.label = profile?.enabled ? 'on' : 'off'
+  $('#state').dataset.label = automatic ? 'on' : 'off'
   $('#hint').dataset.label = 'select'
   translate()
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
@@ -161,7 +203,8 @@ async function popup(profile) {
     button.disabled = advance.disabled = true
     try {
       const [frame] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: fillApplication, args: [tab.url, fields, profile.answers, continueSteps, zh]
+        target: { tabId: tab.id }, func: fillApplication, args: [tab.url, fields, profile.answers, continueSteps,
+          { stop: `BestMe · ${text('stop')}`, stopped: `BestMe · ${text('stopped')} ×` }]
       })
       const count = frame?.result
       result.dataset.label = count === 'started' ? 'started' : !Number.isInteger(count) ? 'blocked' : count ? 'filled' : 'none'
@@ -236,14 +279,18 @@ async function popup(profile) {
   }
 }
 
-chrome.storage.local.get(['profile', 'language']).then(async ({ profile, language }) => {
-  zh = (language || chrome.i18n.getUILanguage()).startsWith('zh')
-  $('#language').onclick = () => {
-    zh = !zh
+chrome.storage.local.get(['profile', 'language', 'automaticHttps']).then(async ({ profile, language, automaticHttps }) => {
+  const selector = $('#language')
+  for (const [code, name] of Object.entries(languages)) selector.add(new Option(name, code))
+  locale = Math.max(0, Object.keys(languages).indexOf((language || chrome.i18n.getUILanguage()).split('-')[0]))
+  selector.selectedIndex = locale
+  selector.onchange = () => {
+    locale = selector.selectedIndex
     translate()
-    chrome.storage.local.set({ language: zh ? 'zh' : 'en' })
+    chrome.storage.local.set({ language: selector.value })
   }
-  if ($('#settings')) options(profile)
-  else await popup(profile)
+  const automatic = automaticHttps === true && await chrome.permissions.contains(access)
+  if ($('#settings')) options(profile, automatic)
+  else await popup(profile, automatic)
   translate()
 })

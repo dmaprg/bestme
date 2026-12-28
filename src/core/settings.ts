@@ -54,6 +54,10 @@ export function defaultAiProfiles(legacy: AiConfig = defaultAiConfig): AiProfile
 const apiKeySchema = z.string().trim().max(4096)
 export const resumeLanguageSchema = z.enum(['en', 'zh', 'es', 'ja', 'ar', 'fr', 'de'])
 export const paperSizeSchema = z.enum(['Letter', 'A4', 'B5', 'A5', 'Legal'])
+export const optimizationFocus = z.enum([
+  'Precise action verbs', 'Highlight proven outcomes', 'Clarify personal contributions',
+  'Remove repetition', 'Consistent tense and structure', 'Natural industry terminology'
+])
 export type PaperSize = z.infer<typeof paperSizeSchema>
 export const paperDimensions: Record<PaperSize, [number, number]> = {
   Letter: [215.9, 279.4], A4: [210, 297], B5: [176, 250], A5: [148, 210], Legal: [215.9, 355.6]
@@ -95,6 +99,7 @@ export const settingsInputSchema = z.object({
   resumeLanguage: resumeLanguageSchema.optional(),
   matchLanguage: resumeLanguageSchema.optional(),
   paperSize: paperSizeSchema.optional(),
+  optimization: z.array(optimizationFocus).min(1).optional(),
   ai: aiConfigSchema,
   aiProfiles: aiProfilesSchema.optional(),
   apiKey: apiKeySchema.optional(),

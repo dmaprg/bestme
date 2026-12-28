@@ -139,7 +139,7 @@ export function ResumePreview({ resume, print, onChange }: {
   }
 
   return <div className="preview-frame">
-    <small>{t('Double-click text to edit. Click outside to apply, Esc to cancel.')}</small>
+    <small>{t('Double-click text to edit. Click outside to apply, Esc to cancel.')} {t('Go to previous steps for Full Edit and AI Modification')}</small>
     <div ref={panel} className="resume-preview" role="region" aria-label={t('Resume template preview')} tabIndex={0}>
       {loading && <p role="status">{t('Loading…')}</p>}
       {error && <p className="error" role="alert">{error}</p>}

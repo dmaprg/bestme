@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  emptyResume, parseResumeText, templateChoices, usesPortrait, type PdfTemplate, type Resume, type ResumeVersion
+  emptyResume, parseResumeText, templateChoices, type PdfTemplate, type Resume, type ResumeVersion
 } from '../../../../core/resume'
 import './resume.css'
 import { TemplateGallery } from './TemplateGallery'
 import { ResumePreview } from './ResumePreview'
 import { mergeSkills, Skills } from './Skills'
 import { languages, useLanguage } from '../../i18n'
+import { revisionFields, type Revision, type RevisionChange } from '../../../../core/resumeRevision'
 
 type ResumeApi = {
   listPhotos(): Promise<string[]>
@@ -22,6 +23,7 @@ type ResumeApi = {
   renameResumeVersion(id: string, name: string): Promise<void>
   deleteResumeVersion(id: string): Promise<void>
   suggestResume(resume: Resume): Promise<string>
+  reviseResume(request: Revision): Promise<RevisionChange[]>
   suggestSkills(title: string, language: Resume['language']): Promise<string[]>
 }
 
@@ -125,6 +127,9 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
   const [showPaste, setShowPaste] = useState(false)
   const [pastedText, setPastedText] = useState('')
   const [suggestion, setSuggestion] = useState('')
+  const [review, setReview] = useState<{
+    draft: Resume; request: Revision; changes: RevisionChange[]
+  }>()
   const suggestionField = useRef<HTMLTextAreaElement>(null)
   const [photos, setPhotos] = useState<string[]>([])
   const disabled = loading || !!busy
@@ -176,6 +181,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
   }
 
   function replaceDraft(resume: Resume, version?: ResumeVersion) {
+    setReview(undefined)
     setRename(undefined)
     setSelected(version)
     setDraft(resume)
@@ -296,6 +302,17 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
     } else setSuggestion(text)
   })
 
+  const fields = step === 'Preview' ? [] : revisionFields(draft, step)
+  function revise(mode: Revision['mode']) {
+    if (step === 'Preview') return
+    const request: Revision = { section: step, mode, fields: fields.map(({ label, text }) => ({ label, text })) }
+    void runAction(mode === 'grammar' ? 'AI grammar repair' : 'AI optimization', async () => {
+      const changes = await api.reviseResume(request)
+      if (!changes.length) setFeedback({ message: 'No edits suggested.' })
+      else setReview({ draft, request, changes })
+    })
+  }
+
   const suggestSkills = () => runAction('Suggest skills', async () => {
     const skills = await api.suggestSkills(draft.title.trim(), draft.language)
     update({ skills: mergeSkills(draft.skills, skills) })
@@ -327,6 +344,32 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
 
   if (!visible) return null
   return <div className="resume-studio">
+    {review && review.draft === draft && !incoming && <dialog className="studio-dialog revision-review"
+      ref={node => { if (node && !node.open) node.showModal() }} onCancel={() => setReview(undefined)}>
+      <form className="stack" onSubmit={event => {
+        event.preventDefault()
+        const selected = new FormData(event.currentTarget)
+        const copy = structuredClone(draft)
+        const targets = revisionFields(copy, review.request.section)
+        for (const { index, text } of review.changes) {
+          if (selected.has(String(index))) targets[index].set(text)
+        }
+        setDraft(copy)
+        setReview(undefined)
+      }}>
+        <h2>{t(review.request.mode === 'grammar' ? 'AI grammar repair' : 'AI optimization')} · {t(review.request.section)}</h2>
+        <small>{t('Check facts and ownership before applying edits.')}</small>
+        {review.changes.map(({ index, text }) => <label key={index}>
+          <span><input type="checkbox" name={String(index)} defaultChecked /> {t(review.request.fields[index].label)}</span>
+          <del dir="auto">{review.request.fields[index].text}</del>
+          <ins dir="auto">{text}</ins>
+        </label>)}
+        <div className="actions">
+          <button className="primary" type="submit">{t('Apply selected edits')}</button>
+          <button type="button" onClick={() => setReview(undefined)}>{t('Cancel')}</button>
+        </div>
+      </form>
+    </dialog>}
     {incoming && dirty && <dialog className="studio-dialog" ref={node => { if (node && !node.open) node.showModal() }}
       onCancel={event => { event.preventDefault(); if (!disabled) clearIncoming?.() }}>
       <h2>{t('Save the current resume before replacing it?')}</h2>
@@ -399,6 +442,10 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
       </nav>
       <fieldset className="resume-editor stack" disabled={disabled}>
         <legend>{t(step)}</legend>
+        {step !== 'Preview' && <div className="actions resume-actions">
+          <button type="button" disabled={!fields.length} onClick={() => revise('grammar')}>{t('AI grammar repair')}</button>
+          <button type="button" disabled={!fields.length} onClick={() => revise('optimize')}>{t('AI optimization')}</button>
+        </div>}
         {step === 'Preview' && <div className="actions resume-actions">
           {photos.map((photo, index) => <button key={index} type="button" aria-pressed={draft.photo === photo}
             className="photo-choice" onClick={() => update({ photo })}>
@@ -407,7 +454,12 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
           {draft.photo && !photos.includes(draft.photo) && <img width="52" height="52" src={draft.photo} alt={t('Resume photo')} />}
           {!photos.length && <small>{t('Add up to three photos in Settings.')}</small>}
           {draft.photo && <button type="button" onClick={() => update({ photo: undefined })}>{t('Remove photo')}</button>}
-          {usesPortrait(draft.template) && <small>{t('This template includes a photo.')}</small>}
+          <label className="resume-field">
+            <span>{t('Template')}</span>
+            <select value={templateId} onChange={event => selectTemplate(event.target.value)}>
+              {templates.map(template => <option key={template.id} value={template.id}>{template.label}</option>)}
+            </select>
+          </label>
         </div>}
         {step === 'Profile' && <>
           <div className="fields resume-fields">
@@ -467,12 +519,6 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
           </>}
         />}
         {step === 'Preview' && <>
-          <label className="resume-field">
-            <span>{t('Template')}</span>
-            <select value={templateId} onChange={event => selectTemplate(event.target.value)}>
-              {templates.map(template => <option key={template.id} value={template.id}>{template.label}</option>)}
-            </select>
-          </label>
           {hasContent
             ? <ResumePreview resume={draft} print={api.previewResume} onChange={update} />
             : <p>{t('Add content to see a preview.')}</p>}

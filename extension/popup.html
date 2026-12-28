@@ -4,7 +4,7 @@
 <title>BestMe</title>
 <link rel="stylesheet" href="style.css">
 <body class="popup">
-<header><strong>BestMe</strong><button id="language" type="button"></button></header>
+<header><strong><img src="icon32.png" alt="">BestMe</strong><select id="language"></select></header>
 <p id="site"></p>
 <button id="fill" type="button" data-label="fill" disabled></button>
 <button id="continue" type="button" data-label="advance" disabled></button>
@@ -15,7 +15,7 @@
 <button type="button" id="extract" data-label="extract" disabled></button>
 <a id="open-frame" target="_blank" rel="noopener noreferrer" data-label="openFrame" hidden></a>
 <p id="hint" role="status"></p>
-<textarea id="manual-copy" readonly rows="3" hidden aria-label="BestMe job"></textarea>
+<textarea id="manual-copy" readonly rows="3" hidden></textarea>
 <form id="export" hidden>
   <label><span data-label="title"></span><input id="title" maxlength="250" required></label>
   <label><span data-label="description"></span><textarea id="description" readonly rows="6"></textarea></label>
@@ -27,6 +27,7 @@
 <script src="fields.js"></script>
 <script src="content.js"></script>
 <script src="selection.js"></script>
+<script src="languages.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

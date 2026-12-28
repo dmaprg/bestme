@@ -2,7 +2,7 @@ import { useLanguage, languages, type Language } from './i18n'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   defaultAiEndpoints, defaultAiProfiles, formatPhone, linkedInPrefix, maxAiProfiles, newAiConfig, profileChoices, providers, usesAiKey,
-  paperDimensions, paperSizeSchema, type PersonalProfile,
+  optimizationFocus, paperDimensions, paperSizeSchema, type PersonalProfile,
   type AiProfile, type AiProfiles, type AiStatus, type Provider, type Settings, type SettingsInput
 } from '../../core/settings'
 import type { BestMeApi } from '../../shared/api'
@@ -188,6 +188,7 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
     setStatus(undefined)
   }
   const personal = settings.personalProfile ?? {}
+  const focus = settings.optimization ?? optimizationFocus.options
   function editProfile(key: keyof PersonalProfile, value: string) {
     setCopyStatus(undefined)
     setMessage('')
@@ -204,7 +205,7 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
     try {
       const saved = await api.saveSettings({ aiProfiles, ai: config, keepRunning: settings.keepRunning,
         personalProfile: normalizedProfile(), resumeLanguage: settings.resumeLanguage, matchLanguage: settings.matchLanguage ?? language,
-        paperSize: settings.paperSize,
+        paperSize: settings.paperSize, optimization: settings.optimization,
         apiKeyUpdates, searchKey })
       setBaseline(saved)
       setSettings(saved); setProfiles(saved.aiProfiles ?? defaultAiProfiles(saved.ai))
@@ -303,7 +304,7 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
             void api.copyProfile(normalizedProfile())
               .then(() => setCopyStatus('copied'), () => setCopyStatus('failed'))
           }}>{t('Copy profile for extension')}</button>
-        {copyStatus === 'copied' && <small role="status">{t('Paste in Application answers, then save.')}</small>}
+        {copyStatus === 'copied' && <small className="copy-instructions" role="status">{t(`Paste in Browser Extension BestMe's "Application answers", and save.`)}</small>}
         {copyStatus === 'failed' && <small role="alert" className="error">{t('Could not copy profile.')}</small>}
       </div>
     </section>
@@ -319,6 +320,17 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
             </option>)}
           </select>
         </label>
+      </div>
+      <div className="form-section">
+        <h3>{t('AI optimization')}</h3>
+        <div className="actions">
+          {optimizationFocus.options.map(option => <label className="check" key={option}>
+            <input type="checkbox" checked={focus.includes(option)} disabled={focus.length === 1 && focus.includes(option)}
+              onChange={event => setSettings({ ...settings, optimization: event.target.checked
+                ? [...focus, option] : focus.filter(item => item !== option) })} />
+            {t(option)}
+          </label>)}
+        </div>
       </div>
     </section>
     <section className="panel form-section">
@@ -377,10 +389,10 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
         {apiKey === '' && <small className="muted">{t("Key removal pending")}</small>}
         {apiKey === undefined && <small className="muted">{t("Changing the endpoint host clears the saved key.")}</small>}
       </div>}
-      {config.provider !== 'local' && <div className="inset form-section">
+      {config.provider !== 'local' && <div className="inset form-section settings-notes">
         <h3>{t("Cloud AI data sharing")}</h3>
         <div className="hint">{t("Matching sends the job text and relevant resume sections: summary, skills, work and education. BestMe excludes dedicated name, email and phone fields; remove any contact details typed into free-text sections. Resume drafting sends summary, skills, work and education only.")}</div>
-        <label className="check"><input type="checkbox" checked={config.cloudManual} onChange={e => change({ cloudManual: e.target.checked })} />{t("Allow manual matching and resume drafting with this cloud provider")}</label>
+        <label className="check"><input type="checkbox" checked={config.cloudManual} onChange={e => change({ cloudManual: e.target.checked })} />{t("Allow manual matching, resume drafting and editing with this cloud provider")}</label>
         <label className="check"><input type="checkbox" checked={config.cloudBackground} onChange={e => change({ cloudBackground: e.target.checked })} />{t("Allow automatic matching and search interpretation with this cloud provider")}</label>
       </div>}
       <div className="actions"><button type="button" onClick={() => void save(true)}>{busy === 'ai' ? t("Checking…") : t("Save & list models")}</button>
@@ -389,7 +401,7 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
           : status.detail}</span>}
       </div>
     </section>
-    <section className="panel form-section">
+    <section className="panel form-section settings-notes">
       <h2>{t("Search and background")}</h2>
       <label>{t("Brave Search API key (optional)")}<input type="password" autoComplete="new-password"
         value={searchKey ?? ''} maxLength={4096} onChange={e => { setSearchKey(e.target.value || undefined); setBraveStatus(undefined) }}

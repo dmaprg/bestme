@@ -20,6 +20,17 @@ const server = createServer(async (req, res) => {
   assert(!JSON.stringify(request).includes('data:image/'), 'AI requests must not include resume photos.')
   const input = JSON.parse(request.messages[1].content)
   let response = { summary: 'Engineer with Kubernetes experience.' }
+  if (input.fields && input.section) {
+    const system = request.messages[0].content
+    assert(!JSON.stringify(input).includes('Studio Test'))
+    if (system.includes('selected goals')) {
+      assert(!system.includes('Remove repetition'))
+      assert(system.includes('Precise action verbs'))
+    }
+    const field = input.fields.find(field => field.text.includes('Writting'))
+    assert(field)
+    response = { changes: [{ index: field.index, text: 'Writing software.' }] }
+  }
   if (input.title === 'Platform Engineer' && !input.evidence) response = { skills: ['Python', 'PostgreSQL', 'Jenkins', 'python'] }
   if (input.title === 'Platform Engineer' && input.evidence) response = { summary: 'Seeking a platform engineering role.' }
   if (input.confirmations) {
@@ -209,6 +220,7 @@ try {
   await upload.setInputFiles(join('resources', 'templates', 'mosaic.jpg'))
   await page.getByRole('img', { name: 'Resume photo 3' }).waitFor()
   await page.getByRole('combobox', { name: 'Paper size' }).selectOption('B5')
+  await page.getByLabel('Remove repetition').uncheck()
   await page.getByRole('button', { name: 'Save settings', exact: true }).first().click()
   await page.getByText('Settings saved on this device.', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Resumes', exact: true }).click()
@@ -280,6 +292,7 @@ try {
   const line = secondPage.locator('.preview-field').first()
   await line.dblclick({ timeout: 6000 })
   const inline = page.locator('.preview-edit')
+  assert.equal(await inline.evaluate(el => getComputedStyle(el).resize), 'both')
   assert.match(await inline.inputValue(), /A line of evidence/)
   await inline.fill('Cancelled')
   await inline.press('Escape')
@@ -345,6 +358,20 @@ try {
   assert.equal(new Set(colors).size, 3)
   await page.getByRole('button', { name: 'Remove Jenkins' }).click()
   assert.equal(await page.locator('.skill-tag').count(), 2)
+  for (const [section, label] of [['Profile', 'Professional summary'], ['Experience', 'Highlights (one per line)'], ['Education', 'Details (one per line)']]) {
+    await page.locator('.resume-steps').getByRole('button', { name: new RegExp(section) }).click()
+    if (section !== 'Profile') await page.getByRole('button', { name: `Add ${section.toLowerCase()}`, exact: true }).click()
+    const field = page.locator('.resume-editor').getByLabel(label)
+    await field.fill('Writting\nsoftware.')
+    const review = page.locator('.revision-review')
+    await page.getByRole('button', { name: 'AI grammar repair' }).click()
+    await review.getByRole('button', { name: 'Cancel' }).click({ timeout: 5000 })
+    assert.equal(await field.inputValue(), 'Writting\nsoftware.')
+    await page.getByRole('button', { name: 'AI optimization' }).click()
+    await review.getByRole('button', { name: 'Apply selected edits' }).click({ timeout: 5000 })
+    assert.equal(await field.inputValue(), 'Writing software.')
+  }
+  await page.locator('.resume-steps').getByRole('button', { name: /Profile/ }).click()
 
   await desktop.evaluate(({ dialog }, output) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: output })
@@ -593,13 +620,18 @@ try {
     const copyOffset = panel.querySelector('button').getBoundingClientRect().bottom - panel.querySelector('[data-field=linkedin]').getBoundingClientRect().bottom
     const lines = line.getClientRects().length
     line.selectNodeContents(panel.querySelector('[data-field=sponsorship]').firstChild)
-    return { width: panel.clientWidth, rows: rows.size, widths, spare, lines, sponsorship: line.getClientRects().length, gap, copyOffset }
+    const bounds = inputs.slice(6, 14).map(input => input.getBoundingClientRect())
+    const gaps = bounds.slice(1).map((rect, i) => rect.left - bounds[i].right)
+    return { width: panel.clientWidth, rows: rows.size, widths, spare, lines, sponsorship: line.getClientRects().length, gap, gaps, copyOffset }
   })
   assert(layout.rows <= (layout.width >= 970 ? 3 : 4), JSON.stringify(layout))
   assert(layout.spare.every(px => px >= 0), JSON.stringify(layout))
   assert.equal(layout.lines, 1, JSON.stringify(layout))
   assert.equal(layout.sponsorship, 1, JSON.stringify(layout))
-  if (layout.width >= 970 && layout.width < 990) assert(layout.gap < 25 && layout.copyOffset < 2, JSON.stringify(layout))
+  if (layout.width >= 970 && layout.width < 990) {
+    assert(layout.gap < 2 && layout.copyOffset < 2 && layout.widths.sponsorship >= 164, JSON.stringify(layout))
+    assert(Math.max(...layout.gaps) - Math.min(...layout.gaps) < 1, JSON.stringify(layout))
+  }
   assert(layout.widths.linkedin < (layout.width - 190) * 0.4)
   await page.getByRole('combobox', { name: 'Generated Resume language' }).selectOption('ja')
   await page.getByRole('combobox', { name: 'Match analysis language' }).selectOption('es')
@@ -624,6 +656,9 @@ try {
   assert.equal(await page.evaluate(() => window.aiRefreshes), 0)
   const provider = page.getByLabel('Active provider')
   await provider.selectOption('copilot')
+  const noteSizes = await page.locator('.settings-steps, .settings-notes .hint, .settings-notes > small.muted').evaluateAll(
+    nodes => nodes.map(node => getComputedStyle(node).fontSize))
+  assert.equal(new Set(noteSizes).size, 1, JSON.stringify(noteSizes))
   await page.getByRole('button', { name: 'Open Copilot sign-in terminal', exact: true }).waitFor()
   await provider.selectOption('local')
   await page.getByRole('button', { name: 'New profile', exact: true }).click()
@@ -641,6 +676,7 @@ try {
   assert.equal(await page.evaluate(async () => (await window.bestme.getSettings()).resumeLanguage), 'ja')
   assert.equal(await page.evaluate(async () => (await window.bestme.getSettings()).matchLanguage), 'es')
   assert.equal(await page.evaluate(async () => (await window.bestme.getSettings()).paperSize), 'B5')
+  assert.equal(await page.evaluate(async () => (await window.bestme.getSettings()).optimization.includes('Remove repetition')), false)
   assert.equal(await page.evaluate(async () => (await window.bestme.listResumes())[0]?.resume.title), 'Native build smoke')
   assert.equal(await page.evaluate(async () => (await window.bestme.listSearches())[0]?.scope), 'monitored-only')
   const profile = await page.evaluate(async () => {

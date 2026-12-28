@@ -1,19 +1,12 @@
 {
   "manifest_version": 3,
   "name": "BestMe",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Copy job text for BestMe and fill recognized application fields on employer sites, including Workday.",
   "permissions": ["storage", "activeTab", "scripting", "clipboardWrite"],
-  "action": { "default_popup": "popup.html" },
-  "options_page": "options.html",
-  "content_scripts": [{
-    "matches": [
-      "https://job-boards.greenhouse.io/*/jobs/*",
-      "https://job-boards.eu.greenhouse.io/*/jobs/*",
-      "https://boards.greenhouse.io/*/jobs/*",
-      "https://jobs.lever.co/*/*",
-      "https://jobs.eu.lever.co/*/*"
-    ],
-    "js": ["fields.js", "selection.js", "content.js", "automatic.js"]
-  }]
+  "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },
+  "action": { "default_popup": "popup.html", "default_icon": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png" } },
+  "optional_host_permissions": ["https://*/*"],
+  "background": { "service_worker": "background.js" },
+  "options_page": "options.html"
 }
