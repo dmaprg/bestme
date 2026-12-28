@@ -8,11 +8,25 @@
 .settings-fields button.photo-choice:not(.nav-item) { padding: 2px; border: 2px solid transparent; background: transparent; }
 .settings-fields button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
 .photo-choice img { display: block; border-radius: 4px; }
-.profile-phone { display: grid; grid-template-columns: minmax(60px, auto) minmax(100px, 1fr); gap: 5px; }
-.profile-phone label { min-width: 0; }
-.profile-phone label:first-child { max-width: 75px; }
-.settings-fields .linkedin-row { align-items: end; }
-.linkedin-row label { flex: 1 1 340px; min-width: 0; }
+.unsaved-settings { color: #935817; font-weight: 600; }
+.profile-fields { display: flex; flex-wrap: wrap; gap: 10px 7px; align-items: end; }
+.profile-fields label { font-size: 13px; min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.profile-fields :is(input, select) { min-width: 0; }
+.profile-fields > label { width: calc(15ch + 24px); }
+.profile-fields [data-field=email] { width: calc(27ch + 44px); }
+.profile-fields [data-field=street] { flex: 1 1 170px; max-width: 320px; }
+.profile-fields :is([data-field=city], [data-field=county]) { width: calc(12ch + 24px); }
+.profile-fields [data-field=state] { width: 136px; }
+.profile-fields [data-field=postalCode] { width: 88px; }
+.profile-phone { display: grid; grid-template-columns: 65px calc(16ch + 26px); gap: 5px; font-size: 13px; align-items: end; }
+.profile-fields [data-field=suffix] { width: calc(5ch + 38px); }
+.profile-fields [data-field=residency] { width: 164px; }
+.profile-fields [data-field=age18] { width: 128px; }
+.profile-fields [data-field=gender] { width: 106px; }
+.profile-fields [data-field=veteran] { width: 230px; }
+.profile-fields [data-field=authorized] { width: 155px; }
+.profile-fields [data-field=sponsorship] { width: 155px; }
+.profile-fields [data-field=linkedin] { width: clamp(205px, 21%, 280px); }
 
 .settings-steps {
   margin: 0;

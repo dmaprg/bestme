@@ -261,6 +261,20 @@ describe("guarded outbound requests", () => {
 });
 
 describe("public publisher discovery", () => {
+  it("imports only matching active Walmart role details and excludes other page content", async () => {
+    const url = "https://careers.walmart.com/us/en/jobs/R-2561862";
+    const html = `<div id="RoleDetails"><h1>Process Engineer</h1><div>Eastvale, CA 91752</div>
+      <div>R-2561862</div><div>$88,000 - $132,000/yr</div>
+      <div class="dangerousHtmlContent"><h2>Position Summary</h2><p>Improve distribution processes.</p></div></div>
+      <button>Apply now</button><footer>Similar jobs</footer>`;
+    await expect(importPublicJob(async input => ok(input, html), url, false, async () => true)).resolves.toMatchObject({
+      company: "Walmart", title: "Process Engineer", requisitionId: "R-2561862", location: "Eastvale, CA 91752", official: true,
+      salary: { min: 88000, max: 132000, unit: "year" }, description: "Position Summary\nImprove distribution processes.",
+    });
+    for (const invalid of [html.replace("R-2561862", "R-111"), html.replace("Apply now", "Closed")]) {
+      expect(parseEmployerPage(invalid, new URL(url), () => true, false)).toBeUndefined();
+    }
+  });
   it("imports explicit job metadata and supplemental qualifications without running scripts", async () => {
     const url = "https://careers.example.com/jobs/engineer";
     const html = structured({ ...posting, qualifications: ["Use SQL", "Use SQL"], employmentType: ["FULL_TIME"],

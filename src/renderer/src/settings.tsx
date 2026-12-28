@@ -105,9 +105,13 @@ const regions = [
   'Northwest Territories','Nova Scotia','Nunavut','Ontario','Prince Edward Island','Quebec','Saskatchewan','Yukon'
 ]
 
-export function SettingsScreen({ api }: { api: BestMeApi }) {
+export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
+  api: BestMeApi; onDirtyChange: (dirty: boolean) => void; onLeave?: () => void; cancelLeave: () => void
+}) {
   const { t, language, setLanguage } = useLanguage()
   const [settings, setSettings] = useState<Settings>()
+  const [baseline, setBaseline] = useState<Settings>()
+  const form = useRef<HTMLFormElement>(null)
   const [copyStatus, setCopyStatus] = useState<'copied' | 'failed'>()
   const [aiProfiles, setProfiles] = useState<AiProfiles>()
   const [activeProvider, setActiveProvider] = useState<Provider>('local')
@@ -123,12 +127,17 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
     api.getSettings().then(value => {
       if (!active) return
       setSettings(value)
+      setBaseline(value)
       setProfiles(value.aiProfiles ?? defaultAiProfiles(value.ai))
       setActiveProvider(value.ai.provider)
     })
       .catch(error => { if (active) setError(String(error)) })
     return () => { active = false }
   }, [api])
+  const dirty = !!settings && !!baseline && (JSON.stringify(settings) !== JSON.stringify(baseline)
+    || activeProvider !== baseline.ai.provider || JSON.stringify(aiProfiles) !== JSON.stringify(baseline.aiProfiles ?? defaultAiProfiles(baseline.ai))
+    || Object.keys(apiKeyUpdates).length > 0 || searchKey !== undefined)
+  useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
   if (!settings || !aiProfiles) return <p role={error ? 'alert' : 'status'}>{error || t("Loading settings…")}</p>
   const profileId = aiProfiles.selected[activeProvider]
   const config = aiProfiles.profiles.find(profile => profile.id === profileId)!
@@ -188,17 +197,20 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
     const phoneCode = personal.phoneCode || '+1'
     return { ...personal, phoneCode, phone: formatPhone(personal.phone || '', phoneCode) }
   }
-  async function save(check: boolean) {
+  async function save(check: boolean, leave?: () => void) {
     if (!settings || !aiProfiles || busy) return
     setBusy(check ? 'ai' : 'save'); setError(''); setMessage('')
     if (check) setStatus(undefined)
     try {
       const saved = await api.saveSettings({ aiProfiles, ai: config, keepRunning: settings.keepRunning,
-        personalProfile: normalizedProfile(), resumeLanguage: settings.resumeLanguage, apiKeyUpdates, searchKey })
+        personalProfile: normalizedProfile(), resumeLanguage: settings.resumeLanguage, matchLanguage: settings.matchLanguage ?? language,
+        apiKeyUpdates, searchKey })
+      setBaseline(saved)
       setSettings(saved); setProfiles(saved.aiProfiles ?? defaultAiProfiles(saved.ai))
       setApiKeyUpdates({}); setSearchKey(undefined)
       setMessage(t("Settings saved on this device."))
       if (check) setStatus(await api.checkAi())
+      leave?.()
     } catch (error) { setError(String(error)) } finally { setBusy(undefined) }
   }
   async function openCopilot() {
@@ -214,7 +226,23 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
     catch (error) { setError(String(error)) } finally { setBusy(undefined) }
   }
   function submit(event: FormEvent) { event.preventDefault(); void save(false) }
-  return <form id="settings-form" onSubmit={submit} lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+  return <form ref={form} id="settings-form" onSubmit={submit} lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    {onLeave && <dialog className="studio-dialog" ref={node => { if (node && !node.open) node.showModal() }}
+      onCancel={cancelLeave}>
+      <h2>{t('Save settings before leaving?')}</h2>
+      <p>{t('Unsaved changes will be lost.')}</p>
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="actions">
+        <button type="button" className="primary" disabled={!!busy} onClick={() => {
+          if (!form.current?.checkValidity()) {
+            cancelLeave()
+            requestAnimationFrame(() => form.current?.reportValidity())
+          } else void save(false, onLeave)
+        }}>{t('Save settings')}</button>
+        <button type="button" disabled={!!busy} onClick={onLeave}>{t('Discard')}</button>
+        <button type="button" disabled={!!busy} onClick={cancelLeave}>{t('Cancel')}</button>
+      </div>
+    </dialog>}
     <fieldset className="settings-fields stack" disabled={Boolean(busy)} aria-busy={Boolean(busy)} aria-label={t("BestMe settings")}>
     <section className="panel form-section">
       <div className="fields"><label>{t('Software language')}
@@ -223,18 +251,26 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
             <option key={code} value={code} lang={code} dir="auto">{label}</option>)}
         </select>
       </label>
-      <label>{t('Resume language')}
+      <label>{t('Generated Resume language')}
         <select value={settings.resumeLanguage ?? 'en'} onChange={event => setSettings({ ...settings, resumeLanguage: event.target.value as Language })}>
+          {Object.entries(languages).map(([code, label]) =>
+            <option key={code} value={code} lang={code} dir="auto">{label}</option>)}
+        </select>
+      </label>
+      <label>{t('Match analysis language')}
+        <select value={settings.matchLanguage ?? language} onChange={event => setSettings({ ...settings, matchLanguage: event.target.value as Language })}>
           {Object.entries(languages).map(([code, label]) =>
             <option key={code} value={code} lang={code} dir="auto">{label}</option>)}
         </select>
       </label></div>
     </section>
     <section className="panel form-section">
-      <h2>{t('Profile')}</h2>
+      <div className="actions"><h2>{t('Profile')}</h2>
+        {dirty && <small role="status" className="unsaved-settings">{t('Unsaved changes')}</small>}
+      </div>
       <small>{t('Copy includes optional answers. Clipboard history may retain them.')}</small>
-      <div className="fields">
-        {profileFields.map(([key, label, type]) => <label key={key}>{t(label)}
+      <div className="profile-fields">
+        {profileFields.map(([key, label, type]) => <label key={key} data-field={key}>{t(label)}
           <input type={type} maxLength={400} list={key === 'state' ? 'regions' : undefined}
             value={personal[key] ?? ''} onChange={event => editProfile(key, event.target.value)} />
         </label>)}
@@ -247,7 +283,7 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
         </div>
         {Object.entries(choiceLabels).map(([key, label]) => {
           const field = key as keyof typeof choiceLabels
-          return <label key={key}>{t(label)}
+          return <label key={key} data-field={key}>{t(label)}
             <select value={personal[field] ?? ''} onChange={event => editProfile(field, event.target.value)}>
               <option value="">—</option>
               {profileChoices[field].map(option => <option key={option} value={option}>
@@ -256,9 +292,7 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
             </select>
           </label>
         })}
-      </div>
-      <div className="actions linkedin-row">
-        <label>{t('LinkedIn profile URL')}
+        <label data-field="linkedin">{t('LinkedIn profile URL')}
           <input dir="ltr" type="url" maxLength={400} value={personal.linkedin || linkedInPrefix}
             onChange={event => editProfile('linkedin', event.target.value.replace(linkedInPrefix + 'https://', 'https://'))} />
         </label>
@@ -364,7 +398,7 @@ export function SettingsScreen({ api }: { api: BestMeApi }) {
       <small className="muted">{t("If you quit or shut down, searches pause and catch up when BestMe restarts.")}</small>
     </section>
     <div className="actions"><button className="primary" type="submit">{busy === 'save' ? t("Saving…") : t("Save settings")}</button>
-      {message && <span role="status" className="notice">{message}</span>}
+      {message && !dirty && <span role="status" className="notice">{message}</span>}
     </div>
     {error && <div role="alert" className="error">{error}</div>}
     </fieldset>

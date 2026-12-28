@@ -46,7 +46,10 @@ matching/search interpretation separately, only on the profiles you want to use.
 Matching can send job descriptions and relevant resume sections. BestMe excludes
 dedicated contact fields, but free-text sections may still contain personal details.
 
-Manual matching defaults to an additional review in the selected interface language.
+Manual matching includes an AI review. **Settings → Match analysis language**
+controls the feedback and follow-up questions independently of the interface.
+It defaults to the interface language until saved. Existing history is not translated.
+Saving profile or language changes alone does not restart the AI status check.
 It sends the filtered posting and saved resume body (not contact fields or the raw
 import) to your selected model without the evidence check's excerpt limits.
 Review the imported sections before saving. Large documents need a model with
@@ -71,7 +74,7 @@ professional writing 10%, recruiter impression and profile fit 10%. For example,
 passing screening and does not change the archived evidence score or alerts.
 Answer any follow-up questions with specific facts, not just “yes”.
 **Generate resume** separately sends the filtered resume, job, priorities
-and answered questions to your chosen model. **Settings → Resume language**
+and answered questions to your chosen model. **Settings → Generated Resume language**
 controls the structured draft independently of the interface (default English).
 Verify every claim. **Open in Resumes** adds saved contact fields locally, not
 street address or application answers. Save a new version of any pending edits,

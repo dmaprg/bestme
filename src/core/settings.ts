@@ -88,6 +88,7 @@ export function formatPhone(value: string, code = '+1') {
 export const settingsInputSchema = z.object({
   personalProfile: personalProfileSchema.optional(),
   resumeLanguage: resumeLanguageSchema.optional(),
+  matchLanguage: resumeLanguageSchema.optional(),
   ai: aiConfigSchema,
   aiProfiles: aiProfilesSchema.optional(),
   apiKey: apiKeySchema.optional(),

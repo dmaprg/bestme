@@ -40,13 +40,14 @@ a { color: var(--accent); }
 .sidebar-footer { margin-top: auto; display: flex; align-items: baseline; gap: 9px; border-top: 1px solid #385145; padding: 18px 4px 0; font-size: 12px; }
 .sidebar-footer small { color: #aabbad; font-size: 11px; display: block; line-height: 1.45; margin-top: 5px; }
 .status-dot, .overline span { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; background: #9dcf9d; }
-.workspace { width: 100%; padding: 36px clamp(21px, 4vw, 58px) 78px; min-width: 650px; }
+.workspace { width: 100%; padding: 36px clamp(12px, 4vw - 32px, 26px) 78px; min-width: 650px; }
 .workspace:has(#template-gallery:not([hidden])) { min-width: 800px; }
 .studio-greeting strong { font-weight: 700; }
 .workspace-header { margin-bottom: 25px; padding: 0 0 22px; border-bottom: 1px solid #dbdbca; }
 .overline { display: flex; align-items: center; gap: 8px; color: #54684e; font-size: 10px; font-weight: 750; letter-spacing: .18em; }
 .overline span { background: #699369; }
 .heading-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.heading-row [form="settings-form"] { margin-inline-start: auto; }
 .workspace-header h1 { margin: 9px 0 5px; color: #1f382c; font: 500 clamp(15.5px, 2vw, 27px)/1.07 Georgia, "Noto Serif", serif; letter-spacing: -.025em; }
 .workspace-header p { color: #526457; margin: 8px 0 0; font-size: 14px; line-height: 1.5; }
 .stack { display: grid; gap: 15px; }
@@ -76,6 +77,6 @@ button:not(.nav-item):not(:disabled):hover { filter: brightness(.95); }
 .row-between { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 7px; }
 @media (max-width: 850px) {
   .app-shell { grid-template-columns: 165px minmax(0, 1fr); }
-  .workspace { padding-left: 17px; padding-right: 17px; }
+  .workspace { padding-inline: 10px; min-width: 0; }
   .sidebar { padding-left: 9px; padding-right: 9px; }
 }

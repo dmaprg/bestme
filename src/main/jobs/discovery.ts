@@ -15,6 +15,7 @@ export type WebCoverage = { regions: number; issues: string[]; checked: number; 
 const employers: Array<[string, RegExp]> = [
   ["amazon.jobs", /^\/(?:en|fr)\/jobs\/\d+(?:\/[a-z\d-]+)?\/?$/i],
   ["www.amazon.jobs", /^\/(?:en|fr)\/jobs\/\d+(?:\/[a-z\d-]+)?\/?$/i],
+  ["careers.walmart.com", /^\/us\/en\/jobs\/R-\d+\/?$/],
   ["jobs.apple.com", /^\/[a-z-]+\/details\/\d+(?:\/[a-z\d-]+)?\/?$/i],
   ["www.google.com", /^\/about\/careers\/applications\/jobs\/results\/\d+(?:-[a-z\d-]+)?\/?$/i],
   ["careers.google.com", /^\/jobs\/results\/\d+(?:-[a-z\d-]+)?\/?$/i],

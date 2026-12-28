@@ -142,6 +142,26 @@ function usableDescription(text: string) {
   return text.length >= 20 && !/^(?:loading\b|please (?:enable|turn on) javascript|you need to enable javascript)/i.test(text);
 }
 
+function walmartPosting($: CheerioAPI, url: URL, requisitionId: string, verifiedEmployer: boolean) {
+  const details = $("#RoleDetails");
+  const body = details.find(".dangerousHtmlContent");
+  const heading = details.find("h1");
+  if (details.length !== 1 || body.length !== 1 || heading.length !== 1
+    || !$("button:not([disabled]), a[href]").toArray().some(node => /^apply now$/i.test($(node).text().trim()))) return;
+  const description = plainText(body.html() ?? "");
+  const title = heading.text().trim();
+  const fields = plainText(details.clone().find(".dangerousHtmlContent").remove().end().html() ?? "").split("\n");
+  if (!title || !fields.includes(requisitionId) || !usableDescription(description)) return;
+  const location = fields.find(line => /,\s*[A-Z]{2}\s+\d{5}\b/.test(line)) ?? "";
+  const range = /\$([\d,.]+)\s*[-–]\s*\$([\d,.]+)\s*\/(yr|hr)\b/i.exec(fields.join(" "));
+  return validJob({
+    id: `web:${createHash("sha256").update(url.href).digest("hex")}`,
+    company: "Walmart", title, location, country: "US", description, requisitionId, source: "web",
+    url: url.href, official: verifiedEmployer ? true : undefined,
+    salary: range ? salary("USD", range[3], range[1].replaceAll(",", ""), range[2].replaceAll(",", "")) : undefined,
+  });
+}
+
 export function parseEmployerPage(html: string | CheerioAPI, fetched: URL, authorized: (url: URL) => boolean, verifiedEmployer: boolean,
   policy?: { acceptsApplication: (url: URL) => boolean; requirePublisherUrl: boolean }): Job | undefined {
   const $ = typeof html === "string" ? load(html) : html;
@@ -188,6 +208,11 @@ export function parseEmployerPage(html: string | CheerioAPI, fetched: URL, autho
         skills: skills.length ? skills : undefined,
       });
     }
+  }
+
+  const walmartId = /^\/us\/en\/jobs\/(R-\d+)\/?$/.exec(fetched.pathname)?.[1];
+  if (fetched.origin === "https://careers.walmart.com" && walmartId) {
+    return walmartPosting($, fetched, walmartId, verifiedEmployer);
   }
 
   // No generic headings, generic descriptions or search snippets: the page must

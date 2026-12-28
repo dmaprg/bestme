@@ -15,6 +15,8 @@ Review the matching fields, date and source link. Even a verified posting does n
 
 ## Manual URL import in Match a role
 
+Walmart US English job pages (`https://careers.walmart.com/us/en/jobs/R-…`) are also supported in Official posting check. The role details must match the requisition ID and show an active Apply now control. The parser excludes navigation and related jobs.
+
 Glassdoor company overview links describe an employer, not a single vacancy.
 For Glassdoor, LinkedIn and Indeed use the direct employer posting URL when available,
 or open the original in your browser and paste a specific job description.

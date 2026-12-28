@@ -1,5 +1,5 @@
 .matching-breakdown {
-  font-size: inherit;
+  font-size: calc(1em - 1px);
   width: 100%;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;

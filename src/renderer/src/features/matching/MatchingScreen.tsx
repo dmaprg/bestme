@@ -4,7 +4,7 @@ import { jobPrefix, manualJobSchema, parseClipboardJob, type ClipboardJob, type 
 import type { MatchItem } from '../../../../core/matching'
 import type { BestMeApi, HistoryRow, ManualMatchResult, MatchSession } from '../../../../shared/api'
 import { History } from './History'
-import { withProfile, type Resume, type ResumeVersion } from '../../../../core/resume'
+import { parseResumeText, withProfile, type Resume, type ResumeVersion } from '../../../../core/resume'
 import { lookupLearning, safeUrl, type LearningState } from './learning'
 import './matching.css'
 
@@ -116,7 +116,7 @@ function Review({ review }: { review: NonNullable<ManualMatchResult['review']> }
     </div>
     <p className="matching-meta">{t('Weighted fit is not a pass probability and does not override mandatory requirements.')}</p>
     <h3>{t('Mandatory requirements')}</h3>
-    <p className="matching-description">{review.eligibility}</p>
+    <p className="matching-description" dir="auto">{review.eligibility}</p>
     <table className="matching-breakdown">
       <thead><tr>{['Criterion', 'Raw score', 'Weight', 'Points'].map(key => <th key={key} scope="col">{t(key)}</th>)}</tr></thead>
       <tbody>{review.breakdown.map(item => <tr key={item.key}>
@@ -125,16 +125,16 @@ function Review({ review }: { review: NonNullable<ManualMatchResult['review']> }
       <tfoot><tr><th scope="row" colSpan={2}>{t('Overall resume fit')}</th><td>100%</td><td>{review.total}%</td></tr></tfoot>
     </table>
     <h3>{t('Priority improvements')}</h3>
-    <ol>{review.priorities.map((action, index) => <li key={index}>{action}</li>)}</ol>
+    <ol dir="auto">{review.priorities.map((action, index) => <li key={index}>{action}</li>)}</ol>
     <h3>{t('Target role profile')}</h3>
-    <p className="matching-description">{review.employerNeeds}</p>
+    <p className="matching-description" dir="auto">{review.employerNeeds}</p>
     <h3>{t('Candidate profile vs. role')}</h3>
-    <p className="matching-description">{review.candidateProfile}</p>
+    <p className="matching-description" dir="auto">{review.candidateProfile}</p>
     <h3>{t('ATS screening (not scored separately)')}</h3>
-    <p className="matching-description">{review.ats}</p>
+    <p className="matching-description" dir="auto">{review.ats}</p>
     {review.breakdown.map(rating => <div key={rating.key}>
       <h3>{t(ratingLabels[rating.key])} · <bdi dir="ltr">{rating.score} × {rating.weight}% = {rating.points}</bdi></h3>
-      <p className="matching-description">{rating.reason}</p>
+      <p className="matching-description" dir="auto">{rating.reason}</p>
     </div>)}
     <p className="matching-meta">{t('Review prompt')}: <bdi>{review.promptPath}</bdi></p>
   </section>
@@ -316,6 +316,17 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
     } catch (error) {
       setActionError(aiError(message(error, t('Could not generate a draft.'))))
     } finally { setOperation(undefined) }
+  }
+
+  async function openInResumes() {
+    if (!session?.draft || !onTransfer) return
+    setOperation('open'); setActionError('')
+    try {
+      const content = session.generated ?? parseResumeText(session.draft)
+      const resume = withProfile(content, (await api.getSettings()).personalProfile)
+      beforeReplace(() => onTransfer(resume))
+    } catch (error) { setActionError(String(error)) }
+    finally { setOperation(undefined) }
   }
 
   async function deleteHistory(ids: string[]) {
@@ -556,8 +567,8 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
     {session && result?.review && <section className="panel stack">
       <h2>{t('Missing skills and experience')}</h2>
       <p>{t('Optional: add only verified facts. Answers go to your selected AI when you generate the draft. Your original score and resume stay unchanged.')}</p>
-      {result.review.questions.map((question, index) => <label key={index}>{question}
-        <textarea value={session.answers[index]} disabled={busy} rows={2} maxLength={2000} onChange={event => {
+      {result.review.questions.map((question, index) => <label key={index} dir="auto">{question}
+        <textarea dir="auto" value={session.answers[index]} disabled={busy} rows={2} maxLength={2000} onChange={event => {
           const answers = [...session.answers]
           answers[index] = event.target.value
           setSession({ ...session, answers, draft: undefined, generated: undefined })
@@ -568,13 +579,8 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
         <button type="button" className="primary" disabled={busy || !hasResume} onClick={() => void draft()}>
           {t(operation === 'draft' ? 'Generating…' : session.draft ? 'Regenerate resume' : 'Generate resume')}
         </button>
-        {session.generated && onTransfer && <button type="button" disabled={busy} onClick={async () => {
-          if (!session.generated) return
-          setOperation('open'); setActionError('')
-          try { onTransfer(withProfile(session.generated, (await api.getSettings()).personalProfile)) }
-          catch (error) { setActionError(String(error)) }
-          finally { setOperation(undefined) }
-        }}>{t('Open in Resumes')}</button>}
+        {session.draft && onTransfer && <button type="button" className="primary" disabled={busy}
+          onClick={() => void openInResumes()}>{t('Open in Resumes')}</button>}
         {dirty && <button type="button" disabled={busy} onClick={() => void save()}>{t('Save match')}</button>}
       </div>
       {session.draft && <label>{t('Resume draft')}

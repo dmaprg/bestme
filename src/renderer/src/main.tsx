@@ -24,7 +24,7 @@ const navigation = [
   { id: 'match', label: 'Match a role', glyph: '◎', kicker: '02 / IMPROVE', description: 'Know where you stand', title: 'Role matching', subtitle: 'Compare your resume with a real posting and see the evidence behind the score.' },
   { id: 'search', label: 'Job Monitor', glyph: '⌕', kicker: '03 / DISCOVER', description: 'Find your next move', title: 'Job Monitor', subtitle: 'Set a search, keep a record of what you find, and hear about the roles that fit.' },
   { id: 'insights', label: 'Market insights', glyph: '▥', kicker: '04 / UNDERSTAND', description: 'Read the signals', title: 'Market insights', subtitle: 'Explore hiring, posted pay, and skills across the jobs BestMe has observed.' },
-  { id: 'settings', label: 'Settings', glyph: '⚙', kicker: 'PREFERENCES', description: 'Make it yours', title: 'Settings', subtitle: 'Choose your AI provider, search access, and background behavior.' }
+  { id: 'settings', label: 'Settings', glyph: '⚙', kicker: 'PREFERENCES', description: 'Make it yours', title: 'Settings', subtitle: 'Set up your profile and photos, and choose your AI provider, search access, and background behavior.' }
 ] as const
 type Page = (typeof navigation)[number]['id']
 
@@ -99,6 +99,8 @@ function App() {
   const { language, t } = useLanguage()
   const greeting = encouragements[language][Math.floor(draw * encouragements[language].length)]
   const [page, setPage] = useState<Page>('resume')
+  const [settingsDirty, setSettingsDirty] = useState(false)
+  const [destination, setDestination] = useState<Page>()
   const [incoming, setIncoming] = useState<Resume>()
   const [navigationVisible, setNavigationVisible] = useState(true)
   const [templatesVisible, setTemplatesVisible] = useState(true)
@@ -141,7 +143,11 @@ function App() {
       <nav aria-label="Workspace">
         {navigation.map(item => <button key={item.id} className={page === item.id ? 'nav-item selected' : 'nav-item'}
           aria-current={page === item.id ? 'page' : undefined}
-          onClick={() => setPage(item.id)}>
+          onClick={() => {
+            if (item.id === page) return
+            if (page === 'settings' && settingsDirty) setDestination(item.id)
+            else setPage(item.id)
+          }}>
           <span aria-hidden="true" className="nav-icon">{item.glyph}</span><span>{t(item.label)}</span>
         </button>)}
       </nav>
@@ -176,7 +182,10 @@ function App() {
         setReview({ job, match, resumeVersionId }); setPage('match')
       }} />}
       {page === 'insights' && <InsightsScreen api={api} />}
-      {page === 'settings' && <SettingsScreen api={api} />}
+      {page === 'settings' && <SettingsScreen api={api} onDirtyChange={setSettingsDirty}
+        onLeave={destination ? () => {
+          setSettingsDirty(false); setPage(destination); setDestination(undefined)
+        } : undefined} cancelLeave={() => setDestination(undefined)} />}
     </main>
     <AiBar />
   </div>

@@ -140,10 +140,18 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   })
   handle('readJobClipboard', async () => parseClipboardJob(await clipboard.readText()))
   handle('saveSettings', input => {
-    const result = prefs.save(settingsInputSchema.parse(input))
-    window?.webContents.send('bestme:settings-changed')
+    const previous = prefs.get()
+    const changes = settingsInputSchema.parse(input)
+    const result = prefs.save(changes)
+    const selected = result.aiProfiles?.selected[result.ai.provider]
+    const connectionChanged = previous.ai.provider !== result.ai.provider || previous.ai.endpoint !== result.ai.endpoint
+      || previous.ai.model !== result.ai.model || previous.aiProfiles?.selected[previous.ai.provider] !== selected
+      || changes.apiKey !== undefined || (selected && changes.apiKeyUpdates?.[selected] !== undefined)
+    if (connectionChanged) window?.webContents.send('bestme:settings-changed')
     organizeTray(prefs)
-    void workflow.tick().catch(() => undefined)
+    if (connectionChanged || previous.ai.cloudBackground !== result.ai.cloudBackground || changes.searchKey !== undefined) {
+      void workflow.tick().catch(() => undefined)
+    }
     return result
   })
   handle('checkAi', () => {
@@ -237,10 +245,11 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
       title: value.title || 'Pasted position', company: 'Unknown', location: '',
       description: pasted, url: '', source: 'manual'
     }
+    const language = prefs.get().matchLanguage ?? value.language
     const result = value.deepReview
-      ? await workflow.review(value.resumeVersionId, job, join(app.getPath('home'), 'BestMe', 'prompts', 'resume-match.txt'), value.language)
+      ? await workflow.review(value.resumeVersionId, job, join(app.getPath('home'), 'BestMe', 'prompts', 'resume-match.txt'), language)
       : await workflow.match(value.resumeVersionId, job, 'manual')
-    currentMatch = { id: randomUUID(), resumeVersionId: value.resumeVersionId, job, result, language: value.language,
+    currentMatch = { id: randomUUID(), resumeVersionId: value.resumeVersionId, job, result, language,
       answers: 'review' in result && result.review ? result.review.questions.map(() => '') : [] }
     return currentMatch
   })
