@@ -9,9 +9,26 @@
   document.addEventListener('change', remember, true)
   let timer
   let profile
+  let currentFrame
+  function checkFrame() {
+    if (!profile || window !== top) return
+    const src = applicationFrame(location.href)
+    if (!src || currentFrame === src) return
+    currentFrame = src
+    chrome.runtime.sendMessage({ type: 'applicationFrame', src }).then(injected => {
+      if (!injected && currentFrame === src) currentFrame = null
+    })
+  }
+  document.addEventListener('load', event => {
+    if (event.target instanceof HTMLIFrameElement) {
+      currentFrame = null
+      checkFrame()
+    }
+  }, true)
   function fill() {
     if (profile) {
       fillApplication(location.href, fields, profile.answers, false, false, touched)
+      checkFrame()
     }
   }
   const observer = new MutationObserver(() => {
@@ -28,7 +45,7 @@
     if (!profile) return
     observer.observe(document.body, {
       subtree: true, childList: true, attributes: true,
-      attributeFilter: ['hidden', 'disabled', 'readonly', 'aria-hidden', 'style', 'class']
+      attributeFilter: ['hidden', 'disabled', 'readonly', 'aria-hidden', 'style', 'class', 'height', 'width']
     })
     fill()
   }

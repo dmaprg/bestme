@@ -6,7 +6,7 @@ export const revisionSchema = z.object({
   mode: z.enum(['grammar', 'optimize']),
   fields: z.array(z.object({
     label: z.enum(['Resume title or headline', 'Professional summary', 'Skills', 'Role',
-      'Highlights (one per line)', 'Degree or qualification', 'Details (one per line)']),
+      'Highlights (one per line)', 'Degree or qualification', 'Major', 'Details (one per line)', 'Other']),
     text: z.string().trim().min(1).max(30000)
   })).min(1).max(300)
 })
@@ -31,8 +31,10 @@ export function revisionFields(resume: Resume, section: Revision['section']) {
   } else {
     for (const entry of resume.education) {
       add('Degree or qualification', entry.degree, value => { entry.degree = value })
+      add('Major', entry.major ?? '', value => { entry.major = value })
       add('Details (one per line)', entry.details.join('\n'), value => { entry.details = value.split('\n') })
     }
+    add('Other', resume.other ?? '', value => { resume.other = value })
   }
   return fields
 }
@@ -47,7 +49,7 @@ export function parseRevision(request: Revision, result: unknown): RevisionChang
   return changes.filter(({ index, text }) => {
     const field = request.fields[index]
     if (seen.has(index) || numbers(text) !== numbers(field.text) ||
-      (/[\r\n]/.test(text) && field.label !== 'Professional summary' && !field.label.endsWith('(one per line)'))) {
+      (/[\r\n]/.test(text) && field.label !== 'Professional summary' && field.label !== 'Other' && !field.label.endsWith('(one per line)'))) {
       throw new Error('AI returned conflicting edits or changed numerical evidence. No changes applied.')
     }
     seen.add(index)

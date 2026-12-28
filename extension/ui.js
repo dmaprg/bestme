@@ -197,13 +197,40 @@ async function popup(profile, automatic) {
     return
   }
   $('#site').textContent = new URL(tab.url).origin
+  const employerPage = /\/(?:careers?|jobs?|apply|applications?|positions?|recruiting)(?:\/|$)/i.test(new URL(tab.url).pathname)
+  const [page] = employerPage ? await chrome.scripting.executeScript({
+    target: { tabId: tab.id }, func: applicationFrame, args: [tab.url]
+  }).catch(() => []) : []
+  const src = page?.result
+  const frameAccess = src && { origins: [new URL(src).origin + '/*'] }
+  const needsGrant = frameAccess && !await chrome.permissions.contains(frameAccess)
+  if (src) {
+    const link = $('#application-frame')
+    link.href = src
+    link.textContent = `${new URL(src).origin} ↗`
+    link.hidden = false
+  }
   if (!Object.values(profile?.answers || {}).some(Boolean)) result.dataset.label = 'empty'
-  else button.disabled = advance.disabled = false
+  else {
+    button.disabled = false
+    advance.disabled = !!src
+  }
   async function run(continueSteps) {
     button.disabled = advance.disabled = true
+    let granted = false
     try {
+      const target = { tabId: tab.id }
+      if (src) {
+        if (needsGrant) {
+          granted = await chrome.permissions.request(frameAccess)
+          if (!granted) throw Error('Frame access denied')
+        }
+        const id = await applicationDocument(tab.id, tab.url, src)
+        if (!id) throw Error('Application changed')
+        target.documentIds = [id]
+      }
       const [frame] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: fillApplication, args: [tab.url, fields, profile.answers, continueSteps,
+        target, func: fillApplication, args: [src || tab.url, fields, profile.answers, continueSteps,
           { stop: `BestMe · ${text('stop')}`, stopped: `BestMe · ${text('stopped')} ×` }]
       })
       const count = frame?.result
@@ -212,7 +239,9 @@ async function popup(profile, automatic) {
     } catch {
       result.dataset.label = 'blocked'
     } finally {
-      button.disabled = advance.disabled = false
+      if (granted) await chrome.permissions.remove(frameAccess).catch(() => {})
+      button.disabled = false
+      advance.disabled = !!src
       translate()
     }
   }

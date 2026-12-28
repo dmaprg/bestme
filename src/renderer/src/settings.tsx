@@ -267,10 +267,19 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
       </label></div>
     </section>
     <section className="panel form-section">
-      <div className="actions"><h2>{t('Profile')}</h2>
+      <div className="actions profile-heading"><h2>{t('Profile')}</h2>
+        <button type="button" disabled={!Object.entries(personal).some(([key, value]) => key !== 'phoneCode' && value?.trim() && value !== linkedInPrefix)}
+          onClick={event => {
+            if (!event.currentTarget.form?.reportValidity()) return
+            void api.copyProfile(normalizedProfile())
+              .then(() => setCopyStatus('copied'), () => setCopyStatus('failed'))
+          }}>{t('Copy profile for extension')}</button>
+        {copyStatus === 'copied'
+          ? <small className="copy-instructions" role="status">{t(`Paste in Browser Extension BestMe's "Application answers", and save.`)}</small>
+          : <small className="copy-instructions">{t("To be Pasted to Browser Extension's Application Answers form")}</small>}
+        {copyStatus === 'failed' && <small role="alert" className="error">{t('Could not copy profile.')}</small>}
         {dirty && <small role="status" className="unsaved-settings">{t('Unsaved changes')}</small>}
       </div>
-      <small>{t('Copy includes optional answers. Clipboard history may retain them.')}</small>
       <div className="profile-fields">
         {profileFields.map(([key, label, type]) => <label key={key} data-field={key}>{t(label)}
           <input type={type} maxLength={400} list={key === 'state' ? 'regions' : undefined}
@@ -298,14 +307,6 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
           <input dir="ltr" type="url" maxLength={400} value={personal.linkedin || linkedInPrefix}
             onChange={event => editProfile('linkedin', event.target.value.replace(linkedInPrefix + 'https://', 'https://'))} />
         </label>
-        <button type="button" disabled={!Object.entries(personal).some(([key, value]) => key !== 'phoneCode' && value?.trim() && value !== linkedInPrefix)}
-          onClick={event => {
-            if (!event.currentTarget.form?.reportValidity()) return
-            void api.copyProfile(normalizedProfile())
-              .then(() => setCopyStatus('copied'), () => setCopyStatus('failed'))
-          }}>{t('Copy profile for extension')}</button>
-        {copyStatus === 'copied' && <small className="copy-instructions" role="status">{t(`Paste in Browser Extension BestMe's "Application answers", and save.`)}</small>}
-        {copyStatus === 'failed' && <small role="alert" className="error">{t('Could not copy profile.')}</small>}
       </div>
     </section>
     <section className="panel form-section">
@@ -320,16 +321,16 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
             </option>)}
           </select>
         </label>
-      </div>
-      <div className="form-section">
-        <h3>{t('AI optimization')}</h3>
-        <div className="actions">
-          {optimizationFocus.options.map(option => <label className="check" key={option}>
-            <input type="checkbox" checked={focus.includes(option)} disabled={focus.length === 1 && focus.includes(option)}
-              onChange={event => setSettings({ ...settings, optimization: event.target.checked
-                ? [...focus, option] : focus.filter(item => item !== option) })} />
-            {t(option)}
-          </label>)}
+        <div className="form-section optimization-options">
+          <h3>{t('AI optimization')}</h3>
+          <div className="actions">
+            {optimizationFocus.options.map(option => <label className="check" key={option}>
+              <input type="checkbox" checked={focus.includes(option)} disabled={focus.length === 1 && focus.includes(option)}
+                onChange={event => setSettings({ ...settings, optimization: event.target.checked
+                  ? [...focus, option] : focus.filter(item => item !== option) })} />
+              {t(option)}
+            </label>)}
+          </div>
         </div>
       </div>
     </section>
@@ -341,7 +342,7 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
       }}>
         {providers.map(id => <option key={id} value={id}>{t(providerChoices[id].label)}</option>)}
       </select></label>
-      <div className="hint">{t(provider.description)}</div>
+      <div className="hint provider-note">{t(provider.description)}</div>
       <div className="fields">
         <label>{t("Connection profile")}<select value={profileId} onChange={event => selectProfile(event.target.value)}>
           {aiProfiles.profiles.filter(item => item.provider === config.provider).map(item =>

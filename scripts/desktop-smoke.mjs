@@ -333,7 +333,10 @@ try {
       model: 'fixture', cloudManual: false, cloudBackground: false } })
     const resume = {
       title: 'Native build smoke', name: 'Alex Example', email: 'smoke@example.com', phone: '', location: '',
-      summary: 'Engineer with Kubernetes experience.', skills: ['Kubernetes'], experience: [], education: [],
+      summary: 'Engineer with Kubernetes experience.', skills: ['Kubernetes'], experience: [],
+      education: [{ degree: 'BS', major: 'Computer Science', school: 'Example University', location: 'Seattle, WA',
+        startDate: '2012', endDate: '2016', details: [] }],
+      other: 'Special Technical Highlights\nBuilt monitoring tools.',
       language: 'en', template: 'classic', photo
     }
     const saved = await api.saveResume({ resume })
@@ -362,9 +365,20 @@ try {
     await page.locator('.resume-steps').getByRole('button', { name: new RegExp(section) }).click()
     if (section !== 'Profile') await page.getByRole('button', { name: `Add ${section.toLowerCase()}`, exact: true }).click()
     const field = page.locator('.resume-editor').getByLabel(label)
+    if (section !== 'Profile') {
+      const dates = page.locator('.resume-editor').getByLabel('End date')
+      assert((await dates.boundingBox()).y < (await field.boundingBox()).y)
+    }
+    if (section === 'Education') {
+      assert.equal(await field.getAttribute('rows'), '1')
+      await page.locator('.resume-editor').getByLabel('Other', { exact: true }).fill('Special Technical Highlights')
+    }
     await field.fill('Writting\nsoftware.')
     const review = page.locator('.revision-review')
     await page.getByRole('button', { name: 'AI grammar repair' }).click()
+    await review.waitFor({ timeout: 5000 })
+    assert.equal((await review.locator('del').allTextContents()).join('').trim(), 'Writting')
+    assert.equal((await review.locator('ins').allTextContents()).join('').trim(), 'Writing')
     await review.getByRole('button', { name: 'Cancel' }).click({ timeout: 5000 })
     assert.equal(await field.inputValue(), 'Writting\nsoftware.')
     await page.getByRole('button', { name: 'AI optimization' }).click()
@@ -383,6 +397,9 @@ try {
   const imported = await page.evaluate(() => window.bestme.importResume())
   assert.equal(imported.name, 'Alex Example')
   assert(imported.skills.includes('Kubernetes'))
+  assert.equal(imported.education[0]?.major, 'Computer Science', JSON.stringify(imported.education))
+  assert.equal(imported.education[0]?.location, 'Seattle, WA')
+  assert.match(imported.other, /Built monitoring tools\./)
   const beforeTitle = await page.getByLabel('Resume title or headline').inputValue()
   await page.getByRole('button', { name: 'Import PDF template' }).click()
   const naming = page.getByRole('dialog', { name: 'Template name' })
@@ -617,7 +634,8 @@ try {
     const line = document.createRange()
     line.selectNodeContents(authorized.firstChild)
     const gap = panel.getBoundingClientRect().right - panel.querySelector('[data-field=gender]').getBoundingClientRect().right
-    const copyOffset = panel.querySelector('button').getBoundingClientRect().bottom - panel.querySelector('[data-field=linkedin]').getBoundingClientRect().bottom
+    const heading = panel.parentElement.querySelector('.profile-heading')
+    const copyOffset = Math.abs(heading.querySelector('button').getBoundingClientRect().top - heading.querySelector('h2').getBoundingClientRect().top)
     const lines = line.getClientRects().length
     line.selectNodeContents(panel.querySelector('[data-field=sponsorship]').firstChild)
     const bounds = inputs.slice(6, 14).map(input => input.getBoundingClientRect())
@@ -629,7 +647,7 @@ try {
   assert.equal(layout.lines, 1, JSON.stringify(layout))
   assert.equal(layout.sponsorship, 1, JSON.stringify(layout))
   if (layout.width >= 970 && layout.width < 990) {
-    assert(layout.gap < 2 && layout.copyOffset < 2 && layout.widths.sponsorship >= 164, JSON.stringify(layout))
+    assert(layout.gap < 2 && layout.copyOffset < 10 && layout.widths.sponsorship >= 164, JSON.stringify(layout))
     assert(Math.max(...layout.gaps) - Math.min(...layout.gaps) < 1, JSON.stringify(layout))
   }
   assert(layout.widths.linkedin < (layout.width - 190) * 0.4)
@@ -656,9 +674,12 @@ try {
   assert.equal(await page.evaluate(() => window.aiRefreshes), 0)
   const provider = page.getByLabel('Active provider')
   await provider.selectOption('copilot')
-  const noteSizes = await page.locator('.settings-steps, .settings-notes .hint, .settings-notes > small.muted').evaluateAll(
+  const noteSizes = await page.locator('.provider-note, .settings-steps, .settings-notes .hint, .settings-notes > small.muted').evaluateAll(
     nodes => nodes.map(node => getComputedStyle(node).fontSize))
   assert.equal(new Set(noteSizes).size, 1, JSON.stringify(noteSizes))
+  const paper = await page.getByLabel('Paper size').boundingBox()
+  const goals = await page.locator('.optimization-options').boundingBox()
+  assert(goals.x > paper.x && goals.y < paper.y + paper.height, JSON.stringify({ paper, goals }))
   await page.getByRole('button', { name: 'Open Copilot sign-in terminal', exact: true }).waitFor()
   await provider.selectOption('local')
   await page.getByRole('button', { name: 'New profile', exact: true }).click()
@@ -698,6 +719,7 @@ try {
   await page.locator('option:checked').filter({ hasText: 'Interview' }).waitFor({ state: 'attached' })
   const renamed = await page.evaluate(async () => (await window.bestme.listResumes()).find(v => v.version === 2))
   assert.equal(renamed.resume.title, 'Native build smoke')
+  assert.equal(renamed.resume.other, 'Special Technical Highlights\nBuilt monitoring tools.')
   assert.equal(renamed.displayName, 'Interview')
   assert.equal(renamed.resume.pdfLayout.id, stored[0].layout.id)
   page.once('dialog', dialog => dialog.accept())

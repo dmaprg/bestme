@@ -8,7 +8,10 @@
 button.photo-choice:not(.nav-item) { padding: 2px; border: 1px solid transparent; background: transparent; }
 button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
 .resume-elements { display: flex; flex-wrap: wrap; gap: 20px; align-items: start; }
-.settings-steps, .settings-notes .hint, .settings-notes .check { font-size: smaller; }
+.resume-elements > .form-section:first-child { flex: 1 1 340px; min-width: 0; }
+.resume-elements .optimization-options { flex: 1 1 320px; gap: 4px; }
+.optimization-options .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+.settings-steps, .settings-notes .hint, .settings-notes .check, .provider-note { font-size: smaller; }
 .copy-instructions { font-size: 12px; }
 .panel .copilot-login h3 { font-size: 14px; }
 .photo-choice img { display: block; border-radius: 4px; }
@@ -34,7 +37,8 @@ button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
 .profile-fields [data-field=authorized] { width: calc(177px + 3ch); }
 .profile-fields [data-field=sponsorship] { width: calc(152px + 2ch); }
 .profile-fields [data-field=linkedin] { flex: 1 1 170px; max-width: calc(clamp(205px, 21%, 280px) + 3ch); margin-inline-start: 1ch; }
-.profile-fields button:not(.nav-item) { font-size: 12px; padding-inline: 7px; min-height: 36px; color: white; background: #075bc4; border-color: #075bc4; }
+.panel .profile-heading h2 { margin: 0; }
+.profile-heading button:not(.nav-item) { font-size: 12px; padding-inline: 7px; color: white; background: #075bc4; border-color: #075bc4; }
 
 .settings-steps {
   margin: 0;

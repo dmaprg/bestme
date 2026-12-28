@@ -48,7 +48,7 @@ dedicated contact fields, but free-text sections may still contain personal deta
 
 **AI grammar repair** and **AI optimization** use the manual drafting permission.
 They send only the current step's editable writing (headline, summary and skills;
-roles and highlights; or qualifications and details), not the original import,
+roles and highlights; or qualifications, majors, details and Other), not the original import,
 photo, contact fields, employer or school fields. Choose optimization goals in
 **Settings → Resume Elements**. Check the proposed text against the original;
 applying selected changes updates the draft, not a saved version.

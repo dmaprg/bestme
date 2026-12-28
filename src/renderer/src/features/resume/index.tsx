@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { diffArrays } from 'diff'
 import {
   emptyResume, parseResumeText, templateChoices, type PdfTemplate, type Resume, type ResumeVersion
 } from '../../../../core/resume'
@@ -48,7 +49,7 @@ function documentFields({ sourceText: _reviewOnly, ...resume }: Resume): Resume 
     experience: resume.experience.map((entry) => ({ ...entry, highlights: normalizeLines(entry.highlights) }))
       .filter((entry) => entry.highlights.length || [entry.role, entry.company, entry.location, entry.startDate, entry.endDate].some((text) => text.trim())),
     education: resume.education.map((entry) => ({ ...entry, details: normalizeLines(entry.details) }))
-      .filter((entry) => entry.details.length || [entry.degree, entry.school, entry.location, entry.startDate, entry.endDate].some((text) => text.trim()))
+      .filter((entry) => entry.details.length || [entry.degree, entry.major ?? '', entry.school, entry.location, entry.startDate, entry.endDate].some((text) => text.trim()))
   }
 }
 
@@ -72,11 +73,26 @@ function TextArea({ label, value, onChange, rows = 4 }: {
   </label>
 }
 
+function RevisionDiff({ before, after }: { before: string; after: string }) {
+  const changes = useMemo(() => {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
+    const tokens = (value: string) => Array.from(segmenter.segment(value), item => item.segment)
+    return diffArrays(tokens(before), tokens(after), { maxEditLength: 1000, timeout: 80 })
+  }, [before, after])
+  return <>
+    <div className="original" dir="auto">{changes ? changes.map(({ added, removed, value }, index) =>
+      added ? null : removed ? <del key={index}>{value.join('')}</del> : value.join('')) : <del>{before}</del>}</div>
+    <div className="suggested" dir="auto">{changes ? changes.map(({ added, removed, value }, index) =>
+      removed ? null : added ? <ins key={index}>{value.join('')}</ins> : value.join('')) : <ins>{after}</ins>}</div>
+  </>
+}
+
 function Entries<T extends { location: string; startDate: string; endDate: string }>({
-  singular, entries, create, onChange, fields
+  singular, entries, create, onChange, fields, details
 }: {
   singular: string; entries: T[]; create(): T; onChange(entries: T[]): void
   fields: (entry: T, update: (entry: Partial<T>) => void) => ReactNode
+  details: (entry: T, update: (entry: Partial<T>) => void) => ReactNode
 }) {
   const { t } = useLanguage()
   return <div className="stack resume-entries">
@@ -89,6 +105,7 @@ function Entries<T extends { location: string; startDate: string; endDate: strin
           <TextField label="Location" value={entry.location} onChange={(location) => update({ ...entry, location })} />
           <TextField label="Start date" value={entry.startDate} placeholder="e.g. Jan 2022" onChange={(startDate) => update({ ...entry, startDate })} />
           <TextField label="End date" value={entry.endDate} placeholder="e.g. Present" onChange={(endDate) => update({ ...entry, endDate })} />
+          <div className="resume-wide">{details(entry, update)}</div>
         </div>
         <div className="actions resume-actions">
           <button type="button" onClick={() => onChange(entries.filter((_, position) => position !== index))}>
@@ -172,7 +189,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
   }
   const preparedResume = useMemo(() => documentFields(draft), [draft])
   const hasContent = [draft.title, draft.name, draft.email, draft.phone, draft.linkedin || '', draft.location, draft.summary].some((value) => value.trim())
-    || !!(preparedResume.skills.length || preparedResume.experience.length || preparedResume.education.length)
+    || !!(preparedResume.skills.length || preparedResume.experience.length || preparedResume.education.length || preparedResume.other?.trim())
   const dirty = JSON.stringify(preparedResume) !== JSON.stringify(documentFields(selected?.resume ?? emptyResume()))
     || !!draft.sourceText && !selected
 
@@ -361,8 +378,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
         <small>{t('Check facts and ownership before applying edits.')}</small>
         {review.changes.map(({ index, text }) => <label key={index}>
           <span><input type="checkbox" name={String(index)} defaultChecked /> {t(review.request.fields[index].label)}</span>
-          <del dir="auto">{review.request.fields[index].text}</del>
-          <ins dir="auto">{text}</ins>
+          <RevisionDiff before={review.request.fields[index].text} after={text} />
         </label>)}
         <div className="actions">
           <button className="primary" type="submit">{t('Apply selected edits')}</button>
@@ -438,10 +454,10 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
         {steps.map((name, index) => <button
           type="button" key={name} disabled={disabled} aria-current={step === name ? 'step' : undefined}
           onClick={() => setStep(name)}
-        >{index + 1}. {t(name)}</button>)}
+        >{index + 1}. {t(name === 'Education' ? 'Education & Other' : name)}</button>)}
       </nav>
       <fieldset className="resume-editor stack" disabled={disabled}>
-        <legend>{t(step)}</legend>
+        <legend>{t(step === 'Education' ? 'Education & Other' : step)}</legend>
         {step !== 'Preview' && <div className="actions resume-actions">
           <button type="button" disabled={!fields.length} onClick={() => revise('grammar')}>{t('AI grammar repair')}</button>
           <button type="button" disabled={!fields.length} onClick={() => revise('optimize')}>{t('AI optimization')}</button>
@@ -503,21 +519,21 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
           fields={(entry, apply) => <>
             <TextField label="Role" value={entry.role} onChange={(role) => apply({ role })} />
             <TextField label="Company" value={entry.company} onChange={(company) => apply({ company })} />
-            <div className="resume-wide">
-              <TextArea label="Highlights (one per line)" value={entry.highlights.join('\n')} onChange={(highlights) => apply({ highlights: highlights.split('\n') })} />
-            </div>
           </>}
+          details={(entry, apply) => <TextArea label="Highlights (one per line)" value={entry.highlights.join('\n')}
+            onChange={(highlights) => apply({ highlights: highlights.split('\n') })} />}
         />}
         {step === 'Education' && <Entries
           singular="Education" entries={draft.education} create={blankEducation} onChange={(education) => update({ education })}
           fields={(entry, apply) => <>
             <TextField label="Degree or qualification" value={entry.degree} onChange={(degree) => apply({ degree })} />
+            <TextField label="Major" value={entry.major ?? ''} onChange={(major) => apply({ major })} />
             <TextField label="School" value={entry.school} onChange={(school) => apply({ school })} />
-            <div className="resume-wide">
-              <TextArea label="Details (one per line)" value={entry.details.join('\n')} onChange={(details) => apply({ details: details.split('\n') })} />
-            </div>
           </>}
+          details={(entry, apply) => <TextArea label="Details (one per line)" rows={1} value={entry.details.join('\n')}
+            onChange={(details) => apply({ details: details.split('\n') })} />}
         />}
+        {step === 'Education' && <TextArea label="Other" value={draft.other ?? ''} rows={5} onChange={other => update({ other })} />}
         {step === 'Preview' && <>
           {hasContent
             ? <ResumePreview resume={draft} print={api.previewResume} onChange={update} />

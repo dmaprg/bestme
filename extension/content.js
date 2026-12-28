@@ -1,3 +1,33 @@
+// Only a single visible, direct Greenhouse application may receive answers.
+function applicationFrame(expectedUrl) {
+  if (window !== top || location.href !== expectedUrl || location.protocol !== 'https:') return null
+  const frames = [...document.querySelectorAll('iframe[src]')].filter(frame => {
+    const rect = frame.getBoundingClientRect()
+    return /^https:\/\/(?:boards|job-boards(?:\.eu)?)\.greenhouse\.io\/embed\/job_app\/?\?/i.test(frame.src) &&
+      /^\d+$/.test(new URL(frame.src).searchParams.get('token')) &&
+      !frame.closest('[hidden], [inert], [aria-hidden=true]') &&
+      frame.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      rect.width > 100 && rect.height > 50 && rect.right > 0 && rect.left < innerWidth
+  })
+  return frames.length === 1 ? frames[0].src : null
+}
+
+// Probe without answers, then target the matching document, not every frame.
+async function applicationDocument(tabId, url, src) {
+  const [page] = await chrome.scripting.executeScript({
+    target: { tabId }, func: applicationFrame, args: [url]
+  })
+  if (!src || page?.result !== src) return
+  const results = await chrome.scripting.executeScript({
+    target: { tabId, allFrames: true },
+    func: (src, origin) => window !== top && parent === top &&
+      location.href === src && location.ancestorOrigins[0] === origin,
+    args: [src, new URL(url).origin]
+  })
+  const matches = results.filter(frame => frame.result === true)
+  if (matches.length === 1) return matches[0].documentId
+}
+
 // Serialized by chrome.scripting; keep helpers inside the function.
 async function fillApplication(expectedUrl, fields, answers, advance = false, messages, remembered) {
   if (location.href !== expectedUrl || location.protocol !== 'https:') return null
@@ -108,7 +138,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     const rect = control.getBoundingClientRect()
     if (rect.width < 4 || rect.height < 4 || rect.right <= 0 || rect.left >= innerWidth ||
         rect.bottom + scrollY <= 0 || getComputedStyle(control).clipPath !== 'none') return false
-    return !/password|passcode|secret|token|otp|one-time|username|cc-|captcha|honeypot/i
+    return !/password|passcode|secret|token|otp|one-time|username|cc-|captcha|honeypot|signature|attest|consent/i
       .test([control.id, control.name, control.autocomplete].join(' '))
   }
 
@@ -191,16 +221,18 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
         form.querySelector('button[type=submit],button:not([type])')?.textContent,
         form.querySelector('input[type=submit]')?.value].join(' ')
       if (form.querySelector('input[type=password], input[autocomplete^="cc-"], input[autocomplete=one-time-code]') ||
-          /newsletter|subscribe|login|sign[-_ ]?(in|up)|checkout|payment|contact[-_ ]?us|job[-_ ]?alert|search/i.test(identity)) return false
+          /newsletter|subscribe|login|sign[-_ ]?(in|up)|checkout|payment|contact[-_ ]?us|job[-_ ]?alert|(?:^|[^a-z])search/i.test(identity)) return false
       if (form.matches(workdayPage) || form === document.body) return true
       const applicant = form.querySelector(`${workdayField}, input[type=file]:is([name*="resume" i],[id*="resume" i],[name="cv" i]), .application-question, input[name*="linkedin" i]`)
-      const explicit = /job[-_ ]?(?:application|form)|apply (?:now|for (?:this|the) (?:job|position))|submit[-_ ]?application|求职|应聘/i.test(identity)
+      const explicit = /job[-_ ]?(?:application|form)|apply (?:now|for (?:this|the) (?:job|position))|submit[-_ ]?(?:your )?application|求职|应聘/i.test(identity)
       const application = /applic(ation|ant)|apply|candidate/i.test(identity)
       const context = applyPath || greenhouse || lever || form.closest(workdayPage) || /job application|apply for this job/i.test(document.title)
-      if (!automatic) return explicit || application || applicant || ((context || jobPath) && forms.length === 1)
-      return explicit || ((application || applicant) && (context || jobPath)) ||
-        (context && form.querySelector('input:is([autocomplete=given-name], [name=first_name], [id=first_name], [name=firstName])') &&
-          form.querySelector('input:is([type=email], [name=email], [autocomplete=email], [id=email])'))
+      if (!automatic && (explicit || application || applicant || ((context || jobPath) && forms.length === 1))) return true
+      if (explicit || ((application || applicant) && (context || jobPath))) return true
+      if (!context && !jobPath && !applicant) return false
+      const keys = new Set([...form.querySelectorAll('input')].filter(eligible).map(question))
+      return keys.has('email') && (keys.has('firstName') || keys.has('name')) &&
+        (context || !!form.querySelector('input[type=file]:is([name*="resume" i],[id*="resume" i],[name="cv" i])'))
     })
   }
 

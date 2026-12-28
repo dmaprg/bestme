@@ -62,9 +62,11 @@
 }
 .studio-dialog.template-zoom { width: min(92vw, 820px); max-height: 94vh; padding: 0; background: #edf1ec; }
 .studio-dialog.revision-review { width: min(90vw, 760px); max-height: 85vh; overflow: auto; }
-.revision-review :is(del, ins) { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; font-weight: 400; text-decoration: none; }
-.revision-review del { background: #fff0ed; }
-.revision-review ins { background: #e8f7ef; }
+.revision-review :is(.original, .suggested) { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; font-weight: 400; }
+.revision-review .original { background: #fff0ed; }
+.revision-review .suggested { background: #e8f7ef; }
+.revision-review del { font-weight: 700; color: #932b21; background: #ffd3ca; text-decoration: line-through; }
+.revision-review ins { font-weight: 700; color: #075432; background: #b7eccf; text-decoration: underline; }
 .template-zoom > .zoom-page { padding: 0 12px 12px; }
 .zoom-controls { position: sticky; top: 0; z-index: 1; background: #edf1ec; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; overflow-wrap: anywhere; }
 .template-panel .template-import { margin: 0 9px 6px; padding: 5px; }

@@ -64,6 +64,7 @@ const experienceSchema = z.object({
 
 const educationSchema = z.object({
   degree: z.string(),
+  major: z.string().optional(),
   school: z.string(),
   location: z.string(),
   startDate: z.string(),
@@ -82,6 +83,7 @@ export const resumeSchema = z.object({
   skills: z.array(z.string()),
   experience: z.array(experienceSchema),
   education: z.array(educationSchema),
+  other: z.string().optional(),
   language: resumeLanguageSchema,
   template: z.enum(resumeTemplates.map(({ id }) => id)),
   pdfLayout: pdfLayoutSchema.optional(),
@@ -104,7 +106,8 @@ const sections = {
   summary: /^(?:summary|professional summary|profile|professional profile|objective|about me|个人简介|个人总结|自我评价|个人概况|个人摘要)$/iu,
   skills: /^(?:skills(?:\s*(?:&|and)\s*tools)?|technical skills|core skills|core competencies|competencies|技能|专业技能|技术技能|核心技能)$/iu,
   experience: /^(?:experience|professional experience|work experience|work history|employment(?: history)?|career history|工作经历|工作经验|职业经历|实习经历)$/iu,
-  education: /^(?:education(?:\s*(?:&|and)\s*training)?|academic background|qualifications|教育背景|教育经历|学习经历|学历)$/iu
+  education: /^(?:education(?:\s*(?:&|and)\s*(?:training|other))?|academic background|qualifications|教育背景|教育经历|学习经历|学历)$/iu,
+  other: /^(?:other|otros|autres|sonstiges|その他|أخرى|special technical highlights|其他|专项技术亮点)$/iu
 } as const
 
 type Section = keyof typeof sections
@@ -162,7 +165,58 @@ function joinWrappedLines(lines: string[]) {
   return result
 }
 
-function parseEntry(lines: string[]) {
+const schoolPattern = /\b(?:university|college|institute|polytechnic|academy|school|conservatory)\b|大学|学院/iu
+const columnBreak = /\s*(?:[|｜·–—]|\s-\s|\s@\s|\sat\s|\t+)\s*/iu
+const regionPattern = /^(?:[A-Z]{2}|USA|UK)$/u
+const countryPattern = /^(?:Canada|United States(?: of America)?|China|India|United Kingdom|Australia|Germany|France|Japan|Singapore|中国|加拿大|美国)$/iu
+
+function isLocation(value: string) {
+  const parts = value.split(/\s*[,，]\s*/u)
+  const last = parts.at(-1) ?? ''
+  return /^(?:remote|hybrid|远程)$/iu.test(value) ||
+    (parts.length >= 2 && (regionPattern.test(last) || countryPattern.test(last)))
+}
+
+function splitOrganization(text: string) {
+  const [name, ...place] = text.split(columnBreak)
+  if (place.length) return { name, place: place.join(', ') }
+  const parenthesis = text.match(/^(.+?)\s*[(（]([^()（）]+)[)）]$/u)
+  if (parenthesis && isLocation(parenthesis[2])) return { name: parenthesis[1], place: parenthesis[2] }
+  const parts = text.split(/\s*[,，]\s*/u)
+  const last = parts.at(-1) ?? ''
+  if (parts.length >= 3 && (regionPattern.test(last) || countryPattern.test(last))) {
+    const count = parts.length >= 4 && /^[A-Z]{2}$/u.test(parts.at(-2)!) ? 3 : 2
+    return { name: parts.slice(0, -count).join(', '), place: parts.slice(-count).join(', ') }
+  }
+  if (parts.length > 1 && /^(?:remote|hybrid|远程)$/iu.test(last)) return { name: parts.slice(0, -1).join(', '), place: last }
+  return { name: text, place: '' }
+}
+
+function splitEducation(text: string) {
+  const columns = text.replace(/\s+from\s+/iu, ' | ').split(columnBreak)
+  const parts = columns[0].split(/\s*[,，]\s*/u)
+  const school = parts.findIndex(part => schoolPattern.test(part))
+  let study = columns[0]
+  let institution = columns.slice(1).join(' · ')
+  if (school === 0) {
+    study = columns[1] ?? ''
+    institution = columns[0]
+  } else if (school > 0) {
+    study = parts.slice(0, school).join(', ')
+    institution = [parts.slice(school).join(', '), ...columns.slice(1)].join(' · ')
+  } else if (columns.length >= 3 && schoolPattern.test(columns[2]) && !schoolPattern.test(columns[1])) {
+    study = columns.slice(0, 2).join(', ')
+    institution = columns.slice(2).join(' · ')
+  } else if (columns.length === 1 && parts.length >= 3) {
+    study = parts.slice(0, 2).join(', ')
+    institution = parts.slice(2).join(', ')
+  }
+  const match = study.match(/^(.+?)(?:\s+in\s+|,\s*|\s+[(（])(?:major\s*[:：]?\s*)?(.+)$/iu)
+    ?? study.match(/^((?:[BM]\.?(?:Sc?|A|BA|FA|Eng)|Ph\.?D)\.?)\s+(.+)$/iu)
+  return { degree: match?.[1] ?? study, major: match?.[2].replace(/[)）]$/u, '') ?? '', institution }
+}
+
+function parseEntry(lines: string[], education = false) {
   const dateLine = lines.findIndex((line) => datePattern.test(line) && !bulletPattern.test(line))
   const date = dateLine < 0 ? null : lines[dateLine].match(datePattern)
   const content = lines.flatMap((line, index) => {
@@ -171,18 +225,40 @@ function parseEntry(lines: string[]) {
     return prefix ? [prefix] : []
   })
   const firstLine = content[0] ?? ''
-  const [first, ...remainder] = bulletPattern.test(firstLine)
-    ? ['']
-    : firstLine.split(/\s*(?:[|｜·]|[–—]|\s@\s|\sat\s)\s*/iu)
-  let second = remainder.join(' · ')
-  const detailStart = first ? 1 : 0
-  let details = content.slice(detailStart)
+  const heading = bulletPattern.test(firstLine) ? '' : firstLine
+  const [title, ...remainder] = heading.split(columnBreak)
+  let details = content.slice(heading ? 1 : 0)
+  const study = education ? splitEducation(heading) : undefined
+  let first = study?.degree ?? title
+  let second = study?.institution ?? remainder.join(' · ')
+  let major = study?.major ?? ''
+  if (education && !first && second && details[0] && !bulletPattern.test(details[0])) {
+    const qualification = splitEducation(details.shift()!)
+    first = qualification.degree
+    major = qualification.major
+  }
+  if (education && !major && !second && details[0] && !bulletPattern.test(details[0]) && schoolPattern.test(details[1] ?? '') && !schoolPattern.test(details[0])) {
+    major = details.shift()!.replace(/^major\s*[:：]\s*/iu, '')
+  }
+  if (!education && !second && splitOrganization(first).place && details[0] && !bulletPattern.test(details[0])) {
+    second = first
+    first = details.shift()!
+  } else if (!education && !second && /[,，]/u.test(first) && (!details.length || bulletPattern.test(details[0]))) {
+    const separator = first.search(/[,，]/u)
+    second = first.slice(separator + 1).trim()
+    first = first.slice(0, separator).trim()
+  }
   if (!second && details[0] && !bulletPattern.test(details[0]) && details[0].length <= 100) {
     second = details[0]
     details = details.slice(1)
   }
+  const organization = splitOrganization(second)
+  let location = date?.[4] ?? organization.place
+  if (!location && details[0] && !bulletPattern.test(details[0]) && isLocation(details[0])) {
+    location = details.shift()!
+  }
   return {
-    first, second, location: date?.[4] ?? '', startDate: date?.[2] ?? '', endDate: date?.[3] === '今' ? '至今' : date?.[3] ?? '',
+    first, second: organization.name, ...(major && { major }), location, startDate: date?.[2] ?? '', endDate: date?.[3] === '今' ? '至今' : date?.[3] ?? '',
     details: joinWrappedLines(details).map((line) => line.replace(bulletPattern, ''))
   }
 }
@@ -194,7 +270,7 @@ export function parseResumeText(text: string): Resume {
   if (!sourceText) return resume
 
   const header: string[] = []
-  const body: Record<Section, string[]> = { summary: [], skills: [], experience: [], education: [] }
+  const body: Record<Section, string[]> = { summary: [], skills: [], experience: [], education: [], other: [] }
   let current: Section | 'unmapped' | undefined
   for (const raw of sourceText.split('\n')) {
     const line = raw.trim()
@@ -206,7 +282,8 @@ export function parseResumeText(text: string): Resume {
     if (match) {
       if (body[match].length) body[match].push('')
       current = match
-      if (divider >= 0) body[current].push(line.slice(divider + 1).trim())
+      if (current === 'other' && /^(special technical highlights|专项技术亮点)$/iu.test(heading)) body.other.push(line)
+      else if (divider >= 0) body[current].push(line.slice(divider + 1).trim())
     } else if (otherHeading.test(heading)) {
       current = 'unmapped'
     } else if (!current) {
@@ -235,6 +312,7 @@ export function parseResumeText(text: string): Resume {
     }
   }
   resume.summary = [...descriptors, ...joinWrappedLines(body.summary)].join('\n').trim()
+  if (body.other.length) resume.other = body.other.join('\n').trim()
   resume.skills = body.skills
     .flatMap((line) => line.replace(bulletPattern, '').split(/[,;，；、|｜·]/u))
     .map((skill) => skill.trim()).filter(Boolean)
@@ -243,7 +321,7 @@ export function parseResumeText(text: string): Resume {
     return { role: first, company: second, highlights: details, ...rest }
   })
   resume.education = sectionBlocks(body.education).map((lines) => {
-    const { first, second, details, ...rest } = parseEntry(lines)
+    const { first, second, details, ...rest } = parseEntry(lines, true)
     return { degree: first, school: second, details, ...rest }
   })
   const hanCount = [...sourceText.matchAll(/\p{Script=Han}/gu)].length
@@ -252,6 +330,10 @@ export function parseResumeText(text: string): Resume {
     resume.language = 'zh'
   }
   return resume
+}
+
+export const otherLabels = {
+  en: 'Other', zh: '其他', es: 'Otros', ja: 'その他', ar: 'أخرى', fr: 'Autres', de: 'Sonstiges'
 }
 
 export const resumeLabels = {
@@ -285,7 +367,8 @@ export function draftText(resume: Resume) {
     resume.experience.length && words.experience,
     ...resume.experience.map(e => entry([e.role, e.company, e.location], [e.startDate, e.endDate], e.highlights)),
     resume.education.length && words.education,
-    ...resume.education.map(e => entry([e.degree, e.school, e.location], [e.startDate, e.endDate], e.details))
+    ...resume.education.map(e => entry([e.degree, e.major ?? '', e.school, e.location], [e.startDate, e.endDate], e.details)),
+    resume.other?.trim() && `${otherLabels[resume.language]}\n${resume.other.trim()}`
   ].filter(Boolean).join('\n\n')
 }
 
@@ -342,13 +425,16 @@ function resumeMarkup(resume: Resume, sample?: string, fields?: EditField[]) {
     : paragraph(skillItems.join(' · ')))
   function entryMarkup(entry: Resume['experience'][number] | Resume['education'][number]) {
     return renderEntry(
-      'role' in entry ? field(entry.role, v => { entry.role = v }) : field(entry.degree, v => { entry.degree = v }),
+      'role' in entry ? field(entry.role, v => { entry.role = v }) : joinMarkup([
+        field(entry.degree, v => { entry.degree = v }), field(entry.major ?? '', v => { entry.major = v })
+      ], ', '),
       'company' in entry ? field(entry.company, v => { entry.company = v }) : field(entry.school, v => { entry.school = v }),
       field(entry.location, v => { entry.location = v }), field(entry.startDate, v => { entry.startDate = v }),
       field(entry.endDate, v => { entry.endDate = v }), list('highlights' in entry ? entry.highlights : entry.details, true))
   }
   const experience = section(words.experience, resume.experience.map(entryMarkup).join(''))
-  const education = section(words.education, resume.education.map(entryMarkup).join(''))
+  const education = section(words.education, resume.education.map(entryMarkup).join('')) +
+    section(otherLabels[resume.language], paragraph(field(resume.other ?? '', value => { resume.other = value }, true)))
   const split = ['harbor', 'grove', 'atlas', 'mosaic'].includes(resume.template)
   const body = split && (skills || education) && (summary || experience)
     ? `<div class="columns"><div>${summary}${experience}</div><aside>${skills}${education}</aside></div>`

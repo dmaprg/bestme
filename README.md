@@ -7,7 +7,8 @@ BestMe 是一个本机优先的桌面简历和求职工作台，覆盖美国和�
 ## 开始使用
 
 1. 在 **Resumes** 按步骤建立简历，或导入有文字层的 PDF／DOCX。核对导入后的字段，再保存版本或导出 PDF。扫描版请粘贴可用文本。
-   - **Profile / Experience / Education** 均提供 **AI grammar repair**（拼写、语法、标点、断行）和 **AI optimization**（按 **Settings → Resume Elements** 的勾选项优化表达）。仅发送当前步骤的标题、摘要、技能或本步骤的职位与业绩、学历与说明，不发送独立联系字段、机构名称字段、照片或导入原文。云端服务需开启手动 AI 授权。检查原文与建议，取消勾选不合适的修改后应用到草稿；请特别核实职责和数据，再保存版本。
+   - **Profile / Experience / Education & Other** 均提供 **AI grammar repair**（拼写、语法、标点、断行）和 **AI optimization**（按 **Settings → Resume Elements** 的勾选项优化表达）。仅发送当前步骤的标题、摘要、技能或本步骤的职位与业绩、学历、专业、说明及 Other，不发送独立联系字段、机构名称字段、照片或导入原文。云端服务需开启手动 AI 授权。原文用红色删除线标出删除内容，建议用绿色下划线标出新增内容。取消勾选不合适的修改后应用到草稿；请特别核实职责和数据，再保存版本。
+   - 导入会尝试拆分学位、专业、学校及公司地点，例如 `BS in Computer Science | Example University`、`Engineer | Example Inc. | Seattle, WA`。**Special Technical Highlights** 及其正文归入 **Other**，可编辑、参与匹配并导出。不同来源的分隔符可能丢失，请对照原文核实；旧版本不会自动改写。
    - 单击右侧模板应用版式，双击放大预览，按 Esc 退出。到 **Settings → Resume Elements → Resume photo** 上传最多三张共用照片，选中一张后可点击 **Remove photo** 删除。在简历的 **4. Preview** 中单击缩略图直接切换照片，无需重排页面。带照片的模板在预览、PDF 和 Word 中使用所选照片，不会把示例照片写入简历。照片不发送给 AI。删除共用照片不会修改已保存的简历版本。
    - **Templates → Import PDF template** 从不超过 25 MB 的 PDF 首页文字层估算分栏、标题对齐和字号、字体类别及强调色。不是逐像素复制；扫描件需先做 OCR。默认名称为不含扩展名的文件名，可在保存前或放大预览后重命名。应用仅保存名称与版式参数，不存入原文或照片；卡片显示虚构履历，单击将版式用于当前简历。导出支持 PDF 和 Word。
    - 填写职位标题后，可用 **Suggest a summary draft** 和 **Suggest Skills** 生成摘要与常见技能。技能会合并去重，请删除不符合实际的建议。空格或 Enter 确认标签，Shift+空格输入词间空格，点击 × 删除。支持粘贴用逗号、分号或换行分隔的列表。

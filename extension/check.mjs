@@ -180,6 +180,8 @@ try {
       { description: job, url: expectedUrl, title: 'Lead Engineer' })
   }
   await ui('popup', data, 'p')
+  const link = page.locator('a[href="https://awiser.one"]')
+  assert.equal(await link.textContent(), 'Use the Full Functional Software BestMe to Find the Best Job Today!')
   assert.equal(await page.textContent('[data-label=export]'), '保存职位以导入 BestMe')
   assert.equal(await page.inputValue('#title'), 'Engineer')
   await checkCopy(greenhouse)
@@ -285,6 +287,20 @@ try {
   await page.click('#extract')
   await page.waitForSelector('#open-frame:visible')
   assert.equal(await page.getAttribute('#open-frame', 'href'), 'https://boards.greenhouse.io/embed/job_app?token=123')
+  html = '<iframe src="https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=8311069"></iframe>'
+  await page.route('https://job-boards.greenhouse.io/embed/**', route => route.fulfill({ contentType: 'text/html', body: '<form id="application-form"><input name="email"></form>' }))
+  await page.goto('https://stripe.com/careers/apply/android-engineer-identity/8311069')
+  await ui('popup', { profile: data.profile })
+  await page.evaluate(() => {
+    chrome.permissions.request = async request => { window.requested = request; return false }
+  })
+  await page.click('#fill')
+  await page.waitForSelector('#fill-result[data-label=blocked]')
+  assert.deepEqual(await page.evaluate(() => window.requested.origins), ['https://job-boards.greenhouse.io/*'])
+  assert.equal(await page.frameLocator('iframe').locator('input').inputValue(), '')
+  assert.equal(await page.getAttribute('#application-frame', 'href'), 'https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=8311069')
+  await page.evaluate(() => { document.querySelector('iframe').hidden = true })
+  assert.equal(await page.evaluate(() => applicationFrame(location.href)), null)
   html = `<form>${job}</form><p style="opacity:0">${job}</p><div contenteditable>${job}</div><b>short</b>`
   for (const selector of ['form', 'p', 'div', 'b', null]) {
     await page.goto('about:blank')

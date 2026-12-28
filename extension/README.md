@@ -1,12 +1,14 @@
 # BestMe · Chrome / Edge (Manifest V3)
 
+**1.3.4**：更新后请刷新所有招聘页面。在 Stripe 等招聘路径上，若只有一个可见的 Greenhouse 申请框，弹窗会显示两个域名。点击「填写当前页」时，可只授权该 Greenhouse 域名；填写后扩展会尝试撤销本次新增的授权。拒绝后也可点击域名链接，单独打开再填写。已同意自动填写并授权全部 HTTPS 网站时，扩展也会检查该申请框。Lever 的 Full name 需单独保存，不会用姓和名推断；地点建议、签名和提交仍需手动确认。
+
 **安装**：在 `chrome://extensions` 或 `edge://extensions` 开启开发者模式，选择“加载已解压的扩展程序”，选择本 `extension` 文件夹。无需构建。安装或更新后刷新已打开的职位页面。1.3.3 使用桌面版图标。弹窗和设置页共享语言选择：英语、中文、西班牙语、日语、阿拉伯语、法语、德语。
 
 **复制职位**：打开具体职位，点击扩展的「提取并复制当前职位」。可识别部分 HTTPS 页面中的独立详情、弹窗及与页面内容相符的职位元数据，不要求网址随职位变化。跨域嵌入页可能需要点击链接单独打开再提取。无法确定时可用下列选文导出方式。到 BestMe「职位匹配」或「职位监控 → 官网职位核验」点击「粘贴职位」，匹配页也支持 Ctrl+V。核对标题、正文和雇主后再分析或验证。复制会覆盖剪贴板，应用不会轮询。
 
 **导入个人资料**：在 BestMe 的「设置 → 个人资料」填写并保存，点击「复制个人资料到扩展」。在扩展的「申请表答案」顶部粘贴一次，核对联系方式、地址、姓名后缀与可选答案并保存。复制包含已填的身份等敏感答案，不含简历、照片或 AI 设置。剪贴板历史中可能保留这些信息。修改后需重新复制。
 
-**填写当前页**：在 Workday 或其他雇主的 HTTPS 招聘申请页打开扩展，核对域名，点击「填写当前页」。不必勾选自动模式。每次只处理当前页面的可识别空白字段，网站填入后即可读取。多步申请请逐页重复。可识别常见 Workday 字段、原生选择框、单选项和部分关联列表框；无法匹配的自定义控件、嵌入式表单、附件和声明需要手动完成。核对后自行点击下一步或提交。
+**填写当前页**：在 Workday 或其他雇主的 HTTPS 招聘申请页打开扩展，核对域名，点击「填写当前页」。不必勾选自动模式。每次只处理当前页面的可识别空白字段，网站填入后即可读取。多步申请请逐页重复。可识别常见 Workday 字段、原生选择框、单选项和部分关联列表框；无法匹配的自定义控件、其他嵌入式表单、附件和声明需要手动完成。核对后自行点击下一步或提交。
 
 **填写并继续**：在申请页主动启动，可识别部分 Yes/No 按钮并点击明确的下一步。仅限同一网址，最多前进八次或运行 90 秒，可在页面停止。遇到需要人工处理的步骤或网址变化时，请核对、补填并按需重新启动。不会代为最终提交。
 
@@ -26,9 +28,13 @@
 2. On a supported public listing, select visible job text **outside the form** (20–60,000 characters). Open the extension, check the title and text, and click **Copy job to clipboard**. In BestMe → **Match a role**, paste with Ctrl+V (⌘V on macOS). Check the imported job before evaluating. Copying replaces your clipboard and may leave a copy in OS clipboard history. BestMe does not poll the clipboard.
    Alternatively, click **Extract & copy current job** on an HTTPS posting, then **Paste job** in Match a role or Job Monitor. Open embedded ATS frames separately if prompted. This does not verify the posting.
 3. In BestMe **Settings → Profile**, save your details, then click **Copy profile for extension**. Paste in **Application answers**, review the imported fields and save. Contact, address and optional answers are copied, including sensitive selections. Repeat to update. Clipboard history may retain this information. Blank means skip.
-4. For Workday and other HTTPS employer application pages, verify the origin shown in the popup, then click **Fill current page** on each step. No automatic mode required. The extension recognizes common Workday controls, visible standard inputs, native selects, radio groups and some explicitly linked listboxes. Review all fields yourself. Embedded frames, unsupported widgets, attachments, attestations, verification, navigation and final submission remain manual.
+4. For Workday and other HTTPS employer application pages, verify the origin shown in the popup, then click **Fill current page** on each step. No automatic mode required. The extension recognizes common Workday controls, visible standard inputs, native selects, radio groups and some explicitly linked listboxes. Review all fields yourself. Unsupported widgets, attachments, attestations, verification, navigation and final submission remain manual.
 5. **Fill & continue** can also choose recognized Yes/No buttons and advance unambiguous same-URL steps. Stop on the page or restart after navigation. Limited to eight advances or 90 seconds. Review and submit manually.
 6. **1.3.3** uses the desktop icon and shares one popup/options language setting (English, Chinese, Spanish, Japanese, Arabic, French and German). Automatic filling is **off by default**, even after upgrading from Greenhouse/Lever-only consent. Your saved answers remain available. To opt in, check the consent box, save and allow browser access to all HTTPS sites. Refusing access leaves manual filling available. Only recognized job applications are eligible, including Greenhouse, Lever, Workday and HTTPS employer sites. Open tabs and newly added standard controls are checked. No button clicks, navigation or submission in automatic mode. Leave unknown or sensitive answers blank to skip.
+
+**1.3.4**: On careers/apply paths such as Stripe, wait for the embedded form to load before opening BestMe. For one visible direct Greenhouse `/embed/job_app` frame with a numeric token, verify **both** origins and click **Fill current page**. If needed, approve access to that Greenhouse origin only. BestMe requests removal of this new grant after the fill; it does not enable automatic mode. If denied, open the linked frame separately and click Fill there. **Fill & continue** is unavailable for these embeds. Other frames still need to be opened separately.
+
+On Lever, save **Full name** separately from the imported first and last names. Check location suggestions manually; filling text does not confirm a selection. Signature fields and questions with different meanings (such as work authorization **for any employer** versus general authorization) are left for you. Review and submit yourself.
 
 **1.3.2**：Lever 职位正文提取会排除申请按钮和独立的申请链接，保留正文中的普通链接文字。
 **1.3.2**: Lever extraction skips application controls and standalone Apply links while retaining ordinary link text in the description.
@@ -46,7 +52,7 @@ Answers are stored in this browser profile's `chrome.storage.local`, not synced 
 - LinkedIn (`linkedin.com`, including `www` and two-letter subdomains): `/jobs/view/{id or slug-id}`, `/jobs/search/` and `/jobs/collections/{name}/` with `currentJobId`
 - Glassdoor (`glassdoor.com`, `.ca`, `.co.uk`, with or without `www`): `/job-listing/….htm`, `/Job/….htm?jl=…`, `/partner/jobListing.htm?jobListingId=…`
 
-Opening the toolbar popup grants temporary `activeTab` access. `scripting` reads selected text on the listed job pages or fills an application on request. Automatic mode separately requests optional `https://*/*` access and dynamically registers a top-level script to recognize applications. The browser permission covers every HTTPS site; form recognition is a heuristic, not employer verification. Only enable it if comfortable with that risk. Disabling or deleting answers unregisters the script and releases site access. `storage` keeps settings local.
+Opening the toolbar popup grants temporary `activeTab` access. `scripting` reads selected text on the listed job pages, checks recruiting pages for an embedded application or fills an application on request. Automatic mode separately requests optional `https://*/*` access and dynamically registers a top-level script to recognize applications. It can also target a matching Greenhouse document using a frame probe without answers. The browser permission covers every HTTPS site; form recognition is a heuristic, not employer verification. Only enable it if comfortable with that risk. Disabling or deleting answers unregisters the script and releases site access. `storage` keeps settings local.
 
 **Clipboard format · 剪贴板格式** — `BestMe-Job: ` followed by JSON, `{ "title": "Engineer", "description": "Selected job text here.", "url": "https://job-boards.greenhouse.io/example/jobs/123" }`. Trimmed title 1–250, trimmed description 20–60,000 (UTF-16 code units). URL retains only HTTPS origin and pathname, excluding credentials, query and fragment. Links relying on query parameters for a job ID may not reopen the exact listing. No answers, company or location fields are exported.
 
@@ -60,4 +66,4 @@ node .\extension\check.mjs
 node .\extension\check-mv3.mjs
 ```
 
-`check.mjs` uses intercepted fixtures and stubbed extension and clipboard APIs. `check-mv3.mjs` loads a disposable unpacked test copy in a fresh browser profile with access only to the intercepted `employer.example` fixture. It exercises real storage, popup, dynamic registration and isolated-world injection, not live sites or native permission prompts. Manually check the toolbar gesture and approve/deny prompts in an installed browser.
+`check.mjs` uses intercepted fixtures and stubbed extension and clipboard APIs. `check-mv3.mjs` first verifies the shipped manifest defaults and saves synthetic answers in a fresh profile. A second disposable test copy simulates HTTPS permission by making that grant required **only in the test copy**. Browser requests are intercepted; the real popup, options, storage, dynamic registration and isolated-world injections run against synthetic Stripe/Greenhouse, Lever, Workday, standalone Greenhouse and generic employer forms. The test does not exercise native grant prompts, the toolbar's `activeTab` gesture or live submission.

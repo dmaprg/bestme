@@ -3,7 +3,7 @@ import {
   TableCell, TableLayoutType, TableRow, TextRun, VerticalAlign, WidthType,
   type IParagraphOptions, type IRunPropertiesOptions, type ITableCellOptions
 } from 'docx'
-import { resumeLabels, usesPortrait, type Resume } from '../../core/resume'
+import { otherLabels, resumeLabels, usesPortrait, type Resume } from '../../core/resume'
 import { paperDimensions, type PaperSize } from '../../core/settings'
 
 // Word uses twips for page geometry, half-points for type and eighth-points for rules.
@@ -195,22 +195,23 @@ function entry(title: string, org: string, dates: { startDate: string; endDate: 
 function body(resume: Resume, theme: Theme, width: number): (Paragraph | Table)[] {
   const { template: t } = resume
   const words = resumeLabels[resume.language]
-  const labels = [words.summary, words.skills, words.experience, words.education]
+  const labels = [words.summary, words.skills, words.experience, words.education, otherLabels[resume.language]]
   const skills = resume.skills.map(clean).filter(Boolean)
   const sections: Line[][] = [
     clean(resume.summary) ? [{ kind: 'body', text: clean(resume.summary) }] : [],
     skills.length ? [{ kind: 'skills', text: join(skills) }] : [],
     resume.experience.flatMap(e => entry(e.role, e.company, e, e.highlights)),
-    resume.education.flatMap(e => entry(e.degree, e.school, e, e.details))
+    resume.education.flatMap(e => entry(join([e.degree, e.major ?? ''], ', '), e.school, e, e.details)),
+    resume.other?.trim() ? [{ kind: 'body', text: clean(resume.other) }] : []
   ]
-  const split = theme.sidebar && (sections[0].length || sections[2].length) && (sections[1].length || sections[3].length)
+  const split = theme.sidebar && (sections[0].length || sections[2].length) && (sections[1].length || sections[3].length || sections[4].length)
   const main: Paragraph[] = []
   const aside: Paragraph[] = []
   const rows: Table[] = []
   let chapter = 0
   sections.forEach((lines, index) => {
     if (!lines.length) return
-    const side = !!split && (index === 1 || index === 3)
+    const side = !!split && (index === 1 || index >= 3)
     const dark = side && t === 'atlas'
     const fill = t === 'mosaic' ? { fill: side ? 'FBE4DA' : 'E1F3EF' } : undefined
     const left = t === 'summit' ? rule('CAA25C', 12) : t === 'index' ? rule('272727') : undefined

@@ -129,6 +129,7 @@ export function resumeSources(input: unknown, full = false): Source[] {
     visit(resume[key], key, [], 0)
   }
   visit(resume.skills, 'skills', skillFields, 4)
+  visit(resume.other, 'other', [], 0)
   for (const [section, keys] of Object.entries(sections)) {
     const fields = [...keys, ...skillFields.filter((key) => !['name', 'title'].includes(key))]
     visit(resume[section], section, fields, 5)

@@ -170,10 +170,54 @@ An extra project not represented in the form.`
         },
         { role: 'Intern', company: 'Acme', startDate: '2018', endDate: '2019', highlights: ['Implemented scripts.'] }
       ],
-      education: [{ degree: 'BS in Computer Science', school: 'Example University' }],
+      education: [{ degree: 'BS', major: 'Computer Science', school: 'Example University' }],
       language: 'en',
       sourceText: text
     })
+  })
+
+  it('splits education, company locations and trailing technical highlights', () => {
+    const resume = parseResumeText(`Experience
+Engineer
+Example, Inc., Seattle, WA
+2019 – Present
+• Delivered upgrades.
+Education
+Bachelor of Science in Computer Science, Example University, Toronto, Canada
+2014 – 2018
+• Dean's list
+Special Technical Highlights
+• Automated deployment & monitoring.`)
+    expect(resume.experience[0]).toMatchObject({ company: 'Example, Inc.', location: 'Seattle, WA' })
+    expect(resume.education).toEqual([{
+      degree: 'Bachelor of Science', major: 'Computer Science', school: 'Example University',
+      location: 'Toronto, Canada', startDate: '2014', endDate: '2018', details: ["Dean's list"]
+    }])
+    expect(resume.other).toBe('Special Technical Highlights\n• Automated deployment & monitoring.')
+    expect(renderResumeHtml(resumeSchema.parse(resume))).toContain('<h2>Other</h2><p>Special Technical Highlights\n• Automated deployment &amp; monitoring.')
+    expect(revisionFields(resume, 'Education').at(-1)?.text).toBe(resume.other)
+  })
+
+  it('supports explicit columns, company suffixes and degrees with a separate major', () => {
+    const resume = parseResumeText(`Experience
+Engineer | Example, Inc. | Vancouver, BC
+Education
+M.S.
+Major: Data Science
+Example University | Vancouver, Canada`)
+    expect(resume.experience[0]).toMatchObject({ company: 'Example, Inc.', location: 'Vancouver, BC' })
+    expect(resume.education[0]).toMatchObject({ degree: 'M.S.', major: 'Data Science', school: 'Example University', location: 'Vancouver, Canada' })
+  })
+
+  it('recognizes organization-first headings and keeps institution names with commas', () => {
+    const resume = parseResumeText(`Experience
+Example Inc. (Chicago, IL)
+Developer
+Education
+University of California, Berkeley
+B.S. Computer Science`)
+    expect(resume.experience[0]).toMatchObject({ role: 'Developer', company: 'Example Inc.', location: 'Chicago, IL' })
+    expect(resume.education[0]).toMatchObject({ degree: 'B.S.', major: 'Computer Science', school: 'University of California, Berkeley' })
   })
 
   it('recognizes Chinese headers and defaults an empty extraction to a new draft', () => {
