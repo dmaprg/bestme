@@ -30,6 +30,9 @@
 5. **Fill & continue** can also choose recognized Yes/No buttons and advance unambiguous same-URL steps. Stop on the page or restart after navigation. Limited to eight advances or 90 seconds. Review and submit manually.
 6. Optional automatic filling on Greenhouse and Lever only is **off by default**. Check the consent box and save to enable it on matching open tabs and subsequent applications, including dynamically added standard controls.
 
+**1.3.2**：Lever 职位正文提取会排除申请按钮和独立的申请链接，保留正文中的普通链接文字。
+**1.3.2**: Lever extraction skips application controls and standalone Apply links while retaining ordinary link text in the description.
+
 Answers are stored in this browser profile's `chrome.storage.local`, not synced or encrypted by BestMe. Each supported employer page can read filled values immediately, even without submission. Uncheck and save to disable, or delete answers to clear and disable. Neither removes values already given to a page. Desktop data is separate.
 
 ## Scope · 支持范围

@@ -85,6 +85,9 @@
 .matching-screen .match-form { background: #edf6ff; border-color: #cddfee; }
 .match-form .match-entry { align-items: end; }
 .match-entry label { flex: 1 1 240px; min-width: 0; }
+.match-entry a { align-self: center; margin-top: 20px; }
+.match-form .posting-title { font-size: 14px; font-weight: 700; margin-inline-end: 10px; }
+.match-form .matching-meta:empty { display: none; }
 .matching-screen .match-history { background: #fffbef; border-color: #eee5ca; }
 .match-history .list-row { border-color: #eee5ca; padding: 6px 0 0; }
 .match-history .check { font-weight: 400; flex: 1; min-width: 0; }

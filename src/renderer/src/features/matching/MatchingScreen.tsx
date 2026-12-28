@@ -417,6 +417,7 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
   const locked = dirty || matching || importing || !!operation
   const hasResume = resumes.some(version => version.id === resumeVersionId)
   const hasJob = mode === 'url' ? Boolean(job) : Boolean(description.trim())
+  const original = job ? safeUrl(job.url || url) : importError && manual ? manual.link : undefined
   function acceptJob(data: ClipboardJob) {
     beforeReplace(() => {
       reset({ ...data, id: crypto.randomUUID(), source: 'manual',
@@ -521,11 +522,11 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
           <button type="button" disabled={locked || editing || !url.trim()} onClick={() => void importPosting()}>
             {importing ? t("Importing…") : t("Import job")}
           </button>
+          {original && <a href={original} target="_blank" rel="noopener noreferrer">{t('Open original')}</a>}
           {evaluate}
         </div>
         {importError && <div className="actions">
           <p className="error" role="alert">{importError}</p>
-          {manual && <a href={manual.link} target="_blank" rel="noopener noreferrer">{t('Open original')}</a>}
           <button type="button" disabled={busy} onClick={() => setMode('paste')}>{t("Paste job description")}</button>
         </div>}
         {job && editing && <JobEditor job={job} cancel={() => setEditing(false)} onSave={copy => {
@@ -535,14 +536,11 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
           setSession(undefined)
         }} />}
         {job && !editing && <details open>
-          <summary>{[job.title, job.company !== 'Unknown' && job.company, job.location].filter(Boolean).join(' · ')}</summary>
-          <p className="matching-meta">{[job.employmentType, job.workMode,
-            job.salary && `${job.salary.currency} ${job.salary.min.toLocaleString()}–${job.salary.max.toLocaleString()} / ${t(job.salary.unit)}`,
-            job.source === 'manual' && t('Manual copy')].filter(Boolean).join(' · ')}</p>
-          <div className="actions">
-            {safeUrl(job.url || url) && <a href={job.url || url} target="_blank" rel="noopener noreferrer">{t("Open original")}</a>}
+          <summary><strong className="posting-title">{job.title}</strong>
             <button type="button" disabled={busy || dirty} onClick={() => setEditing(true)}>{t("Edit")}</button>
-          </div>
+          </summary>
+          <p className="matching-meta">{[job.company !== 'Unknown' && job.company, job.location, job.employmentType, job.workMode,
+            job.salary && `${job.salary.currency} ${job.salary.min.toLocaleString()}–${job.salary.max.toLocaleString()} / ${t(job.salary.unit)}`].filter(Boolean).join(' · ')}</p>
           <p className="matching-description">{job.description}</p>
         </details>}
       </div> : <div className="stack">

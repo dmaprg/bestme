@@ -1,16 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { PDFDocumentLoadingTask, RenderTask } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import type { Resume } from '../../../../core/resume'
+import { previewField, previewLink, usesPortrait, type Resume } from '../../../../core/resume'
 import { useLanguage } from '../../i18n'
 
-export function ResumePreview({ resume, print }: { resume: Resume; print: (resume: Resume) => Promise<Uint8Array> }) {
+export function ResumePreview({ resume, print, onChange }: {
+  resume: Resume; print: (resume: Resume) => Promise<Uint8Array>; onChange: (resume: Resume) => void
+}) {
   const { t } = useLanguage()
   const panel = useRef<HTMLDivElement>(null)
   const pages = useRef<HTMLDivElement>(null)
   const drag = useRef<{ offset: number; frame: number } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [editing, setEditing] = useState<{ field: ReturnType<typeof previewField>; target: HTMLElement }>()
+  const photo = useRef(resume.photo)
+  const scroll = useRef(0)
+  const layout = JSON.stringify({ ...resume, sourceText: undefined, photo: usesPortrait(resume.template) && !!(resume.name.trim() || resume.photo) })
+
+  function showPhoto(image: HTMLImageElement) {
+    image.hidden = !photo.current
+    if (photo.current) image.src = photo.current
+    else image.removeAttribute('src')
+  }
+  useEffect(() => {
+    photo.current = resume.photo
+    pages.current?.querySelectorAll<HTMLImageElement>('.preview-photo').forEach(showPhoto)
+  }, [resume.photo])
 
   function endDrag() {
     if (drag.current) cancelAnimationFrame(drag.current.frame)
@@ -20,17 +37,19 @@ export function ResumePreview({ resume, print }: { resume: Resume; print: (resum
 
   useEffect(() => {
     const container = pages.current!
+    const scroller = panel.current!
     let disposed = false
     let task: PDFDocumentLoadingTask | undefined
     let observer: IntersectionObserver | undefined
     const renders = new Set<RenderTask>()
     setLoading(true)
+    setEditing(undefined)
     setError('')
     function fail(reason: unknown) {
       if (!disposed) { setError(String(reason)); setLoading(false) }
     }
     async function preview() {
-      const [pdfjs, data] = await Promise.all([import('pdfjs-dist'), print(resume)])
+      const [pdfjs, data] = await Promise.all([import('pdfjs-dist'), print({ ...resume, sourceText: undefined })])
       if (disposed) return
       pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
       task = pdfjs.getDocument({ data, isEvalSupported: false })
@@ -47,7 +66,28 @@ export function ResumePreview({ resume, print }: { resume: Resume; print: (resum
         const render = page.render({ canvas, viewport })
         renders.add(render)
         try {
-          await render.promise
+          const [, annotations] = await Promise.all([render.promise, page.getAnnotations()])
+          if (disposed) return
+          for (const annotation of annotations) {
+            if (typeof annotation.url !== 'string' || !annotation.url.startsWith(previewLink)) continue
+            const id = annotation.url.slice(previewLink.length)
+            const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(annotation.rect)
+            const box = id === 'photo' ? document.createElement('img') : document.createElement('span')
+            if (box instanceof HTMLImageElement) {
+              box.className = 'preview-photo'
+              box.alt = ''
+              showPhoto(box)
+            } else {
+              if (!/^\d+$/.test(id)) continue
+              box.className = 'preview-field'
+              box.dataset.field = id
+            }
+            Object.assign(box.style, {
+              left: `${100 * Math.min(x1, x2) / viewport.width}%`, top: `${100 * Math.min(y1, y2) / viewport.height}%`,
+              width: `${100 * Math.abs(x2 - x1) / viewport.width}%`, height: `${100 * Math.abs(y2 - y1) / viewport.height}%`
+            })
+            canvas.parentElement!.append(box)
+          }
           canvas.dataset.ready = 'true'
         } finally {
           renders.delete(render)
@@ -67,21 +107,26 @@ export function ResumePreview({ resume, print }: { resume: Resume; print: (resum
         sheet.dataset.page = String(index)
         const footer = document.createElement('div')
         footer.textContent = `${index} / ${pdf.numPages}`
-        container.append(sheet, footer)
+        const wrapper = document.createElement('div')
+        wrapper.className = 'preview-sheet'
+        wrapper.append(sheet)
+        container.append(wrapper, footer)
         observer.observe(sheet)
       }
+      scroller.scrollTop = scroll.current
       setLoading(false)
     }
-    const timer = window.setTimeout(() => void preview().catch(fail), 120)
+    const timer = window.setTimeout(() => void preview().catch(fail), 0)
     return () => {
       disposed = true
       window.clearTimeout(timer)
       observer?.disconnect()
       for (const render of renders) render.cancel()
       void task?.destroy()
+      if (container.childElementCount) scroll.current = scroller.scrollTop
       container.replaceChildren()
     }
-  }, [print, resume])
+  }, [print, layout])
 
   function resize(height: number) {
     const element = panel.current!
@@ -94,10 +139,38 @@ export function ResumePreview({ resume, print }: { resume: Resume; print: (resum
   }
 
   return <div className="preview-frame">
+    <small>{t('Double-click text to edit. Click outside to apply, Esc to cancel.')}</small>
     <div ref={panel} className="resume-preview" role="region" aria-label={t('Resume template preview')} tabIndex={0}>
       {loading && <p role="status">{t('Loading…')}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div ref={pages} />
+      <div ref={pages} data-template={resume.template} onDoubleClick={event => {
+        const target = event.target
+        if (!(target instanceof HTMLElement) || !target.dataset.field || event.currentTarget.closest('fieldset:disabled')) return
+        setEditing({ field: previewField(resume, Number(target.dataset.field)), target })
+      }} />
+      {editing && createPortal(<textarea autoFocus className="preview-edit" aria-label={t('Edit')} dir="auto"
+        rows={editing.field.multiline ? 5 : 1} defaultValue={editing.field.value}
+        style={{ top: `min(${editing.target.style.top}, 100% - ${editing.field.multiline ? '10em' : '3em'})`,
+          left: `min(${editing.target.style.left}, 100% - min(100%, 22em))`,
+          width: `max(${editing.target.style.width}, min(100%, 22em))` }}
+        onFocus={event => event.currentTarget.select()}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            event.currentTarget.value = editing.field.value
+            event.currentTarget.blur()
+          } else if (event.key === 'Enter' && (!editing.field.multiline || event.ctrlKey || event.metaKey)) {
+            event.preventDefault()
+            event.currentTarget.blur()
+          }
+        }}
+        onBlur={event => {
+          const text = editing.field.multiline ? event.currentTarget.value : event.currentTarget.value.replace(/\s*\n\s*/g, ' ')
+          if (text !== editing.field.value) onChange(editing.field.apply(text))
+          setEditing(undefined)
+        }}
+      />, editing.target.parentElement!)}
     </div>
     <button type="button" className="preview-grip" aria-label={t('Resize preview')} title={t('Resize preview')}
       onPointerDown={event => {

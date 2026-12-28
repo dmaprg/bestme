@@ -5,8 +5,11 @@
   padding: 0;
 }
 
-.settings-fields button.photo-choice:not(.nav-item) { padding: 2px; border: 2px solid transparent; background: transparent; }
-.settings-fields button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
+button.photo-choice:not(.nav-item) { padding: 2px; border: 1px solid transparent; background: transparent; }
+button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
+.resume-elements { display: flex; flex-wrap: wrap; gap: 20px; align-items: start; }
+.copilot-login { font-size: 15px; }
+.panel .copilot-login h3 { font-size: 14px; }
 .photo-choice img { display: block; border-radius: 4px; }
 .unsaved-settings { color: #935817; font-weight: 600; }
 .profile-fields { display: flex; flex-wrap: wrap; gap: 10px 7px; align-items: end; }
@@ -19,7 +22,7 @@
 .profile-fields [data-field=state] { width: 136px; }
 .profile-fields [data-field=postalCode] { width: 88px; }
 .profile-phone { display: grid; grid-template-columns: 65px calc(14ch + 26px); gap: 5px; font-size: 13px; align-items: end; }
-.profile-fields :is([data-field=state], [data-field=postalCode], [data-field=suffix], [data-field=residency], [data-field=age18]), .profile-phone {
+.profile-fields :is([data-field=postalCode], [data-field=suffix], [data-field=residency], [data-field=age18]), .profile-phone {
   margin-inline-end: clamp(0px, 1vw - 8px, 10px);
 }
 .profile-fields [data-field=suffix] { width: calc(5ch + 38px); }
@@ -27,10 +30,10 @@
 .profile-fields [data-field=age18] { width: 128px; }
 .profile-fields [data-field=gender] { width: 106px; }
 .profile-fields [data-field=veteran] { width: 219px; }
-.profile-fields [data-field=authorized] { width: max-content; max-width: 280px; }
-.profile-fields [data-field=sponsorship] { width: 148px; }
-.profile-fields [data-field=linkedin] { width: calc(clamp(205px, 21%, 280px) + 3ch); margin-inline-start: 1ch; }
-.profile-fields button:not(.nav-item) { font-size: 12px; padding-inline: 7px; min-height: 36px; }
+.profile-fields [data-field=authorized] { width: calc(177px + 3ch); }
+.profile-fields [data-field=sponsorship] { width: max-content; max-width: 265px; }
+.profile-fields [data-field=linkedin] { flex: 1 1 190px; max-width: calc(clamp(205px, 21%, 280px) + 3ch); margin-inline-start: 1ch; }
+.profile-fields button:not(.nav-item) { font-size: 12px; padding-inline: 7px; min-height: 36px; color: white; background: #075bc4; border-color: #075bc4; }
 
 .settings-steps {
   margin: 0;

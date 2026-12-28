@@ -401,13 +401,13 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
         <legend>{t(step)}</legend>
         {step === 'Preview' && <div className="actions resume-actions">
           {photos.map((photo, index) => <button key={index} type="button" aria-pressed={draft.photo === photo}
-            className={draft.photo === photo ? 'primary' : ''} onClick={() => update({ photo })}>
+            className="photo-choice" onClick={() => update({ photo })}>
             <img width="52" height="52" src={photo} alt={`${t('Resume photo')} ${index + 1}`} />
           </button>)}
           {draft.photo && !photos.includes(draft.photo) && <img width="52" height="52" src={draft.photo} alt={t('Resume photo')} />}
           {!photos.length && <small>{t('Add up to three photos in Settings.')}</small>}
           {draft.photo && <button type="button" onClick={() => update({ photo: undefined })}>{t('Remove photo')}</button>}
-          <small>{usesPortrait(draft.template) ? t('This template includes a photo.') : t('This template hides your photo.')}</small>
+          {usesPortrait(draft.template) && <small>{t('This template includes a photo.')}</small>}
         </div>}
         {step === 'Profile' && <>
           <div className="fields resume-fields">
@@ -474,7 +474,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
             </select>
           </label>
           {hasContent
-            ? <ResumePreview resume={preparedResume} print={api.previewResume} />
+            ? <ResumePreview resume={draft} print={api.previewResume} onChange={update} />
             : <p>{t('Add content to see a preview.')}</p>}
         </>}
       </fieldset>

@@ -147,6 +147,21 @@ function sectionBlocks(lines: string[]): string[][] {
   return blocks
 }
 
+function joinWrappedLines(lines: string[]) {
+  const result: string[] = []
+  for (const line of lines) {
+    const previous = result.at(-1)
+    if (previous && line && !bulletPattern.test(line) && !datePattern.test(line)
+      && !/[.!?。！？:：;；]$/u.test(previous)
+      && (/^\p{Ll}/u.test(line) || /(?:\b(?:and|or|for|with|of|to|using|in|on|the)|[,，、])$/iu.test(previous)
+        || (/\p{Script=Han}{12,}$/u.test(previous) && /^\p{Script=Han}/u.test(line)))) {
+      const space = /[-\u00ad]$/u.test(previous) || (/[\p{Script=Han}，、]$/u.test(previous) && /^\p{Script=Han}/u.test(line)) ? '' : ' '
+      result[result.length - 1] = previous.replace(/\u00ad$/u, '') + space + line
+    } else result.push(line)
+  }
+  return result
+}
+
 function parseEntry(lines: string[]) {
   const dateLine = lines.findIndex((line) => datePattern.test(line) && !bulletPattern.test(line))
   const date = dateLine < 0 ? null : lines[dateLine].match(datePattern)
@@ -168,7 +183,7 @@ function parseEntry(lines: string[]) {
   }
   return {
     first, second, location: date?.[4] ?? '', startDate: date?.[2] ?? '', endDate: date?.[3] === '今' ? '至今' : date?.[3] ?? '',
-    details: details.map((line) => line.replace(bulletPattern, ''))
+    details: joinWrappedLines(details).map((line) => line.replace(bulletPattern, ''))
   }
 }
 
@@ -219,7 +234,7 @@ export function parseResumeText(text: string): Resume {
       resume.title = descriptors.shift() ?? ''
     }
   }
-  resume.summary = [...descriptors, ...body.summary].join('\n').trim()
+  resume.summary = [...descriptors, ...joinWrappedLines(body.summary)].join('\n').trim()
   resume.skills = body.skills
     .flatMap((line) => line.replace(bulletPattern, '').split(/[,;，；、|｜·]/u))
     .map((skill) => skill.trim()).filter(Boolean)
@@ -277,48 +292,82 @@ export function draftText(resume: Resume) {
 const escapeHtml = (value: string) => value.replace(/[&<>"']/gu, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[char] ?? char)
-const cleaned = (values: string[]) => values.map((value) => value.trim()).filter(Boolean)
-const joinText = (values: string[], separator: string) => cleaned(values).map(escapeHtml).join(separator)
-const paragraph = (value: string) => value.trim() ? `<p>${escapeHtml(value.trim())}</p>` : ''
+const joinMarkup = (values: string[], separator: string) => values.filter(Boolean).join(separator)
+const paragraph = (markup: string) => markup ? `<p>${markup}</p>` : ''
 const section = (title: string, content: string) => content ? `<section><h2>${title}</h2>${content}</section>` : ''
 
 function renderEntry(heading: string, organization: string, location: string, startDate: string, endDate: string, items: string[]) {
-  const title = joinText([heading, organization], ' · ')
-  const meta = [joinText([startDate, endDate], ' – '), joinText([location], '')].filter(Boolean).join(' · ')
-  const details = cleaned(items).map((item) => `<li>${escapeHtml(item)}</li>`).join('')
+  const title = joinMarkup([heading, organization], ' · ')
+  const meta = joinMarkup([joinMarkup([startDate, endDate], ' – '), location], ' · ')
+  const details = items.filter(Boolean).map((item) => `<li>${item}</li>`).join('')
   if (!title && !meta && !details) return ''
   return `<div class="entry">${title ? `<h3>${title}</h3>` : ''}${meta ? `<p class="meta">${meta}</p>` : ''}${details ? `<ul>${details}</ul>` : ''}</div>`
 }
 
-function portrait(resume: Resume, photo = resume.photo) {
+export const previewLink = 'https://bestme.invalid/edit/'
+type EditField = { value: string; set: (text: string) => void; multiline: boolean }
+
+function portrait(resume: Resume, photo = resume.photo, interactive = false) {
   if (!usesPortrait(resume.template)) return ''
   const initials = resume.name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('')
+  if (interactive && (initials || photo)) return `<a class="portrait" href="${previewLink}photo">${escapeHtml(initials) || '&nbsp;'}</a>`
   if (photo) return `<img class="portrait" alt="" src="${escapeHtml(photo)}">`
   return initials ? `<span class="portrait" aria-hidden="true">${escapeHtml(initials)}</span>` : ''
 }
 
-function resumeMarkup(resume: Resume, sample?: string) {
+function resumeMarkup(resume: Resume, sample?: string, fields?: EditField[]) {
+  // Chromium fragments a link into precise per-line rectangles, even across page breaks.
+  function field(value: string, set: (text: string) => void, multiline = false) {
+    const text = escapeHtml(value.trim())
+    if (!text || !fields) return text
+    const index = fields.push({ value, set, multiline }) - 1
+    return `<a href="${previewLink}${index}">${text}</a>`
+  }
+  const list = (items: string[], multiline = false) => items.map((item, i) =>
+    field(item, value => { items[i] = value }, multiline)).filter(Boolean)
   const words = resumeLabels[resume.language]
   const documentTitle = escapeHtml(resume.name.trim() || resume.title.trim() || words.document)
-  const contact = joinText([resume.email, resume.phone, resume.location, resume.linkedin || ''], ' · ')
+  const contact = joinMarkup((['email', 'phone', 'location', 'linkedin'] as const).map(key =>
+    field(resume[key] || '', value => { resume[key] = value })), ' · ')
   const header = [
-    portrait(resume, sample),
-    resume.name.trim() ? `<h1>${escapeHtml(resume.name.trim())}</h1>` : '',
-    resume.title.trim() ? `<p class="headline">${escapeHtml(resume.title.trim())}</p>` : '',
+    portrait(resume, sample, !!fields),
+    resume.name.trim() ? `<h1>${field(resume.name, value => { resume.name = value })}</h1>` : '',
+    resume.title.trim() ? `<p class="headline">${field(resume.title, value => { resume.title = value })}</p>` : '',
     contact ? `<p class="contact">${contact}</p>` : ''
   ].join('')
-  const summary = section(words.summary, paragraph(resume.summary))
+  const summary = section(words.summary, paragraph(field(resume.summary, value => { resume.summary = value }, true)))
+  const skillItems = list(resume.skills)
   const skills = section(words.skills, ['mosaic', 'pulse', 'orbit'].includes(resume.template)
-    ? cleaned(resume.skills).map(skill => `<span class="skill">${escapeHtml(skill)}</span>`).join('')
-    : paragraph(cleaned(resume.skills).join(' · ')))
-  const experience = section(words.experience, resume.experience.map((entry) => renderEntry(entry.role, entry.company, entry.location, entry.startDate, entry.endDate, entry.highlights)).join(''))
-  const education = section(words.education, resume.education.map((entry) => renderEntry(entry.degree, entry.school, entry.location, entry.startDate, entry.endDate, entry.details)).join(''))
+    ? skillItems.map(skill => `<span class="skill">${skill}</span>`).join('')
+    : paragraph(skillItems.join(' · ')))
+  function entryMarkup(entry: Resume['experience'][number] | Resume['education'][number]) {
+    return renderEntry(
+      'role' in entry ? field(entry.role, v => { entry.role = v }) : field(entry.degree, v => { entry.degree = v }),
+      'company' in entry ? field(entry.company, v => { entry.company = v }) : field(entry.school, v => { entry.school = v }),
+      field(entry.location, v => { entry.location = v }), field(entry.startDate, v => { entry.startDate = v }),
+      field(entry.endDate, v => { entry.endDate = v }), list('highlights' in entry ? entry.highlights : entry.details, true))
+  }
+  const experience = section(words.experience, resume.experience.map(entryMarkup).join(''))
+  const education = section(words.education, resume.education.map(entryMarkup).join(''))
   const split = ['harbor', 'grove', 'atlas', 'mosaic'].includes(resume.template)
   const body = split && (skills || education) && (summary || experience)
     ? `<div class="columns"><div>${summary}${experience}</div><aside>${skills}${education}</aside></div>`
     : [summary, skills, experience, education].join('\n')
   const markup = `${header ? `<header>${header}</header>` : ''}\n${body}`
   return { documentTitle, markup }
+}
+
+export function previewField(resume: Resume, index: number) {
+  const copy = structuredClone(resume)
+  const fields: EditField[] = []
+  resumeMarkup(copy, undefined, fields)
+  const field = fields[index]
+  if (!field) throw new Error('Invalid preview field.')
+  return { value: field.value, multiline: field.multiline, apply(text: string) {
+    field.set(text.trim())
+    copy.skills = copy.skills.filter(skill => skill.trim())
+    return copy
+  } }
 }
 
 const resumePrintStyles = `<style>
@@ -457,8 +506,8 @@ export function renderResumePreview(resume: Resume, sample?: string): string {
 }
 
 /** Self-contained, escaped HTML for selectable-text PDF output. */
-export function renderResumeHtml(resume: Resume, paper: PaperSize = 'Letter'): string {
-  const { documentTitle, markup } = resumeMarkup(resume)
+export function renderResumeHtml(resume: Resume, paper: PaperSize = 'Letter', interactive = false): string {
+  const { documentTitle, markup } = resumeMarkup(resume, undefined, interactive ? [] : undefined)
   const size = paper === 'Letter' ? paper : paperDimensions[paper].map(mm => `${mm}mm`).join(' ')
   return `<!doctype html>
 <html lang="${resume.language}"${resume.language === 'ar' ? ' dir="rtl"' : ''}>
@@ -469,6 +518,7 @@ export function renderResumeHtml(resume: Resume, paper: PaperSize = 'Letter'): s
 <title>${documentTitle}</title>
 <style>@page { size: ${size}; margin: 15mm 17mm; }</style>
 ${layoutStyles(resume)}
+${interactive ? '<style>a { color: inherit; text-decoration: none; }</style>' : ''}
 </head>
 <body class="${resume.template} resume-document"><main>${markup}</main></body></html>`
 }

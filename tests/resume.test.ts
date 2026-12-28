@@ -1,6 +1,23 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { emptyResume, galleryTemplates, parseResumeText, renderResumeHtml, renderResumePreview, resumeSchema, resumeTemplates, usesPortrait, withProfile } from '../src/core/resume'
+import { emptyResume, galleryTemplates, parseResumeText, previewField, previewLink, renderResumeHtml, renderResumePreview, resumeSchema, resumeTemplates, usesPortrait, withProfile } from '../src/core/resume'
+
+it('repairs wrapped sentences without joining independent bullets or replacing the original', () => {
+  const raw = 'Sam Green\nSummary\nDesigned tools for\nCloud teams.\nExperience\nEngineer\n2020 - Present\n• Built services\nacross regions.\n• Maintained CI.'
+  const resume = parseResumeText(raw)
+  expect(resume.summary).toBe('Designed tools for Cloud teams.')
+  expect(resume.experience[0].highlights).toEqual(['Built services across regions.', 'Maintained CI.'])
+  expect(resume.sourceText).toBe(raw)
+})
+
+it('targets repeated evidence by field and excludes markers from export', () => {
+  const entry = { company: '', role: '', location: '', startDate: '', endDate: '', highlights: ['Same'] }
+  const resume = { ...emptyResume(), experience: [entry, { ...entry, highlights: ['', 'Same'] }] }
+  const edited = previewField(resume, 1).apply('Different <&>')
+  expect(edited.experience.map(e => e.highlights)).toEqual([['Same'], ['', 'Different <&>']])
+  expect(renderResumeHtml(edited)).not.toContain(previewLink)
+  expect(renderResumeHtml(edited)).toContain('Different &lt;&amp;&gt;')
+})
 import { resumeSources } from '../src/core/matching/sources'
 import { templateSample } from '../src/core/templateSamples'
 

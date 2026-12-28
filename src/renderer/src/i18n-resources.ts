@@ -239,6 +239,8 @@ export const translations: Readonly<Record<string, Translation>> = {
   "Live check": row("实时检查", "En directo", "リアルタイム確認", "فحص مباشر", "Vérification en direct", "Live-Prüfung"),
   "Job posting": row("招聘信息", "Oferta de empleo", "求人情報", "إعلان الوظيفة", "Offre d’emploi", "Stellenanzeige"),
   "Resume": row("简历", "Currículum", "履歴書", "السيرة الذاتية", "CV", "Lebenslauf"),
+  "Resume Elements": row("简历元素", "Elementos del CV", "履歴書の要素", "عناصر السيرة الذاتية", "Éléments du CV", "Lebenslaufelemente"),
+  "Double-click text to edit. Click outside to apply, Esc to cancel.": row("双击文字进行编辑。点击其他位置应用，按 Esc 取消。", "Doble clic para editar. Haz clic fuera para aplicar, Esc para cancelar.", "ダブルクリックで編集。外側をクリックして適用、Esc でキャンセル。", "انقر مرتين للتحرير. انقر بالخارج للتطبيق أو Esc للإلغاء.", "Double-cliquez pour modifier. Cliquez ailleurs pour appliquer, Échap pour annuler.", "Doppelklick zum Bearbeiten. Außerhalb klicken zum Übernehmen, Esc zum Abbrechen."),
   "Could not load resume versions.": row("无法加载简历版本。", "Error al cargar versiones.", "履歴書を読み込めません。", "تعذر تحميل الإصدارات.", "Chargement des versions impossible.", "Versionen nicht geladen."),
   "Enter a valid http or https job posting URL, or paste the description.": row("请输入有效的 HTTP 或 HTTPS 职位链接，或粘贴描述。", "Introduce una URL HTTP o HTTPS válida o pega la descripción.", "有効な HTTP/HTTPS URL または説明を入力。", "أدخل رابط HTTP أو HTTPS صالحًا أو ألصق الوصف.", "Saisissez une URL HTTP ou HTTPS valide ou collez la description.", "Gültige HTTP- oder HTTPS-URL oder Beschreibung eingeben."),
   "Could not import that posting.": row("无法导入职位。", "Error al importar la oferta.", "求人を取り込めません。", "تعذر استيراد الإعلان.", "Importation impossible.", "Import fehlgeschlagen."),

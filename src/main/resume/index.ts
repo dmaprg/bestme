@@ -69,13 +69,13 @@ export async function exportResume(input: Resume, paper: PaperSize = 'Letter'): 
   return true
 }
 
-export async function resumePdf(resume: Resume, paper: PaperSize = 'Letter'): Promise<Uint8Array> {
+export async function resumePdf(resume: Resume, paper: PaperSize = 'Letter', interactive = false): Promise<Uint8Array> {
   const printWindow = new BrowserWindow({
     show: false,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false }
   })
   try {
-    const document = Buffer.from(renderResumeHtml(resume, paper)).toString('base64')
+    const document = Buffer.from(renderResumeHtml(resume, paper, interactive)).toString('base64')
     await printWindow.loadURL(`data:text/html;charset=utf-8;base64,${document}`)
     return await printWindow.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true })
   } finally {

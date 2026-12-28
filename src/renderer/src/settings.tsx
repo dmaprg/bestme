@@ -308,8 +308,9 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
       </div>
     </section>
     <section className="panel form-section">
-      <div className="row-between">
-        <h2>{t('Resume')}</h2>
+      <h2>{t('Resume Elements')}</h2>
+      <div className="resume-elements">
+        <div className="form-section"><PhotoLibrary api={api} /></div>
         <label>{t('Paper size')}
           <select value={settings.paperSize ?? 'Letter'} onChange={event =>
             setSettings({ ...settings, paperSize: paperSizeSchema.parse(event.target.value) })}>
@@ -319,7 +320,6 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
           </select>
         </label>
       </div>
-      <PhotoLibrary api={api} />
     </section>
     <section className="panel form-section">
       <h2>{t("AI connection")}</h2>
@@ -345,7 +345,7 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
           : aiProfiles.profiles.length >= maxAiProfiles ? `${t('Profile limit reached')} (${maxAiProfiles}).`
             : t("Each profile remembers its endpoint, model, key, and sharing preferences.")}</small>
       </div>
-      {activeProvider === 'copilot' && <div className="inset form-section">
+      {activeProvider === 'copilot' && <div className="inset form-section copilot-login">
         <h3>{t("Sign in to GitHub Copilot")}</h3>
         <ol className="settings-steps">
           <li>{t("Authorize GitHub Copilot in your browser. Only enter a device code if the terminal shows one.")}</li>

@@ -212,7 +212,8 @@ try {
   assert(await fallback.evaluate(node => node.selectionStart === 0 && node.selectionEnd === node.value.length))
   html = `<div role="dialog">Cookie choices</div><div class="posting-page"><div class="content">
     <div class="section-wrapper accent-section"><div class="posting-headline"><h2>Developer</h2></div></div>
-    <div class="section-wrapper"><p>${job}</p></div></div></div>`
+    <div class="section-wrapper"><p><a href="/team">${job}</a></p><a href="/apply"><span>Apply for this job</span></a>
+      <a role="button">Share job</a><div class="last-section-apply">Apply now</div></div></div></div>`
   await page.goto('https://jobs.lever.co/example/role')
   await ui('popup', data)
   assert.equal(await page.evaluate(() => extractPosting(location.href)?.description), job)

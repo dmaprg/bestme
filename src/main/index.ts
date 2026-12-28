@@ -192,7 +192,7 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
     return store.saveResume(value.resume, value.resumeId)
   })
   handle('importResume', () => importResume())
-  handle('previewResume', input => resumePdf(resumeSchema.parse(input), prefs.get().paperSize))
+  handle('previewResume', input => resumePdf(resumeSchema.parse(input), prefs.get().paperSize, true))
   handle('exportResume', input => exportResume(resumeSchema.parse(input), prefs.get().paperSize))
   handle('exportWord', input => exportWord(resumeSchema.parse(input), prefs.get().paperSize))
   handle('renameResumeVersion', (id, name) => store.renameResumeVersion(identifier.parse(id), z.string().trim().min(1).max(100).parse(name)))

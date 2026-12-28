@@ -168,7 +168,19 @@
 
 .preview-frame { min-width: 0; }
 .resume-preview canvas { display: block; width: 100%; background: white; box-shadow: 0 1px 5px #27374833; }
-.resume-preview canvas + div { text-align: center; padding: 6px; font-size: 12px; }
+.resume-preview .preview-sheet { position: relative; container-type: inline-size; }
+.resume-preview .preview-sheet + div { text-align: center; padding: 6px; font-size: 12px; }
+.preview-field, .preview-photo { position: absolute; }
+.preview-field { cursor: text; }
+.preview-field:hover { background: #246caa19; outline: 1px dashed #5496bb; }
+.preview-sheet textarea.preview-edit { position: absolute; z-index: 1; font-size: 14px; padding: 4px; line-height: 1.4; }
+.preview-photo { object-fit: cover; }
+[data-template=atlas] .preview-photo { border: .24cqw solid white; border-radius: 7%; }
+[data-template=ledger] .preview-photo { border: .38cqw double #253141; }
+[data-template=relay] .preview-photo { border-radius: 14%; }
+[data-template=mosaic] .preview-photo { border-radius: 0 21%; }
+[data-template=folio] .preview-photo { border: .24cqw solid #662746; border-radius: 50%; }
+[data-template=muse] .preview-photo { border-radius: 50%; }
 .resume-screen button.preview-grip { width: 100%; cursor: ns-resize; touch-action: none; padding: 0; line-height: 18px; }
 .resume-screen .resume-preview {
   direction: ltr;

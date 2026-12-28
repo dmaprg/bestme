@@ -7,10 +7,11 @@ BestMe 是一个本机优先的桌面简历和求职工作台，覆盖美国和�
 ## 开始使用
 
 1. 在 **Resumes** 按步骤建立简历，或导入有文字层的 PDF／DOCX。核对导入后的字段，再保存版本或导出 PDF。扫描版请粘贴可用文本。
-   - 单击右侧模板应用版式，双击放大预览，按 Esc 退出。到 **Settings → Resume → Resume photo** 上传最多三张共用照片，选中一张后可点击 **Remove photo** 删除。在简历的 **4. Preview** 中单击缩略图切换。带照片的模板在预览、PDF 和 Word 中使用所选照片，不会把示例照片写入简历。照片不发送给 AI。删除共用照片不会修改已保存的简历版本。
+   - 单击右侧模板应用版式，双击放大预览，按 Esc 退出。到 **Settings → Resume Elements → Resume photo** 上传最多三张共用照片，选中一张后可点击 **Remove photo** 删除。在简历的 **4. Preview** 中单击缩略图直接切换照片，无需重排页面。带照片的模板在预览、PDF 和 Word 中使用所选照片，不会把示例照片写入简历。照片不发送给 AI。删除共用照片不会修改已保存的简历版本。
    - **Templates → Import PDF template** 从不超过 25 MB 的 PDF 首页文字层估算分栏、标题对齐和字号、字体类别及强调色。不是逐像素复制；扫描件需先做 OCR。默认名称为不含扩展名的文件名，可在保存前或放大预览后重命名。应用仅保存名称与版式参数，不存入原文或照片；卡片显示虚构履历，单击将版式用于当前简历。导出支持 PDF 和 Word。
    - 填写职位标题后，可用 **Suggest a summary draft** 和 **Suggest Skills** 生成摘要与常见技能。技能会合并去重，请删除不符合实际的建议。空格或 Enter 确认标签，Shift+空格输入词间空格，点击 × 删除。支持粘贴用逗号、分号或换行分隔的列表。
-   - 在 **Settings → Resume → Paper size** 选择 Letter（默认）、A4、ISO B5、A5 或 Legal 并保存。**4. Preview** 按导出 PDF 的实际分页显示，拖动底部横条或聚焦后按上下键调整高度。返回前三步修改文字。**Export PDF** 导出可选取文字的 PDF，**Export Word** 导出相同纸张尺寸的可编辑 DOCX；Word 的字体和分页可能不同。
+   - 在 **Settings → Resume Elements → Paper size** 选择 Letter（默认）、A4、ISO B5、A5 或 Legal 并保存。**4. Preview** 按导出 PDF 的实际分页显示，拖动底部横条或聚焦后按上下键调整高度。双击已有文字编辑对应字段，点击外部或按 Ctrl+Enter 应用，Esc 取消。更改会同步到草稿并重新分页；新增条目仍在前三步操作，保存版本需点击保存。**Export PDF** 导出可选取文字的 PDF，**Export Word** 导出相同纸张尺寸的可编辑 DOCX；Word 的字体和分页可能不同。
+   - 导入时会尝试合并摘要和经历条目中明显的句内断行，不自动改写事实。请在 **Review extracted text** 对照原文检查。
    - 在 **Saved resume versions** 选择版本后可改名或删除。默认版本名为 v1、v2 等；改名不改变简历标题或正文。请先解除职位监测对该版本的引用再删除。
    - Ctrl++ / Ctrl+- 缩放页面，Ctrl+0 还原。底栏显示当前 AI 服务、模型和连接状态，启动、保存配置后及每两分钟检查一次。
    - 启动时工作台随机显示一句中文鼓励语。选择 **File → About** 查看应用图标、当前版本和加粗的本次启动寄语。

@@ -57,7 +57,7 @@ async function currentPosting(tab) {
 // Runs in the active tab only after an explicit extraction request.
 function extractPosting(expectedUrl) {
   if (location.href !== expectedUrl || location.protocol !== 'https:') return null
-  const excluded = 'form,input,textarea,select,button,[contenteditable],nav,aside,footer,[hidden],[inert],[aria-hidden=true]'
+  const excluded = 'form,input,textarea,select,button,[role=button],[contenteditable],nav,aside,footer,[hidden],[inert],[aria-hidden=true],.last-section-apply,.posting-btn-submit,a.postings-btn'
   const visible = node => !node.closest(excluded) && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })
   const all = (root, selector) => [...root.querySelectorAll(selector)].filter(visible)
   function text(root) {
@@ -65,6 +65,8 @@ function extractPosting(expectedUrl) {
     const lines = []
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (!node.data.trim() || !visible(node.parentElement) || node.parentElement.closest('style,script,noscript')) continue
+      const link = node.parentElement.closest('a')
+      if (link && /^apply(?: now| for this job)?$/i.test(link.innerText.trim())) continue
       const block = node.parentElement.closest('p,li,div,h1,h2,h3,h4,section')
       if (lines.at(-1)?.block === block && lines.length) lines.at(-1).value += ' ' + node.data.trim()
       else lines.push({ block, value: node.data.trim() })
