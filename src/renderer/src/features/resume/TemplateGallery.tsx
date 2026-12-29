@@ -120,7 +120,8 @@ export function TemplateGallery({ visible, selected, disabled, templates, onSele
         }
       }} />
     <div className="template-panel">
-      <h2>{t('Templates')} <span aria-live="polite">{templates.find(item => item.id === selected)?.label} ✓</span></h2>
+      <h2>{t('Templates')} <small>{t('[ Double click to Enlarge, Click to Apply ]')}</small>
+        <span aria-live="polite">{templates.find(item => item.id === selected)?.label} ✓</span></h2>
       <button type="button" className="template-import" disabled={disabled || pending}
         onClick={() => void manage()}>{t('Import PDF template')}</button>
       {error && !editing && <p role="alert">{t(error)}</p>}

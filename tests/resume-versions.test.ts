@@ -8,6 +8,23 @@ import { jobHash, Store } from '../src/main/database'
 const at = '2026-01-01T10:00:00Z'
 
 describe('resume version persistence', () => {
+  it('removes a last version only with confirmation of every linked search and leaves unrelated searches intact', () => {
+    const store = new Store(':memory:')
+    try {
+      const target = store.saveResume(emptyResume())
+      const other = store.saveResume(emptyResume())
+      const first = store.saveSearch({ query: 'platform', country: 'US', location: '', threshold: 75,
+        hours: 2, resumeVersionId: target.id, enabled: false, mode: 'keywords' })
+      const second = store.saveSearch({ ...first, id: undefined, query: 'tools' })
+      const independent = store.saveSearch({ ...first, id: undefined, resumeVersionId: other.id })
+      expect(() => store.deleteResumeVersion(target.id, [first.id])).toThrow(/saved search/)
+      expect(store.listSearches()).toHaveLength(3)
+      store.deleteResumeVersion(target.id, [first.id, second.id, independent.id])
+      expect(store.listResumes()).toEqual([other])
+      expect(store.listSearches().map(item => item.id)).toEqual([independent.id])
+    } finally { store.close() }
+  })
+
   it('opens legacy rows, persists names independently and never reuses deleted numbers', () => {
     const path = `tests/resumes-${randomUUID()}.sqlite`
     const resume = { ...emptyResume(), title: 'Engineer', sourceText: 'Original document' }

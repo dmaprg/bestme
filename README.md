@@ -7,14 +7,15 @@ BestMe 是一个本机优先的桌面简历和求职工作台，覆盖美国和�
 ## 开始使用
 
 1. 在 **Resumes** 按步骤建立简历，或导入有文字层的 PDF／DOCX。核对导入后的字段，再保存版本或导出 PDF。扫描版请粘贴可用文本。
-   - **Profile / Experience / Education & Other** 均提供 **AI grammar repair**（拼写、语法、标点、断行）和 **AI optimization**（按 **Settings → Resume Elements** 的勾选项优化表达）。仅发送当前步骤的标题、摘要、技能或本步骤的职位与业绩、学历、专业、说明及 Other，不发送独立联系字段、机构名称字段、照片或导入原文。云端服务需开启手动 AI 授权。原文用红色删除线标出删除内容，建议用绿色下划线标出新增内容。取消勾选不合适的修改后应用到草稿；请特别核实职责和数据，再保存版本。
+   - **Profile / Experience / Education & Other** 均提供 **AI Grammar Check & Repair**（拼写、语法、标点、断行）和 **AI optimization**（按 **Settings → Resume Elements** 的勾选项优化表达）。仅发送当前步骤的标题、摘要、技能或本步骤的职位与业绩、学历、专业、说明及 Other，不发送独立联系字段、机构名称字段、照片或导入原文。云端服务需开启手动 AI 授权。原文用红色删除线标出删除内容，建议用绿色下划线标出新增内容。取消勾选不合适的修改后应用到草稿；请特别核实职责和数据，再保存版本。
    - 导入会尝试拆分学位、专业、学校及公司地点，例如 `BS in Computer Science | Example University`、`Engineer | Example Inc. | Seattle, WA`。**Special Technical Highlights** 及其正文归入 **Other**，可编辑、参与匹配并导出。不同来源的分隔符可能丢失，请对照原文核实；旧版本不会自动改写。
    - 单击右侧模板应用版式，双击放大预览，按 Esc 退出。到 **Settings → Resume Elements → Resume photo** 上传最多三张共用照片，选中一张后可点击 **Remove photo** 删除。在简历的 **4. Preview** 中单击缩略图直接切换照片，无需重排页面。带照片的模板在预览、PDF 和 Word 中使用所选照片，不会把示例照片写入简历。照片不发送给 AI。删除共用照片不会修改已保存的简历版本。
    - **Templates → Import PDF template** 从不超过 25 MB 的 PDF 首页文字层估算分栏、标题对齐和字号、字体类别及强调色。不是逐像素复制；扫描件需先做 OCR。默认名称为不含扩展名的文件名，可在保存前或放大预览后重命名。应用仅保存名称与版式参数，不存入原文或照片；卡片显示虚构履历，单击将版式用于当前简历。导出支持 PDF 和 Word。
    - 填写职位标题后，可用 **Suggest a summary draft** 和 **Suggest Skills** 生成摘要与常见技能。技能会合并去重，请删除不符合实际的建议。空格或 Enter 确认标签，Shift+空格输入词间空格，点击 × 删除。支持粘贴用逗号、分号或换行分隔的列表。
    - 在 **Settings → Resume Elements → Paper size** 选择 Letter（默认）、A4、ISO B5、A5 或 Legal 并保存。**4. Preview** 按导出 PDF 的实际分页显示，拖动底部横条或聚焦后按上下键调整高度。双击已有文字编辑对应字段，点击外部或按 Ctrl+Enter 应用，Esc 取消。更改会同步到草稿并重新分页；新增条目仍在前三步操作，保存版本需点击保存。**Export PDF** 导出可选取文字的 PDF，**Export Word** 导出相同纸张尺寸的可编辑 DOCX；Word 的字体和分页可能不同。
    - 导入时会尝试合并摘要和经历条目中明显的句内断行，不自动改写事实。请在 **Review extracted text** 对照原文检查。
-   - 在 **Saved resume versions** 选择版本后可改名或删除。默认版本名为 v1、v2 等；改名不改变简历标题或正文。请先解除职位监测对该版本的引用再删除。
+   - 导入在本地提取简历里的地点、完整电话和 LinkedIn，不用设置中的个人资料替换。PDF 和 Word 的默认文件名包含姓名和简历标题，文件名中的非法字符会替换为 `_`。
+   - 在 **Saved resume versions** 选择版本后可改名或删除。删除最后一个版本会移除这份已保存的简历，不删除导入来源文件。确认框会列出一同删除的关联搜索及待匹配任务；如需保留，请取消并先将搜索改为使用其他版本。
    - Ctrl++ / Ctrl+- 缩放页面，Ctrl+0 还原。底栏显示当前 AI 服务、模型和连接状态，启动、保存配置后及每两分钟检查一次。
    - 启动时工作台随机显示一句中文鼓励语。选择 **File → About** 查看应用图标、当前版本和加粗的本次启动寄语。
 2. 在 **Settings** 选择或保存 AI 配置，测试连接后选择模型。支持本地 Ollama／OpenAI 兼容端点、自带密钥的 OpenAI 兼容／Anthropic API，以及具有 CLI 访问权限的 GitHub Copilot 账号。见 [AI 配置和 Copilot 登录](docs/ai-setup.md)。
@@ -48,8 +49,8 @@ npm run smoke
 `npm run build` 运行类型检查和测试，再打包主进程、preload 和界面。`npm run smoke` 启动实际 Electron、使用独立临时数据目录及本地假模型，验证匹配、PDF 导入导出和重启持久化。可用 `BESTME_EXECUTABLE` 指向编译后的 BestMe 可执行文件再运行测试。
 
 - Windows 新版本交付：确认当前分支已同步，检查并仅暂存本次改动，然后执行 `npm run release:win -- "变更说明" "其他变更"`。自动递增补丁号（例如 1.2.0 → 1.2.1），将同一 UTC 时间写入应用与 `docs/releases/`（About 以本地时间显示），打包、验证后提交并推送一次。失败时检查已有版本和 Git 状态，接续未完成步骤，不要重复升版。
-  - 若旧程序仍在运行，使用 `npm run release:win -- --side-by-side "变更说明"` 输出到 `release/<新版本号>/`，原快捷方式仍指向旧版本。
-- Windows x64：只重建当前版本用 `npm run package:win`，固定生成压缩的 `release/BestMe.exe`。快捷方式可直接指向该文件，更新前请退出旧版。运行 `node scripts/windows-portable-smoke.mjs` 可验证独立启动。日常也可直接运行 `release/win-unpacked/BestMe.exe` 避免每次自解压，须保留整个目录。普通构建和 CI 不升版、不推送。
+  - 本机打包前会关闭本仓库 `release` 下正在运行的 BestMe 发行版，包括托盘进程。请提前保存草稿。打包后自动创建或更新桌面 `BestMe.lnk` 快捷方式，指向快速启动版。CI 不操作进程和桌面。
+- Windows x64：只重建当前版本用 `npm run package:win`，固定输出到 `release/CurrentVersion/`，不再按版本创建目录。`BestMe.exe` 是便携版；`win-unpacked/BestMe.exe` 可快速启动，须保留整个目录。运行 `node scripts/windows-portable-smoke.mjs` 可验证独立启动。普通构建和 CI 不升版、不推送。
 - Windows NSIS 安装包：明确需要安装包时执行 `npm run package:win:installer`。
 - Intel Mac：在 x64 Mac 上执行 `npm run package:mac:x64`，生成对应 DMG。
 - Apple Silicon Mac：在 arm64 Mac 上执行 `npm run package:mac:arm64`，生成对应 DMG。

@@ -22,7 +22,8 @@ type ResumeApi = {
   previewResume(resume: Resume): Promise<Uint8Array>
   exportWord(resume: Resume): Promise<boolean>
   renameResumeVersion(id: string, name: string): Promise<void>
-  deleteResumeVersion(id: string): Promise<void>
+  listSearches(): Promise<{ id: string; query: string; resumeVersionId: string }[]>
+  deleteResumeVersion(id: string, confirmedSearches?: string[]): Promise<void>
   suggestResume(resume: Resume): Promise<string>
   reviseResume(request: Revision): Promise<RevisionChange[]>
   suggestSkills(title: string, language: Resume['language']): Promise<string[]>
@@ -31,6 +32,8 @@ type ResumeApi = {
 const steps = ['Profile', 'Experience', 'Education', 'Preview'] as const
 type Step = typeof steps[number]
 type Feedback = { message: string; error?: boolean }
+const importedNotice = 'File imported. Review the fields and check the extracted text for anything that did not map.'
+const grammarLabel = 'AI Grammar Check & Repair'
 
 const blankExperience = (): Resume['experience'][number] => ({
   role: '', company: '', location: '', startDate: '', endDate: '', highlights: []
@@ -238,7 +241,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
       if (!imported || !canReplaceDraft()) return
       replaceDraft(imported)
       if (imported.sourceText) {
-        setFeedback({ message: 'File imported. Review the fields and check the extracted text for anything that did not map.' })
+        setFeedback({ message: importedNotice })
       } else {
         setShowPaste(true)
         setFeedback({ message: 'No selectable text was found. Paste text from OCR or enter the resume manually.' })
@@ -294,15 +297,21 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
   }
 
   function deleteVersion(version: ResumeVersion) {
-    if (!window.confirm(`${t('Delete')} ${versionLabel(version)}?`)) return
     return runAction('Delete', async () => {
-      await api.deleteResumeVersion(version.id)
       const remaining = versions.filter(item => item.id !== version.id)
+      const sibling = remaining.find(item => item.resumeId === version.resumeId)
+      const linked = (await api.listSearches()).filter(search => search.resumeVersionId === version.id)
+      const message = [
+        `${t('Delete')} ${versionLabel(version)}?`,
+        !sibling && t('This is the last version. The saved resume will be deleted.'),
+        dirty && t('Discard unsaved changes to this resume?'),
+        linked.length > 0 && t('Also delete these linked searches and their pending matches? Cancel to keep them.'),
+        ...linked.map(search => `• ${search.query}`)
+      ].filter(Boolean).join('\n')
+      if (!window.confirm(message)) return
+      await api.deleteResumeVersion(version.id, linked.map(search => search.id))
       setVersions(remaining)
-      if (dirty) {
-        setSelected(undefined)
-        setRename(undefined)
-      } else replaceDraft(remaining[0]?.resume ?? emptyResume(), remaining[0])
+      replaceDraft(sibling?.resume ?? emptyResume(), sibling)
     })
   }
 
@@ -323,7 +332,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
   function revise(mode: Revision['mode']) {
     if (step === 'Preview') return
     const request: Revision = { section: step, mode, fields: fields.map(({ label, text }) => ({ label, text })) }
-    void runAction(mode === 'grammar' ? 'AI grammar repair' : 'AI optimization', async () => {
+    void runAction(mode === 'grammar' ? grammarLabel : 'AI optimization', async () => {
       const changes = await api.reviseResume(request)
       if (!changes.length) setFeedback({ message: 'No edits suggested.' })
       else setReview({ draft, request, changes })
@@ -374,7 +383,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
         setDraft(copy)
         setReview(undefined)
       }}>
-        <h2>{t(review.request.mode === 'grammar' ? 'AI grammar repair' : 'AI optimization')} · {t(review.request.section)}</h2>
+        <h2>{t(review.request.mode === 'grammar' ? grammarLabel : 'AI optimization')} · {t(review.request.section)}</h2>
         <small>{t('Check facts and ownership before applying edits.')}</small>
         {review.changes.map(({ index, text }) => <label key={index}>
           <span><input type="checkbox" name={String(index)} defaultChecked /> {t(review.request.fields[index].label)}</span>
@@ -446,7 +455,8 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
         </label>
       </details>}
       {busy && <p role="status">{t(busy)}…</p>}
-      {feedback && <p role={feedback.error ? 'alert' : 'status'}>{t(feedback.message)}</p>}
+      {feedback && <p className={feedback.message === importedNotice ? 'import-notice' : undefined}
+        role={feedback.error ? 'alert' : 'status'}>{t(feedback.message)}</p>}
     </section>
 
     <section className="panel stack" aria-label="Resume editor">
@@ -459,7 +469,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
       <fieldset className="resume-editor stack" disabled={disabled}>
         <legend>{t(step === 'Education' ? 'Education & Other' : step)}</legend>
         {step !== 'Preview' && <div className="actions resume-actions">
-          <button type="button" disabled={!fields.length} onClick={() => revise('grammar')}>{t('AI grammar repair')}</button>
+          <button type="button" disabled={!fields.length} onClick={() => revise('grammar')}>{t(grammarLabel)}</button>
           <button type="button" disabled={!fields.length} onClick={() => revise('optimize')}>{t('AI optimization')}</button>
         </div>}
         {step === 'Preview' && <div className="actions resume-actions">
@@ -470,7 +480,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
           {draft.photo && !photos.includes(draft.photo) && <img width="52" height="52" src={draft.photo} alt={t('Resume photo')} />}
           {!photos.length && <small>{t('Add up to three photos in Settings.')}</small>}
           {draft.photo && <button type="button" onClick={() => update({ photo: undefined })}>{t('Remove photo')}</button>}
-          <label className="resume-field">
+          <label className="resume-field preview-template">
             <span>{t('Template')}</span>
             <select value={templateId} onChange={event => selectTemplate(event.target.value)}>
               {templates.map(template => <option key={template.id} value={template.id}>{template.label}</option>)}

@@ -182,6 +182,8 @@ try {
   await ui('popup', data, 'p')
   const link = page.locator('a[href="https://awiser.one"]')
   assert.equal(await link.textContent(), 'Use the Full Functional Software BestMe to Find the Best Job Today!')
+  assert.equal(await link.locator('strong').textContent(), 'Best Job Today')
+  assert.equal(await link.evaluate(el => getComputedStyle(el).fontSize), '16px')
   assert.equal(await page.textContent('[data-label=export]'), '保存职位以导入 BestMe')
   assert.equal(await page.inputValue('#title'), 'Engineer')
   await checkCopy(greenhouse)

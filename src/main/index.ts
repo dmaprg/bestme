@@ -72,13 +72,12 @@ function createWindow(preferences: Preferences) {
   }
   const instance = new BrowserWindow({
     width: 1300, height: 900, minWidth: 760, minHeight: 590, show: false,
-    title: 'BestMe  [Private By Default]', backgroundColor: '#f5f4ed',
+    title: `BestMe [Private By Default - v${app.getVersion()}]`, backgroundColor: '#f5f4ed',
     icon: appIconPath(),
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false }
   })
   window = instance
-  // Chromium normalizes consecutive spaces in document titles.
   instance.on('page-title-updated', event => event.preventDefault())
   instance.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   instance.webContents.on('will-navigate', event => event.preventDefault())
@@ -197,7 +196,7 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   handle('exportResume', input => exportResume(resumeSchema.parse(input), prefs.get().paperSize))
   handle('exportWord', input => exportWord(resumeSchema.parse(input), prefs.get().paperSize))
   handle('renameResumeVersion', (id, name) => store.renameResumeVersion(identifier.parse(id), z.string().trim().min(1).max(100).parse(name)))
-  handle('deleteResumeVersion', id => store.deleteResumeVersion(identifier.parse(id)))
+  handle('deleteResumeVersion', (id, searches) => store.deleteResumeVersion(identifier.parse(id), z.array(identifier).optional().parse(searches)))
   handle('suggestResume', input => workflow.suggest(resumeSchema.parse(input)))
   handle('reviseResume', input => workflow.reviseResume(revisionSchema.parse(input)))
   handle('suggestSkills', (title, language) => workflow.suggestSkills(

@@ -8,7 +8,10 @@
 button.photo-choice:not(.nav-item) { padding: 2px; border: 1px solid transparent; background: transparent; }
 button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
 .resume-elements { display: flex; flex-wrap: wrap; gap: 20px; align-items: start; }
-.resume-elements > .form-section:first-child { flex: 1 1 340px; min-width: 0; }
+.resume-elements > .form-section:first-child { flex: 1 1 410px; min-width: 0; }
+.actions.photo-library { align-items: end; gap: 5px; }
+.photo-controls { display: grid; gap: 4px; }
+.photo-controls button:not(.nav-item) { padding-inline: 6px; }
 .resume-elements .optimization-options { flex: 1 1 320px; gap: 4px; }
 .optimization-options .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
 .settings-steps, .settings-notes .hint, .settings-notes .check, .provider-note { font-size: smaller; }

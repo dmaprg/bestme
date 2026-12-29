@@ -2,7 +2,7 @@ import { useLanguage, languages, type Language } from './i18n'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   defaultAiEndpoints, defaultAiProfiles, formatPhone, linkedInPrefix, maxAiProfiles, newAiConfig, profileChoices, providers, usesAiKey,
-  optimizationFocus, paperDimensions, paperSizeSchema, type PersonalProfile,
+  optimizationFocus, paperDimensions, paperSizeSchema, regions, type PersonalProfile,
   type AiProfile, type AiProfiles, type AiStatus, type Provider, type Settings, type SettingsInput
 } from '../../core/settings'
 import type { BestMeApi } from '../../shared/api'
@@ -65,7 +65,7 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
   return <>
     <h3>{t('Resume photo')} · {photos.length}/3</h3>
     <small>{t('Saved locally for all resumes. Choose a photo in Preview. Saved versions keep their own copy.')}</small>
-    <div className="actions">
+    <div className="actions photo-library">
       {photos.map((photo, index) => <button key={index} type="button" disabled={busy}
         aria-pressed={selected === index} className="photo-choice"
         onClick={() => setSelected(selected === index ? undefined : index)}>
@@ -77,9 +77,11 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
           event.currentTarget.value = ''
           if (files.length) void change(files)
         }} />
-      <button type="button" disabled={busy || photos.length >= 3} onClick={() => input.current?.click()}>{t('Upload photo')}</button>
-      <button type="button" disabled={busy || selected === undefined}
-        onClick={() => selected !== undefined && void change(selected)}>{t('Remove photo')}</button>
+      <div className="photo-controls">
+        <button type="button" disabled={busy || photos.length >= 3} onClick={() => input.current?.click()}>{t('Upload photo')}</button>
+        <button type="button" disabled={busy || selected === undefined}
+          onClick={() => selected !== undefined && void change(selected)}>{t('Remove photo')}</button>
+      </div>
     </div>
     {error && <div role="alert" className="error">{error}</div>}
   </>
@@ -95,15 +97,6 @@ const choiceLabels = {
   gender: 'Gender', veteran: 'Veteran status', authorized: 'Authorized to work in the US?',
   sponsorship: 'Require visa sponsorship?'
 } as const
-const regions = [
-  'Alabama','Alaska','Arizona','Arkansas','California','Colorado','Connecticut','Delaware','District of Columbia',
-  'Florida','Georgia','Hawaii','Idaho','Illinois','Indiana','Iowa','Kansas','Kentucky','Louisiana','Maine','Maryland',
-  'Massachusetts','Michigan','Minnesota','Mississippi','Missouri','Montana','Nebraska','Nevada','New Hampshire',
-  'New Jersey','New Mexico','New York','North Carolina','North Dakota','Ohio','Oklahoma','Oregon','Pennsylvania',
-  'Rhode Island','South Carolina','South Dakota','Tennessee','Texas','Utah','Vermont','Virginia','Washington',
-  'West Virginia','Wisconsin','Wyoming','Alberta','British Columbia','Manitoba','New Brunswick','Newfoundland and Labrador',
-  'Northwest Territories','Nova Scotia','Nunavut','Ontario','Prince Edward Island','Quebec','Saskatchewan','Yukon'
-]
 
 export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
   api: BestMeApi; onDirtyChange: (dirty: boolean) => void; onLeave?: () => void; cancelLeave: () => void

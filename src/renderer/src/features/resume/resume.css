@@ -31,6 +31,11 @@
 }
 .template-panel h2 { margin: 0; padding: 9px 10px; display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; font-size: 14px; font-weight: 700; }
 .template-panel h2 span { color: #135bb2; font-weight: 400; white-space: nowrap; }
+.template-panel h2 small { font-size: 13px; font-weight: 400; }
+.resume-screen .resume-field.preview-template { display: flex; align-items: center; max-width: 100%; gap: 8px; }
+.resume-screen .resume-field.preview-template select { width: auto; }
+.resume-screen .resume-review summary { font-size: calc(1rem - 1px); font-weight: 700; }
+.resume-screen p.import-notice { font-size: calc(1rem - 2px); }
 .template-scroll { overflow-y: scroll; overscroll-behavior: contain; padding: 5px 10px; scrollbar-color: #809989 transparent; }
 .template-scroll button.template-card {
   width: 100%;

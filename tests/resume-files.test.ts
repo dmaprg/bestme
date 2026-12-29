@@ -63,6 +63,14 @@ describe('resume files', () => {
     expect(printer.create).not.toHaveBeenCalled()
   })
 
+  it('includes the sanitized headline even when the resume has a name', async () => {
+    dialogs.save.mockResolvedValue({ canceled: true })
+    await exportResume({ ...emptyResume(), name: 'Lee', title: 'SRE/DevOps | QA: Engineer' })
+    expect(dialogs.save).toHaveBeenCalledWith(expect.objectContaining({
+      defaultPath: 'BestMe - Lee - SRE_DevOps _ QA_ Engineer.pdf'
+    }))
+  })
+
   it('saves editable DOCX through the Word chooser and reads it back without printing', async () => {
     const path = join(temp, 'export.docx')
     dialogs.save.mockResolvedValue({ canceled: false, filePath: path })
@@ -71,7 +79,7 @@ describe('resume files', () => {
       template: 'modern', skills: ['编辑', '研究'], sourceText: 'private import notes'
     })).resolves.toBe(true)
     expect(dialogs.save).toHaveBeenCalledWith({
-      title: 'Export resume as Word', defaultPath: 'BestMe - 林晓宁.docx',
+      title: 'Export resume as Word', defaultPath: 'BestMe - 林晓宁 - Writer_ R&D.docx',
       filters: [{ name: 'Word document', extensions: ['docx'] }]
     })
     expect(printer.create).not.toHaveBeenCalled()

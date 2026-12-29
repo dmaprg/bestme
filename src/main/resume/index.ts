@@ -40,11 +40,12 @@ export async function importResume(): Promise<Resume | null> {
 }
 
 async function exportPath(resume: Resume, extension: 'pdf' | 'docx') {
-  const label = (resume.name.trim() || resume.title.trim() || 'Resume').replace(/[<>:"/\\|?*\p{Cc}]/gu, '_')
+  const label = [resume.name.trim().slice(0, 50), resume.title.trim().slice(0, 150)]
+    .filter(Boolean).join(' - ').replace(/[<>:"/\\|?*\p{Cc}\p{Cs}]/gu, '_') || 'Resume'
   const format = extension === 'pdf' ? 'PDF' : 'Word'
   const options: SaveDialogOptions = {
     title: `Export resume as ${format}`,
-    defaultPath: `BestMe - ${Array.from(label).slice(0, 100).join('')}.${extension}`,
+    defaultPath: `BestMe - ${label}.${extension}`,
     filters: [{ name: `${format} document`, extensions: [extension] }]
   }
   const parent = BrowserWindow.getFocusedWindow()

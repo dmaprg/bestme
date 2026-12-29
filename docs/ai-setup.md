@@ -46,7 +46,7 @@ matching/search interpretation separately, only on the profiles you want to use.
 Matching can send job descriptions and relevant resume sections. BestMe excludes
 dedicated contact fields, but free-text sections may still contain personal details.
 
-**AI grammar repair** and **AI optimization** use the manual drafting permission.
+**AI Grammar Check & Repair** and **AI optimization** use the manual drafting permission.
 They send only the current step's editable writing (headline, summary and skills;
 roles and highlights; or qualifications, majors, details and Other), not the original import,
 photo, contact fields, employer or school fields. Choose optimization goals in

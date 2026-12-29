@@ -42,7 +42,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $env:BESTME_EXECUTABLE = Join-Path $PWD 'release/win-unpacked/BestMe.exe'
+          $env:BESTME_EXECUTABLE = Join-Path $PWD 'release/CurrentVersion/win-unpacked/BestMe.exe'
           npm run smoke
       - name: Mount, copy and smoke test on macOS
         if: runner.os == 'macOS'
@@ -59,6 +59,6 @@ jobs:
         with:
           name: bestme-${{ matrix.name }}
           path: |
-            release/BestMe.exe
+            release/CurrentVersion/BestMe.exe
             release/BestMe-*.dmg
           if-no-files-found: error

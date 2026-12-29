@@ -126,7 +126,8 @@ try {
   await page.waitForFunction(() => document.documentElement.scrollWidth > innerWidth, null, { timeout: 4000 })
   await page.keyboard.press('Control+0')
   await page.waitForFunction(width => innerWidth === width, initialWidth, { timeout: 4000 })
-  assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()), 'BestMe  [Private By Default]')
+  assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()),
+    `BestMe [Private By Default - v${await desktop.evaluate(({ app }) => app.getVersion())}]`)
   const photos = cards.locator('img.portrait')
   assert.equal(await photos.count(), 6)
   assert.equal(names[0], 'Atlas')
@@ -206,6 +207,12 @@ try {
   await page.waitForFunction(() => !document.querySelector('.form-section input[type=file]').disabled)
   await upload.setInputFiles(['folio', 'mosaic', 'relay'].map(id => join('resources', 'templates', `${id}.jpg`)))
   await page.getByRole('img', { name: 'Resume photo 3' }).waitFor()
+  const photoLayout = await page.locator('.photo-library').evaluate(node => {
+    const photo = node.querySelector('.photo-choice').getBoundingClientRect()
+    const [upload, remove] = [...node.querySelectorAll('.photo-controls button')].map(btn => btn.getBoundingClientRect())
+    return upload.bottom < remove.top && Math.abs(photo.bottom - remove.bottom) < 2
+  })
+  assert(photoLayout, 'Photo actions stack alongside the bottom of the photo row')
   assert(await page.getByRole('button', { name: 'Upload photo' }).isDisabled())
   const userPhoto = await page.getByRole('img', { name: 'Resume photo 1' }).getAttribute('src')
   assert.match(userPhoto, /^data:image\/jpeg;base64,/)
@@ -251,6 +258,7 @@ try {
   }
   await page.locator('.resume-steps').getByRole('button', { name: /Preview/ }).click()
   const picker = page.locator('.resume-editor select')
+  assert(await picker.evaluate(node => node.getBoundingClientRect().left >= node.previousElementSibling.getBoundingClientRect().right))
   assert.equal(await picker.inputValue(), 'summit')
   const sheets = page.locator('.resume-preview canvas')
   const ready = page.locator('.resume-preview canvas[data-ready=true]').first()
@@ -375,7 +383,7 @@ try {
     }
     await field.fill('Writting\nsoftware.')
     const review = page.locator('.revision-review')
-    await page.getByRole('button', { name: 'AI grammar repair' }).click()
+    await page.getByRole('button', { name: 'AI Grammar Check & Repair' }).click()
     await review.waitFor({ timeout: 5000 })
     assert.equal((await review.locator('del').allTextContents()).join('').trim(), 'Writting')
     assert.equal((await review.locator('ins').allTextContents()).join('').trim(), 'Writing')
@@ -726,6 +734,19 @@ try {
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await page.locator('option:checked').filter({ hasText: 'v1' }).waitFor({ state: 'attached' })
   assert.equal((await page.evaluate(() => window.bestme.listResumes())).length, 1)
+  page.once('dialog', async dialog => {
+    assert.match(dialog.message(), /last version/)
+    assert.match(dialog.message(), /linked searches/)
+    await dialog.dismiss()
+  })
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  assert.equal(await page.evaluate(async () => (await window.bestme.listSearches()).length), 1)
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.waitForFunction(() => !document.querySelector('.resume-screen optgroup'))
+  assert.equal(await page.getByLabel('Resume title or headline').inputValue(), '')
+  assert.deepEqual(await page.evaluate(() => window.bestme.listResumes()), [])
+  assert.deepEqual(await page.evaluate(() => window.bestme.listSearches()), [])
   for (const lang of ['zh', 'es', 'ja', 'ar', 'fr', 'de', 'en']) {
     await page.locator('.nav-item').last().click()
     await page.locator('#settings-form select').filter({ has: page.locator('option[value="ar"]') }).first().selectOption(lang)

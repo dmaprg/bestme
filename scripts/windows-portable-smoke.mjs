@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 
 assert.equal(process.platform, 'win32', 'Run the standalone executable test on Windows.')
-const executable = resolve(process.argv[2] ?? 'release/BestMe.exe')
+const executable = resolve(process.argv[2] ?? 'release/CurrentVersion/BestMe.exe')
 const profile = await mkdtemp(join(tmpdir(), 'bestme-portable-smoke-'))
 
 // The GUI wrapper does not forward the Electron child's debugger output to

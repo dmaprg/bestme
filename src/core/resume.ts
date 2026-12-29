@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { formatPhone, paperDimensions, resumeLanguageSchema, type PaperSize, type PersonalProfile } from './settings'
+import { formatPhone, paperDimensions, regions, resumeLanguageSchema, type PaperSize, type PersonalProfile } from './settings'
 
 export const resumeTemplates = [
   { id: 'atlas', label: 'Atlas' },
@@ -113,7 +113,8 @@ const sections = {
 type Section = keyof typeof sections
 
 const emailPattern = /[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+/u
-const phonePattern = /(?:^|[\s:：·|])(\+?\d[\d ().-]{5,}\d)(?=$|[\s·|])/u
+const phonePattern = /(?:^|[\s:：·|])((?:\+?1[ .-]?)?\(\d{3}\)[ .-]*\d{3}[ .-]*\d{4}|\+?\d[\d ().-]{5,}\d)(?=$|[\s·|])/u
+const linkedinPattern = /(?:https?:\/\/)?(?:[\w-]+\.)?linkedin\.com\/in\/[^\s|｜·]+/iu
 const bulletPattern = /^\s*(?:[•●▪◦‣・]|\s*[-–*]\s+)\s*/u
 const datePattern = /^(.*?)\s*(\d{4}(?:[./年-]\d{1,2}月?)?|\p{L}{3,9}\s+\d{4})\s*(?:[-–—~～]|to\b|至)\s*(\d{4}(?:[./年-]\d{1,2}月?)?|\p{L}{3,9}\s+\d{4}|present|current|now|至今|现在|今)(?:\s*[·|｜]\s*(.+?))?\s*$/iu
 const otherHeading = /^(?:projects|certifications|licenses|interests|awards|references|volunteer experience|languages|项目经历|项目经验|证书|语言能力|获奖经历|兴趣爱好)$/iu
@@ -169,12 +170,13 @@ const schoolPattern = /\b(?:university|college|institute|polytechnic|academy|sch
 const columnBreak = /\s*(?:[|｜·–—]|\s-\s|\s@\s|\sat\s|\t+)\s*/iu
 const regionPattern = /^(?:[A-Z]{2}|USA|UK)$/u
 const countryPattern = /^(?:Canada|United States(?: of America)?|China|India|United Kingdom|Australia|Germany|France|Japan|Singapore|中国|加拿大|美国)$/iu
+const cityRegion = /^[\p{L}.'’ -]+,?\s+(?:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)(?:\s+\d{5})?(?:\s*\([^)]*\))?$/u
 
 function isLocation(value: string) {
   const parts = value.split(/\s*[,，]\s*/u)
   const last = parts.at(-1) ?? ''
-  return /^(?:remote|hybrid|远程)$/iu.test(value) ||
-    (parts.length >= 2 && (regionPattern.test(last) || countryPattern.test(last)))
+  return cityRegion.test(value) || /^(?:remote|hybrid|远程)$/iu.test(value) ||
+    (parts.length >= 2 && (regionPattern.test(last) || countryPattern.test(last) || regions.includes(last)))
 }
 
 function splitOrganization(text: string) {
@@ -182,13 +184,18 @@ function splitOrganization(text: string) {
   if (place.length) return { name, place: place.join(', ') }
   const parenthesis = text.match(/^(.+?)\s*[(（]([^()（）]+)[)）]$/u)
   if (parenthesis && isLocation(parenthesis[2])) return { name: parenthesis[1], place: parenthesis[2] }
+  const separated = text.match(/^(.+?)\s{2,}(.+)$/u)
+    ?? text.match(/^(.+\b(?:Inc\.|Corp\.|LLC|Ltd\.))\s+(.+)$/iu)
+  if (separated && isLocation(separated[2])) {
+    return { name: separated[1], place: separated[2] }
+  }
   const parts = text.split(/\s*[,，]\s*/u)
   const last = parts.at(-1) ?? ''
-  if (parts.length >= 3 && (regionPattern.test(last) || countryPattern.test(last))) {
-    const count = parts.length >= 4 && /^[A-Z]{2}$/u.test(parts.at(-2)!) ? 3 : 2
+  if (parts.length >= 3 && (regionPattern.test(last) || countryPattern.test(last) || regions.includes(last))) {
+    const count = parts.length >= 4 && (regionPattern.test(parts.at(-2)!) || regions.includes(parts.at(-2)!)) ? 3 : 2
     return { name: parts.slice(0, -count).join(', '), place: parts.slice(-count).join(', ') }
   }
-  if (parts.length > 1 && /^(?:remote|hybrid|远程)$/iu.test(last)) return { name: parts.slice(0, -1).join(', '), place: last }
+  if (parts.length > 1 && isLocation(last)) return { name: parts.slice(0, -1).join(', '), place: last }
   return { name: text, place: '' }
 }
 
@@ -240,7 +247,10 @@ function parseEntry(lines: string[], education = false) {
   if (education && !major && !second && details[0] && !bulletPattern.test(details[0]) && schoolPattern.test(details[1] ?? '') && !schoolPattern.test(details[0])) {
     major = details.shift()!.replace(/^major\s*[:：]\s*/iu, '')
   }
-  if (!education && !second && splitOrganization(first).place && details[0] && !bulletPattern.test(details[0])) {
+  if (!education && second && isLocation(second) && details[0] && !bulletPattern.test(details[0])) {
+    second = heading
+    first = details.shift()!
+  } else if (!education && !second && splitOrganization(first).place && details[0] && !bulletPattern.test(details[0])) {
     second = first
     first = details.shift()!
   } else if (!education && !second && /[,，]/u.test(first) && (!details.length || bulletPattern.test(details[0]))) {
@@ -272,7 +282,10 @@ export function parseResumeText(text: string): Resume {
   const header: string[] = []
   const body: Record<Section, string[]> = { summary: [], skills: [], experience: [], education: [], other: [] }
   let current: Section | 'unmapped' | undefined
-  for (const raw of sourceText.split('\n')) {
+  // PDF text runs can split a heading across rows or attach it to the last education line.
+  const mappedText = sourceText.replace(/[\u200b\ufeff]/gu, '')
+    .replace(/\bspecial\s*technical\s*highlights?\b[ \t]*(?:[:：][ \t]*)?\n?/giu, '\nSpecial Technical Highlights\n')
+  for (const raw of mappedText.split('\n')) {
     const line = raw.trim()
     // Default page separator produced by pdf-parse.
     if (/^--\s+\d+\s+of\s+\d+\s+--$/iu.test(line)) continue
@@ -295,21 +308,29 @@ export function parseResumeText(text: string): Resume {
 
   const headerText = header.join('\n')
   resume.email = headerText.match(emailPattern)?.[0] ?? sourceText.match(emailPattern)?.[0] ?? ''
-  resume.phone = headerText.match(phonePattern)?.[1]?.trim() ?? ''
-  const contactLine = header.find((line) => emailPattern.test(line) || phonePattern.test(line))
-  const contactLocation = contactLine?.split(/\s*[·|｜]\s*/u).slice(1).find((part) =>
-    part && !emailPattern.test(part) && !phonePattern.test(part) && !/(?:https?:\/\/|www\.)/iu.test(part))
-  resume.location = headerText.match(/^(?:location|based in|所在地|地址|现居地)\s*[:：]\s*(.+)$/imu)?.[1]?.trim()
-    ?? contactLocation ?? ''
+  const contactParts = header.flatMap(line => line.split(/\s*[·|｜]\s*/u))
+  const phone = contactParts.find(part => /^(?:phone|mobile|tel|电话|手机)\s*[:：]/iu.test(part))
+  resume.phone = phone?.match(phonePattern)?.[1] ?? headerText.match(phonePattern)?.[1] ?? ''
+  const linkedin = headerText.match(linkedinPattern)?.[0].replace(/[.,;)]*$/u, '')
+  if (linkedin) resume.linkedin = linkedin
+  const locationLabel = /^(?:location|based in|所在地|地址|现居地)\s*[:：]\s*/iu
+  const contactLine = header.find(line => emailPattern.test(line) || phonePattern.test(line))
+  resume.location = contactParts.find(part => locationLabel.test(part))?.replace(locationLabel, '')
+    ?? contactParts.find(isLocation)
+    ?? contactLine?.split(/\s*[·|｜]\s*/u).slice(1).find(part =>
+      part && !emailPattern.test(part) && !phonePattern.test(part) && !linkedinPattern.test(part) && !/(?:https?:\/\/|www\.)/iu.test(part)) ?? ''
   const descriptors = header
     .map((line) => line.replace(/^(?:name|姓名|title|职位)\s*[:：]\s*/iu, ''))
-    .filter((line) => !emailPattern.test(line) && !phonePattern.test(line)
+    .filter((line) => line !== resume.location && !emailPattern.test(line) && !phonePattern.test(line)
       && !/(?:https?:\/\/|www\.|^linkedin\.com|^(?:location|based in|所在地|地址|现居地)\s*[:：])/iu.test(line))
-  if (descriptors[0] && descriptors[0].length <= 80 && descriptors[0].split(/\s+/u).length <= 6) {
+  if (descriptors[0] && !/[|/]/u.test(descriptors[0]) && descriptors[0].length <= 80 && descriptors[0].split(/\s+/u).length <= 6) {
     resume.name = descriptors.shift() ?? ''
     if (descriptors[0] && descriptors[0].length <= 100 && !/[.!?。！？]$/u.test(descriptors[0])) {
       resume.title = descriptors.shift() ?? ''
     }
+  }
+  if (!resume.title && descriptors[0] && descriptors[0].length <= 200 && /[|/]|engineer|architect|manager|developer/iu.test(descriptors[0])) {
+    resume.title = descriptors.shift()!
   }
   resume.summary = [...descriptors, ...joinWrappedLines(body.summary)].join('\n').trim()
   if (body.other.length) resume.other = body.other.join('\n').trim()

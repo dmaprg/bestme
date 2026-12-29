@@ -192,10 +192,13 @@ export class Store {
     if (!result.changes) throw new Error('That resume version does not exist.')
   }
 
-  deleteResumeVersion(id: string): void {
+  deleteResumeVersion(id: string, confirmedSearches: string[] = []): void {
     this.transaction(() => {
       const version = this.getResume(id)
-      // Pending matches belong to searches, including disabled ones.
+      for (const searchId of confirmedSearches) {
+        this.db.prepare("DELETE FROM searches WHERE id=? AND json_extract(data,'$.resumeVersionId')=?").run(searchId, id)
+      }
+      // Roll back if a new search was linked after confirmation.
       if (this.db.prepare("SELECT 1 FROM searches WHERE json_extract(data,'$.resumeVersionId')=? LIMIT 1").get(id)) {
         throw new Error('This resume version is used by a saved search. Update or delete the saved search first.')
       }

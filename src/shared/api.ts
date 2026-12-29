@@ -41,7 +41,7 @@ export interface BestMeApi {
   previewResume(resume: Resume): Promise<Uint8Array>
   exportWord(resume: Resume): Promise<boolean>
   renameResumeVersion(id: string, displayName: string): Promise<void>
-  deleteResumeVersion(id: string): Promise<void>
+  deleteResumeVersion(id: string, confirmedSearches?: string[]): Promise<void>
   suggestResume(resume: Resume): Promise<string>
   reviseResume(request: Revision): Promise<RevisionChange[]>
   suggestSkills(title: string, language: Resume['language']): Promise<string[]>

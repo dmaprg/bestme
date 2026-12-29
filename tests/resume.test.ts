@@ -3,6 +3,24 @@ import { describe, expect, it } from 'vitest'
 import { emptyResume, galleryTemplates, parseResumeText, previewField, previewLink, renderResumeHtml, renderResumePreview, resumeSchema, resumeTemplates, usesPortrait, withProfile } from '../src/core/resume'
 import { parseRevision, revisionFields, type Revision } from '../src/core/resumeRevision'
 
+it('imports a headline and leading relocation field with a full US number and the document LinkedIn URL', () => {
+  const title = 'DevOps/SRE/Build & Release/SCM Engineer | Automation, Dev Tooling & Distributed Systems Architect'
+  const text = `${title}\nSeattle WA (Open to relocation) | Phone: (206) 555-0123 | Email: example@example.org | LinkedIn: www.linkedin.com/in/example`
+  expect(parseResumeText(text)).toMatchObject({ title, location: 'Seattle WA (Open to relocation)',
+    phone: '(206) 555-0123', email: 'example@example.org', linkedin: 'www.linkedin.com/in/example', sourceText: text })
+})
+
+it('separates wrapped or flattened technical highlights and location columns from document extraction', () => {
+  const text = 'Experience\nEngineer\nExample Corp. Seattle WA\n2019 – Present\nEducation\nBS | Example University\nHonors  SPECIAL  TECHNICAL\nHIGHLIGHTS: Built platforms.'
+  const resume = parseResumeText(text)
+  expect(resume.experience[0]).toMatchObject({ role: 'Engineer', company: 'Example Corp.', location: 'Seattle WA' })
+  expect(resume.education[0].details).toEqual(['Honors'])
+  expect(resume.other).toBe('Special Technical Highlights\nBuilt platforms.')
+  expect(resume.sourceText).toBe(text)
+  expect(parseResumeText('Experience\nDeveloper\nExample, LLC, Seattle, Washington, USA').experience[0])
+    .toMatchObject({ company: 'Example, LLC', location: 'Seattle, Washington, USA' })
+})
+
 it('keeps AI revisions scoped to prose and to the correct employment entry', () => {
   const job = { role: '', startDate: '', endDate: '', location: '', company: 'Private', highlights: ['Built', 'tools'] }
   const resume = { ...emptyResume(), email: 'private@example.org', sourceText: 'Private', experience: [job, { ...job }] }

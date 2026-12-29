@@ -2,6 +2,7 @@
 [hidden] { display: none !important; }
 body { max-width: 680px; margin: auto; padding: 24px; }
 .popup { width: 320px; padding: 18px; }
+.promo { font-size: 16px; }
 #site { overflow-wrap: anywhere; font-weight: 600; }
 #fill { width: 100%; color: white; background: #006250; }
 #continue { width: 100%; margin-top: 8px; }
