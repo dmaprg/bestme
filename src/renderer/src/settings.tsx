@@ -1,8 +1,8 @@
 import { useLanguage, languages, type Language } from './i18n'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   defaultAiEndpoints, defaultAiProfiles, formatPhone, linkedInPrefix, maxAiProfiles, newAiConfig, profileChoices, providers, usesAiKey,
-  optimizationFocus, paperDimensions, paperSizeSchema, regions, type PersonalProfile,
+  answersFromResume, optimizationFocus, paperDimensions, paperSizeSchema, regions, type PersonalProfile,
   type AiProfile, type AiProfiles, type AiStatus, type Provider, type Settings, type SettingsInput
 } from '../../core/settings'
 import type { BestMeApi } from '../../shared/api'
@@ -88,11 +88,12 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
 }
 
 const profileFields = [
-  ['firstName', 'Legal first name', 'text'], ['lastName', 'Legal last name', 'text'], ['email', 'Email', 'email'],
+  ['firstName', 'Legal first name', 'text'], ['lastName', 'Legal last name', 'text'], ['preferredName', 'Preferred first name', 'text'],
   ['street', 'Street address', 'text'], ['city', 'City', 'text'], ['county', 'County', 'text'],
-  ['state', 'State / Province', 'text'], ['postalCode', 'Postal code', 'text']
+  ['state', 'State / Province', 'text'], ['postalCode', 'Postal code', 'text'], ['email', 'Email', 'email']
 ] as const
-const extraFields = [['preferredName', 'Preferred first name'], ['school', 'School'], ['major', 'Major']] as const
+const extraFields = [['company', 'Current or previous employer'], ['jobTitle', 'Current or previous job title'], ['school', 'School'], ['major', 'Major']] as const
+const extraChoices = [['degree', 'Degree'], ['workCountry', 'Planned work country']] as const
 const choiceLabels = {
   suffix: 'Suffix', residency: 'US residency status', age18: 'At least 18 years old?',
   gender: 'Gender', veteran: 'Veteran status', authorized: 'Authorized to work in the US?',
@@ -260,7 +261,7 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
         </select>
       </label></div>
     </section>
-    <section className="panel form-section">
+    <section className="panel form-section profile-panel">
       <div className="actions profile-heading"><h2>{t('Profile')}</h2>
         <button type="button" disabled={!Object.entries(personal).some(([key, value]) => key !== 'phoneCode' && value?.trim() && value !== linkedInPrefix)}
           onClick={event => {
@@ -272,13 +273,19 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
           ? <small className="copy-instructions" role="status">{t(`Paste in Browser Extension BestMe's "Application answers", and save.`)}</small>
           : <small className="copy-instructions">{t("To be Pasted to Browser Extension's Application Answers form")}</small>}
         {copyStatus === 'failed' && <small role="alert" className="error">{t('Could not copy profile.')}</small>}
+        <button type="button" className="secondary" onClick={() => void api.listResumes().then(versions => {
+          const latest = [...versions].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.version - a.version)[0]
+          if (!latest) return setError(t('Save a resume version first.'))
+          setCopyStatus(undefined)
+          setSettings(previous => previous && ({ ...previous, personalProfile: answersFromResume(previous.personalProfile ?? {}, latest.resume) }))
+        }, error => setError(String(error)))}>{t('Fill blanks from latest resume')}</button>
         {dirty && <small role="status" className="unsaved-settings">{t('Unsaved changes')}</small>}
       </div>
       <div className="profile-fields">
-        {profileFields.map(([key, label, type]) => <label key={key} data-field={key}>{t(label)}
+        {profileFields.map(([key, label, type]) => <Fragment key={key}>{key === 'email' && <span className="profile-break" />}<label data-field={key}>{t(label)}
           <input type={type} maxLength={400} list={key === 'state' ? 'regions' : undefined}
             value={personal[key] ?? ''} onChange={event => editProfile(key, event.target.value)} />
-        </label>)}
+        </label></Fragment>)}
         <datalist id="regions">{regions.map(region => <option key={region} value={region} />)}</datalist>
         <div className="profile-phone">
           <label>{t('Dial code')}<input dir="ltr" type="tel" maxLength={4} pattern="\+[1-9][0-9]{0,2}"
@@ -288,14 +295,14 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
         </div>
         {Object.entries(choiceLabels).map(([key, label]) => {
           const field = key as keyof typeof choiceLabels
-          return <label key={key} data-field={key}>{t(label)}
+          return <Fragment key={key}>{key === 'authorized' && <span className="profile-break wide" />}<label data-field={key}>{t(label)}
             <select value={personal[field] ?? ''} onChange={event => editProfile(field, event.target.value)}>
               <option value="">—</option>
               {profileChoices[field].map(option => <option key={option} value={option}>
                 {option === 'No' && language === 'en' ? option : t(option === 'No' ? 'No (answer)' : option)}
               </option>)}
             </select>
-          </label>
+          </label></Fragment>
         })}
         <label data-field="linkedin">{t('LinkedIn profile URL')}
           <input dir="ltr" type="url" maxLength={400} value={personal.linkedin || linkedInPrefix}
@@ -305,12 +312,12 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
           {extraFields.map(([key, label]) => <label key={key} data-field={key}>{t(label)}
             <input maxLength={400} value={personal[key] ?? ''} onChange={event => editProfile(key, event.target.value)} />
           </label>)}
-          <label data-field="degree">{t('Degree')}
-            <select value={personal.degree ?? ''} onChange={event => editProfile('degree', event.target.value)}>
+          {extraChoices.map(([key, label]) => <label key={key} data-field={key}>{t(label)}
+            <select value={personal[key] ?? ''} onChange={event => editProfile(key, event.target.value)}>
               <option value="">—</option>
-              {profileChoices.degree.map(option => <option key={option} value={option}>{t(option)}</option>)}
+              {profileChoices[key].map(option => <option key={option} value={option}>{t(option)}</option>)}
             </select>
-          </label>
+          </label>)}
         </div>
       </div>
     </section>

@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Job } from '../src/core/jobs'
 import { assessGhost, buildReport, type JobObservation } from '../src/core/insights'
 import { advertisedPay, observedSkills } from '../src/core/market-data'
-import { extraLearning, verifiedInPerson } from '../src/main/jobs/learning-extra'
-import type { PublicFetch } from '../src/main/jobs/http'
+import { searchVideos, verifiedInPerson } from '../src/main/jobs/learning-extra'
+import { covers, planLearning } from '../src/main/jobs/learning-plan'
+import { PublicFetchError, type PublicFetch } from '../src/main/jobs/http'
 
 const job: Job = {
   id: 'public-1', company: 'Example Co', title: 'Platform engineer', country: 'CA', location: 'Toronto, ON',
@@ -69,9 +70,46 @@ describe('learning verification', () => {
         : { title: 'Kubernetes tutorial', author_name: 'Example instructor' }
       return { url, status: 200, text: JSON.stringify(body), headers: { get: () => 'application/json' } }
     }) satisfies PublicFetch
-    const results = await extraLearning(request, 'Kubernetes', 'fixture')
+    const results = await searchVideos(request, 'Kubernetes', 'fixture')
     expect(results).toHaveLength(1)
     expect(results[0]).toMatchObject({ title: 'Kubernetes tutorial', price: 'unknown', kind: 'video', popularity: '10,124 views reported by search' })
     expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('opens every AI suggestion, drops missing or unrelated pages and lets the AI choose only among checked links', async () => {
+    const pages: Record<string, string> = {
+      'https://learn.example.org/helm-guide': '<title>Helm guide</title><h1>Helm charts guide</h1><p>Self-paced reading.</p>',
+      'https://learn.example.org/helm-live': '<title>Helm</title><h1>Helm charts course</h1><p>Instructor-led live online class.</p>',
+      'https://learn.example.org/cooking': '<title>Cooking</title><h1>Cooking course</h1>'
+    }
+    const request: PublicFetch = async (input, options) => {
+      const url = new URL(input)
+      const missing = new PublicFetchError('Source returned HTTP 404', 404)
+      if (url.pathname === '/robots.txt') throw missing
+      if (options?.allowed && !await options.allowed(url)) throw new Error('blocked')
+      if (!pages[url.href]) throw missing
+      return { url, status: 200, text: pages[url.href], headers: { get: () => 'text/html' } }
+    }
+    const shown: string[][] = []
+    const generate = vi.fn(async (_system: string, payload: unknown) => {
+      const { candidates } = payload as { candidates?: { title: string }[] }
+      if (!candidates) return { topic: 'Helm charts', pages: [...Object.keys(pages), 'https://learn.example.org/invented', 'http://127.0.0.1/helm'].map(url => ({ url })) }
+      shown.push(candidates.map(item => item.title))
+      return { picks: [{ index: candidates.length - 1, reason: 'Clear and practical.' }] }
+    })
+    const requirement = '3+ years of experience with Helm charts'
+    const plan = await planLearning(request, { requirement, mode: 'resources', language: 'en' }, undefined, generate)
+    expect(shown[0]).toEqual(['Helm charts guide', 'Helm charts course'])
+    expect(plan).toMatchObject({ topic: 'Helm charts', evaluated: true, resources: [{ url: 'https://learn.example.org/helm-live', reason: 'Clear and practical.' }] })
+    await planLearning(request, { requirement, mode: 'training', city: 'Seattle', language: 'en' }, undefined, generate)
+    expect(shown[1]).toEqual(['Helm charts course'])
+    const offline = await planLearning(request, { requirement, mode: 'resources', language: 'en' }, undefined, async () => { throw new Error('AI offline') })
+    expect(offline).toMatchObject({ evaluated: false, resources: [], note: 'AI offline' })
+  })
+
+  it('matches topics by their meaningful words', () => {
+    expect(covers('Distributed Systems for engineers', 'distributed system')).toBe(true)
+    expect(covers('Java basics', 'JavaScript')).toBe(false)
+    expect(covers('Learn C++', 'C#')).toBe(false)
   })
 })

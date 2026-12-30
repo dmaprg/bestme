@@ -52,20 +52,12 @@
   white-space: pre-wrap;
 }
 
-.matching-screen .matching-results,
-.matching-screen .matching-learning-list {
+.matching-screen .matching-results {
   display: grid;
   gap: 0.75rem;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.matching-screen .matching-learning-list > li {
-  padding: 0.75rem clamp(0.75rem, 3vw, 1.25rem);
-  border: 1px solid currentColor;
-  border-color: color-mix(in srgb, currentColor 20%, transparent);
-  border-radius: 0.65rem;
 }
 
 .matching-screen .matching-evidence {
@@ -75,8 +67,7 @@
 }
 
 .matching-screen .matching-evidence blockquote,
-.matching-screen .matching-heading h3,
-.matching-screen .matching-learning-list p {
+.matching-screen .matching-heading h3 {
   margin: 0;
 }
 .matching-screen :is(.match-form, .match-history, .evidence-report) { font-size: 13px; gap: 9px; }
@@ -100,4 +91,4 @@
 .evidence-group .matching-result + .matching-result { margin-top: 7px; border-top: 1px solid #0002; }
 .evidence-group .matching-evidence { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
 .evidence-group .matching-meta, .evidence-report .matching-meta { font-size: 12px; }
-.evidence-group .matching-learning { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; }
+.evidence-group .improve-action { margin-top: 10px; }

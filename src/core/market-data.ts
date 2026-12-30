@@ -22,6 +22,29 @@ const technology: Array<[string, RegExp]> = [
   ['TensorFlow', /\btensorflow\b/i], ['Salesforce', /\bsalesforce\b/i]
 ]
 
+// Product names matched with their usual capitalization, so ordinary words such as "chef" or "vault" are ignored.
+const tools = ['Jenkins', 'GitHub Actions', 'GitHub', 'GitLab CI', 'GitLab', 'Bitbucket', 'Bamboo', 'TeamCity', 'CircleCI', 'Argo CD', 'ArgoCD', 'Azure DevOps',
+  'Ansible', 'Chef', 'Puppet', 'SaltStack', 'CloudFormation', 'Pulumi', 'Packer', 'Vagrant', 'Helm', 'Istio', 'OpenShift', 'Rancher', 'Podman', 'EKS', 'ECS', 'AKS', 'GKE',
+  'EC2', 'S3', 'IAM', 'VPC', 'Lambda', 'CloudWatch', 'DynamoDB', 'RDS', 'Redshift', 'BigQuery', 'Databricks', 'Airflow', 'Hadoop', 'Hive', 'Spark',
+  'Prometheus', 'Grafana', 'Datadog', 'Splunk', 'New Relic', 'Dynatrace', 'Nagios', 'Zabbix', 'PagerDuty', 'ELK', 'Elasticsearch', 'Logstash', 'Kibana', 'OpenTelemetry',
+  'Nexus', 'Artifactory', 'JFrog', 'SonarQube', 'Maven', 'Gradle', 'CMake', 'Bazel', 'MSBuild', 'npm', 'Perforce', 'ClearCase', 'Subversion', 'SVN', 'TFS',
+  'Jira', 'JIRA', 'Confluence', 'ServiceNow', 'Bash', 'PowerShell', 'Groovy', 'Perl', 'Ubuntu', 'RHEL', 'CentOS', 'Windows Server', 'VMware', 'vSphere', 'ESXi', 'KVM', 'Hyper-V',
+  'Nginx', 'NGINX', 'Apache', 'Tomcat', 'HAProxy', 'Vault', 'Consul', 'Okta', 'LDAP', 'mTLS', 'OAuth', 'RabbitMQ', 'ActiveMQ', 'gRPC', 'Oracle', 'SQL Server', 'Cassandra', 'SQLite',
+  'Flask', 'FastAPI', 'Pandas', 'NumPy', 'Next.js', 'Express.js', 'HTML', 'CSS', 'Tailwind CSS', '.NET', 'ASP.NET', 'Selenium', 'Cypress', 'Playwright', 'JUnit', 'pytest', 'Postman',
+  'Agile', 'Scrum', 'Kanban', 'ITIL', 'SOX', 'HIPAA', 'SAP', 'HubSpot', 'QuickBooks', 'Figma', 'Photoshop', 'AutoCAD', 'MATLAB', 'SPSS', 'SAS']
+
+export function mentionedTechnologies(text: string): string[] {
+  const found = technology.flatMap(([name, pattern]) => {
+    const at = text.search(pattern)
+    return at < 0 ? [] : [{ name, at }]
+  })
+  for (const name of tools) {
+    const at = text.search(new RegExp(`(?<![\\p{L}\\p{N}.])${name.replace(/[.]/g, '\\.')}(?![\\p{L}\\p{N}])`, 'u'))
+    if (at >= 0) found.push({ name, at })
+  }
+  return found.sort((a, b) => a.at - b.at).map(item => item.name)
+}
+
 export function observedSkills(job: Job): string[] {
   const found = new Map<string, string>()
   for (const skill of job.skills ?? []) if (skill.trim()) found.set(skill.trim().toLowerCase(), skill.trim())

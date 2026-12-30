@@ -36,14 +36,25 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
   if (!answers.name && answers.firstName && answers.lastName) {
     answers = { ...answers, name: [answers.firstName, answers.lastName, answers.suffix].filter(Boolean).join(' ') }
   }
+  // The country of residence follows from a saved state or province.
+  const place = (answers.state || '').trim()
+  const usState = /^(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|district of columbia|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|a[klrz]|c[aot]|d[ce]|fl|ga|hi|i[adln]|k[sy]|la|m[adeinost]|n[cdehjmvy]|o[hkr]|pa|ri|s[cd]|t[nx]|ut|v[at]|w[aivy])$/i
+  const province = /^(alberta|british columbia|manitoba|new brunswick|newfoundland and labrador|northwest territories|nova scotia|nunavut|ontario|prince edward island|qu[e\u00e9]bec|saskatchewan|yukon|ab|bc|mb|nb|nl|ns|nt|nu|on|pe|qc|sk|yt)$/i
+  const country = usState.test(place) ? 'United States' : province.test(place) ? 'Canada' : ''
+  answers = { ...answers, country, cityState: country === 'United States' && answers.location ? `${answers.location}, ${place}` : '' }
   if (automatic && globalThis.bestMeFlow) return 0
   if (!automatic) globalThis.bestMeFlow?.()
   const touched = remembered || new WeakSet()
   const clickedQuestions = new Set()
   const normalize = text => text.trim().replace(/\s+/g, ' ').toLowerCase()
-  const canonical = text => normalize(text).replace(/[\s*✱∗＊:?：？]+$/, '').replace(/\s*\((required|optional)\)$/, '')
+  const canonical = text => normalize(text).replace(/[\s*✱∗＊:?：？.。]+$/, '').replace(/\s*\((required|optional)\)$/, '')
     .replace(/\bu\.?s\.?a?\.?(?=\s|$)/g, 'united states').replace(/,/g, '')
-  const questions = new Map(Object.entries(fields).flatMap(([key, labels]) =>
+  const derived = {
+    country: ['Country', 'Country of residence', 'Please select the country where you currently reside', 'What country do you currently reside in',
+      'In which country do you currently reside', 'Country where you currently reside'],
+    cityState: ['If located in the US, in what city and state do you reside', 'In what city and state do you reside', 'City and state', 'City, State']
+  }
+  const questions = new Map(Object.entries({ ...derived, ...fields }).flatMap(([key, labels]) =>
     labels.map(label => [canonical(label), key])))
   const workday = {
     'legalNameSection_firstName': 'firstName', 'legalNameSection_lastName': 'lastName',
@@ -60,6 +71,8 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     'address-line1': 'street', 'postal-code': 'postalCode', 'honorific-suffix': 'suffix',
     'tel-national': 'phone', 'tel-country-code': 'phoneCode' }
   let count = 0
+  const needs = new Set()
+  const unmatched = new Set()
   let stopped = false
   const startedAt = Date.now()
   const active = () => !stopped && location.href === expectedUrl &&
@@ -72,7 +85,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
   const groupSelector = 'fieldset, [role=radiogroup], [role=group], .application-question, [data-automation-id^="formField-"]'
   const labelled = node => node?.getAttribute('aria-labelledby')?.split(/\s+/)
     .map(id => labelText(document.getElementById(id))).filter(Boolean).join(' ')
-  const dropdowns = new Set(['school', 'degree', 'major', 'location', 'state', 'suffix', 'residency', 'age18', 'gender', 'veteran', 'authorized', 'sponsorship'])
+  const dropdowns = new Set(['country', 'workCountry', 'school', 'degree', 'major', 'location', 'state', 'suffix', 'residency', 'age18', 'gender', 'veteran', 'authorized', 'sponsorship'])
   const binary = {
     authorized: {
       Yes: ['i am authorized to work in the united states', 'i am legally authorized to work in the united states'],
@@ -104,9 +117,13 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     'prefer not to answer', 'i prefer not to answer']
   const protectedVeteran = /^i identify as one or more of the classifications of (a )?protected veterans?( listed (above|below))?$/
 
+  // Greenhouse appends the dialing code in its own Country list.
+  const countries = { 'United States': /^(united states( of america)?|usa?)( 1)?$/, Canada: /^canada( 1)?$/ }
+
   function matchesAnswer(key, answer, text) {
     const value = normalize(text)
     if (value === normalize(answer)) return true
+    if (['country', 'workCountry'].includes(key)) return !!countries[answer]?.test(flat(text))
     if (['school', 'major', 'degree'].includes(key)) {
       const name = flat(text).replace(/^the /, '')
       return !!name && (name === flat(answer).replace(/^the /, '') || (key === 'degree' && !!degrees[answer]?.includes(name)))
@@ -145,12 +162,17 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     const leverLabel = control.closest('.application-question')?.querySelector('.application-label')
     const container = control.closest('[data-automation-id^="formField-"]')
     const group = control.closest(groupSelector)
-    const grouped = control.type === 'radio' || control.matches('button:not([aria-haspopup])')
+    const grouped = ['radio', 'checkbox'].includes(control.type) || control.matches('button:not([aria-haspopup])')
     const label = grouped
       ? groupLabel(group) || labelText(leverLabel || container?.querySelector('label'))
       : labelText(leverLabel) || labelText(control.labels?.[0]) || labelText(container?.querySelector('label')) ||
         control.getAttribute('aria-label') || labelled(control)
-    if (label) return questions.get(canonical(label))
+    if (label) {
+      const text = canonical(label)
+      if (/^are you (legally |currently )*(authorized|eligible) to work in the locations?(\(s\))? you selected/.test(text)) return 'selectedAuthorized'
+      if (/^will you (now or in the future )?require .{0,80}\bsponsor.* for the locations?(\(s\))? you selected/.test(text)) return 'selectedSponsorship'
+      return questions.get(text)
+    }
     if (grouped) return
     for (const automation of [control.dataset.automationId, container?.dataset.automationId.slice(10), control.id]) {
       if (Object.hasOwn(workday, automation)) return workday[automation]
@@ -231,6 +253,48 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     if (button.getAttribute('aria-expanded') === 'true') button.click()
   }
 
+  const optionLabel = input => labelText(input.labels?.[0]) || input.getAttribute('aria-label') || ''
+
+  // "The location(s) you selected" refers to the closest earlier list of countries.
+  function selectedCountries(form, control) {
+    const groups = new Map()
+    for (const box of form.querySelectorAll('input[type=checkbox]')) {
+      if (!(box.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING)) continue
+      groups.set(box.name, [...groups.get(box.name) || [], box])
+    }
+    const group = [...groups.values()].reverse().find(boxes => boxes.some(box => countries['United States'].test(flat(optionLabel(box)))))
+    return (group || []).filter(box => box.checked).map(box => flat(optionLabel(box)))
+  }
+
+  /** Resolves the saved answer, or records why the question needs the applicant. */
+  function answerFor(form, control) {
+    const key = question(control)
+    if (!key) return []
+    if (key.startsWith('selected')) {
+      // Saved work permission answers are about the United States only.
+      const base = key === 'selectedAuthorized' ? 'authorized' : 'sponsorship'
+      const places = selectedCountries(form, control)
+      if (!places.length) needs.add('workCountry')
+      else if (!places.every(name => countries['United States'].test(name))) unmatched.add(base)
+      else if (!answers[base]) needs.add(base)
+      else return [base, answers[base]]
+      return []
+    }
+    if (typeof answers[key] === 'string' && answers[key]) return [key, answers[key]]
+    if (key === 'country') needs.add('state')
+    else if (key === 'cityState') { if (country !== 'Canada') needs.add(place ? 'location' : 'state') }
+    else needs.add(key)
+    return []
+  }
+
+  function fillCheckbox(control, form, key, answer) {
+    const group = [...form.querySelectorAll('input[type=checkbox]')].filter(box => box.name === control.name && box.form === control.form)
+    if (group.length < 2 || group.some(box => box.checked || touched.has(box)) || !matchesAnswer(key, answer, optionLabel(control))) return
+    touched.add(control)
+    control.click()
+    if (control.checked) count++
+  }
+
   // Searchable dropdowns (React Select and similar), used by Greenhouse for School and Degree.
   // The page has no focus while the popup is open, so send the focus events it would normally receive.
   async function chooseCombobox(input, key, answer) {
@@ -257,6 +321,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
         box.dispatchEvent(new MouseEvent(name, { bubbles: true, cancelable: true, button: 0 }))
         await wait(20)
       }
+      let wanted = answer
       if (search) type(key === 'location' && answers.state ? `${answer}, ${answers.state}` : answer)
       // Search results load from the site. A short fixed list settles sooner.
       for (let i = 0; i < 50 && !chosen; i++) {
@@ -267,8 +332,15 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
           if (i > 15 && input.getAttribute('aria-expanded') !== 'true') break
           continue
         }
-        const matches = [...list.querySelectorAll('[role=option]:not([aria-disabled=true])')]
-          .filter(option => matchesAnswer(key, answer, option.innerText))
+        const options = [...list.querySelectorAll('[role=option]:not([aria-disabled=true])')]
+        // The site says the school is not in its list, so use the "Other" entry it offers for that case.
+        if (key === 'school' && wanted === answer && !options.length && /no (options|results|matches)/i.test(list.innerText)) {
+          wanted = 'Other'
+          unmatched.add(key)
+          type(wanted)
+          continue
+        }
+        const matches = options.filter(option => matchesAnswer(key, wanted, option.innerText))
         // Location services can list the same place twice; different labels are ambiguous.
         if (new Set(matches.map(option => normalize(option.innerText))).size > 1) break
         if (matches.length) {
@@ -279,6 +351,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
         }
       }
     } finally {
+      if (!chosen) unmatched.add(key)
       if (!chosen && input.isConnected && input.value) type('')
       focus('blur', 'focusout')
       globalThis.bestMeChoosing = false
@@ -329,8 +402,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
       if (control.form && control.form !== form && !form.contains(control.form)) continue
       if (control instanceof HTMLButtonElement) {
         if (automatic || !eligible(control) || unsafeButton(control)) continue
-        const key = question(control)
-        const answer = key && answers[key]
+        const [key, answer] = answerFor(form, control)
         if (!answer) continue
         if (control.matches('[aria-haspopup=listbox]')) await chooseOption(control, key, answer)
         else fillButtons(control, key, answer)
@@ -340,11 +412,18 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
       if (!eligible(control)) continue
       if (select) {
         if (control.selectedIndex >= 0 && !placeholder(control.selectedOptions[0].label)) continue
-      } else if (!['text', 'email', 'tel', 'url', 'radio'].includes(control.type) ||
-          (control.type !== 'radio' && control.value)) continue
-      const key = question(control)
-      const answer = key && answers[key]
-      if (typeof answer !== 'string' || !answer) continue
+      } else if (!['text', 'email', 'tel', 'url', 'radio', 'checkbox'].includes(control.type) ||
+          (!['radio', 'checkbox'].includes(control.type) && control.value)) continue
+      if (control.type === 'checkbox' && question(control) !== 'workCountry') continue
+      if (control.matches('[role=combobox]') && !placeholder((control.closest('[class*=control]') || control.parentElement).innerText)) continue
+      if (['radio', 'checkbox'].includes(control.type) && control.name &&
+          [...form.querySelectorAll(`input[type=${control.type}]:checked`)].some(item => item.name === control.name)) continue
+      const [key, answer] = answerFor(form, control)
+      if (!answer) continue
+      if (control.type === 'checkbox') {
+        fillCheckbox(control, form, key, answer)
+        continue
+      }
       if (control.type === 'radio') {
         fillRadio(control, form, key, answer)
         continue
@@ -358,7 +437,10 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
         const matches = [...control.options].filter(option =>
           option.value && !option.matches(':disabled, [hidden]') && matchesAnswer(key, answer, option.label))
         if (matches.length !== 1 || [...control.options].some(option =>
-          option !== matches[0] && option.value === matches[0].value)) continue
+          option !== matches[0] && option.value === matches[0].value)) {
+          unmatched.add(key)
+          continue
+        }
         value = matches[0].value
       } else if (control.maxLength >= 0 && answer.length > control.maxLength) continue
       touched.add(control)
@@ -371,7 +453,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
   }
   if (!advance) {
     for (const form of applications()) await fill(form)
-    return count
+    return { count, needs: [...needs], unmatched: [...unmatched] }
   }
 
   const visible = node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&

@@ -19,7 +19,18 @@ button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
 .panel .copilot-login h3 { font-size: 14px; }
 .photo-choice img { display: block; border-radius: 4px; }
 .unsaved-settings { color: #935817; font-weight: 600; }
-.profile-fields { display: flex; flex-wrap: wrap; gap: 10px 7px; align-items: end; }
+.profile-fields { display: flex; flex-wrap: wrap; gap: 0 7px; align-items: end; margin-bottom: -10px; }
+.profile-panel { container-type: inline-size; }
+.profile-fields > * { order: 4; margin-bottom: 10px; }
+.profile-fields :is([data-field=firstName], [data-field=lastName], [data-field=preferredName], [data-field=street], [data-field=city], [data-field=county], [data-field=state]), .profile-break { order: 1; }
+.profile-fields > .profile-break { flex: 0 0 100%; height: 0; margin: 0; }
+.profile-break.wide { display: none; order: 4; }
+.profile-fields [data-field=postalCode] { order: 3; }
+.profile-fields [data-field=email] { order: 2; }
+@container (min-width: 1180px) {
+  .profile-fields [data-field=postalCode] { order: 1; }
+  .profile-break.wide { display: block; }
+}
 .profile-fields label { font-size: 13px; min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 .profile-fields :is(input, select) { min-width: 0; }
 .profile-fields > label { width: calc(15ch + 24px); }
@@ -29,7 +40,7 @@ button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
 .profile-fields [data-field=state] { width: 136px; }
 .profile-fields [data-field=postalCode] { width: 88px; }
 .profile-phone { display: grid; width: calc(14ch + 98px); grid-template-columns: 65px 1fr; gap: 7px; font-size: 13px; align-items: end; }
-.profile-fields :is([data-field=state], [data-field=postalCode], [data-field=suffix], [data-field=residency], [data-field=age18], [data-field=gender]), .profile-phone {
+.profile-fields :is([data-field=state], [data-field=postalCode], [data-field=suffix], [data-field=residency], [data-field=age18], [data-field=gender], [data-field=veteran]), .profile-phone {
   flex-grow: 1;
 }
 .profile-fields [data-field=suffix] { width: calc(5ch + 38px); }
@@ -42,9 +53,9 @@ button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
 .profile-fields [data-field=linkedin] { flex: 1 1 170px; max-width: calc(clamp(205px, 21%, 280px) + 3ch); margin-inline-start: 1ch; }
 .panel .profile-heading h2 { margin: 0; }
 .profile-extra { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 10px 7px; }
-.profile-extra label { flex: 1 1 190px; }
-.profile-extra [data-field=preferredName] { flex: 0 1 150px; }
-.profile-heading button:not(.nav-item) { font-size: 12px; padding-inline: 7px; color: white; background: #075bc4; border-color: #075bc4; }
+.profile-extra { align-items: end; }
+.profile-extra label { flex: 1 1 140px; }
+.profile-heading button:not(.nav-item, .secondary) { font-size: 12px; padding-inline: 7px; color: white; background: #075bc4; border-color: #075bc4; }
 
 .settings-steps {
   margin: 0;

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { emptyResume, galleryTemplates, parseResumeText, previewField, previewLink, renderResumeHtml, renderResumePreview, resumeSchema, resumeTemplates, usesPortrait, withProfile } from '../src/core/resume'
 import { parseRevision, revisionFields, type Revision } from '../src/core/resumeRevision'
+import { answersFromResume } from '../src/core/settings'
 import { applyImport, maskedLines } from '../src/core/resumeImport'
 
 it('imports a headline and leading relocation field with a full US number and the document LinkedIn URL', () => {
@@ -62,6 +63,29 @@ it('separates DOCX paragraphs into jobs even though every line is followed by a 
   expect(resume.experience.map(({ highlights }) => highlights)).toEqual([['Built tools for teams.'], ['Wrote tests.']])
 })
 
+it('fills only blank application answers from a resume and maps the highest degree', () => {
+  const resume = { experience: [{ role: 'Engineer', company: 'Acme' }], education: [
+    { degree: 'B.S.', major: 'Physics', school: 'First College' }, { degree: 'M.S.', major: 'Computer Science', school: 'Second University' }] }
+  expect(answersFromResume({ company: 'Kept Inc.', major: '' }, resume)).toEqual({
+    company: 'Kept Inc.', jobTitle: 'Engineer', school: 'Second University', major: 'Computer Science', degree: "Master's Degree" })
+  expect(answersFromResume({}, { experience: [], education: [] })).toEqual({})
+})
+
+it('collects concise skills from the tech stack and from the jobs without repeating covered ones', () => {
+  const resume = parseResumeText(`Tech Stack
+Cloud: Designed and operated multi-account AWS and Azure environments for product teams.
+Containers: Docker, Kubernetes (EKS, Helm)
+Experience
+Engineer | Acme | Austin, TX | 2020 - 2023
+Built Jenkins pipelines and a Python service; a chef visited github.com/example.
+Tech Stack: Groovy, Artifactory
+Engineer | Example | Austin, TX | 2018 - 2019
+Wrote PowerShell tools.`)
+  expect(resume.skills).toEqual(['Cloud', 'Docker', 'Kubernetes (EKS, Helm)', 'Groovy', 'Artifactory', 'AWS', 'Azure', 'Jenkins', 'Python', 'PowerShell'])
+  expect(resume.experience).toHaveLength(2)
+  expect(resume.experience[0].highlights).toContain('Tech Stack: Groovy, Artifactory')
+})
+
 it('keeps skill names without their descriptions and expands labelled skill lists', () => {
   const { skills } = parseResumeText(`Technical Skills
 Agile Development Adaptive: Well-trained and good practices. Knowing the core of it.
@@ -95,8 +119,9 @@ Innovation award for the internal release platform`
     resume: { other: 'Awards\nInnovation award for the internal release platform' } })
   for (const invalid of [
     { ...output, experience: [{ ...job, company: 'Baxter International' }] }, { ...output, experience: [] },
-    { ...output, other: [[7, 8]] }, { ...output, other: [[9, 12]] }, { ...output, skills: ['[NAME]x'] }
+    { ...output, other: [[7, 8]] }, { ...output, other: [[9, 12]] }
   ]) expect(() => applyImport(source, invalid)).toThrow()
+  expect(applyImport(source, { ...output, skills: ['release platform', 'Invented tool'] }).resume.skills).toEqual(['release platform'])
 })
 
 it('keeps AI revisions scoped to prose and to the correct employment entry', () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { bulletPattern, emailPattern, linkedinPattern, matchesContact, parseResumeText, phonePattern, type Resume } from './resume'
+import { bulletPattern, emailPattern, linkedinPattern, matchesContact, parseResumeText, phonePattern, uniqueSkills, type Resume } from './resume'
 
 export type ImportAnalysis = { resume: Resume; unassigned: number }
 
@@ -9,7 +9,7 @@ Copy every text value exactly from the lines, without the prefix. Never correct,
 Decide by meaning, not position:
 - name: the person's full name. A surname can look like a state code ("JANE MA" is a person, "Seattle WA" is a place). Use "" if it is shown as [NAME].
 - title: the professional headline, which may contain | and /. location: where the person lives, with any relocation note.
-- skills: short names only. For "Agile Development: Well-trained and good practices" return "Agile Development". For "Languages: Python, Go" return "Python" and "Go".
+- skills: every distinct skill the resume shows, as short names of at most five words. Include each tool, technology, platform, language, method and professional skill from the skills or tech stack section AND from the summary, jobs, projects and highlights. Do not drop any skill that is listed. For "Agile Development: Well-trained and good practices" return "Agile Development". For "Languages: Python, Go" return "Python" and "Go".
 - experience: one item per job, in the original order. A role may contain a dash ("Senior Software Engineer - DevOps"). Separate company and city ("Baxter Bellevue, WA" is company "Baxter", location "Bellevue, WA"). Sentences above a heading belong to the previous job.
 - education: separate degree, major, school and location.
 - other: everything else worth keeping, such as Special Technical Highlights, projects, certifications and awards, including their headings.
@@ -91,7 +91,10 @@ export function applyImport(source: string, output: unknown): ImportAnalysis {
   if ((!experience.length && base.experience.length) || (!education.length && base.education.length)) {
     throw new Error('AI left out a section of the resume.')
   }
-  const skills = [...new Set(result.skills.filter(Boolean).map(verbatim))]
+  // One paraphrased skill should not discard the whole analysis, and the AI must not lose skills found locally.
+  const quoted = result.skills.filter(skill => skill && skill.split(/\s+/u).length <= 8 && comparable(skill) && document.includes(comparable(skill)))
+  const skills = uniqueSkills([...base.skills.filter(skill => !quoted.length || skill.split(/\s+/u).length <= 4), ...quoted])
+  values.push(...skills.map(comparable))
   const summary = passages(result.summary).join('\n')
   const other = passages(result.other).join('\n')
   const confirmed = matchesContact(base.name, base.email, base.linkedin)
@@ -101,7 +104,7 @@ export function applyImport(source: string, output: unknown): ImportAnalysis {
     title: verbatim(result.title) || base.title,
     location: verbatim(result.location) || base.location,
     summary: summary || base.summary,
-    skills: skills.length ? skills : base.skills,
+    skills,
     experience, education, ...((other || base.other) && { other: other || base.other })
   }
   values.push(comparable(resume.name))

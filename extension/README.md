@@ -1,5 +1,9 @@
 # BestMe · Chrome / Edge (Manifest V3)
 
+**1.3.7**：弹窗标题旁显示版本号，请确认已更新。填写后会列出**尚未保存答案**的问题，以及网站**没有完全一致选项**、需自行选择的问题。新增当前或上一家公司、职位、计划工作国家；居住国家和 “City, State” 由已保存的城市和州得出。遇到“您在上一题所选地点”的工作授权或签证担保问题时，先按计划工作国家勾选地点；仅当所选地点只有美国时才使用已保存的美国答案，否则留给您回答。网站明确提示列表中没有您的学校时选择 “Other” 并提醒核对。
+
+**1.3.7**: The popup shows its version, lists questions with **no saved answer**, and lists questions where the site has **no exact option**. New answers: current or previous employer and job title, and planned work country. Country of residence and "City, State" follow from the saved city and state. For work permission or sponsorship questions about "the location(s) you selected", BestMe first ticks your planned work country and uses the saved US answers only when the United States is the only selected location. If a site reports that your school is not in its list, "Other" is chosen and flagged for review.
+
 **1.3.6**：可在 Greenhouse 等可搜索下拉框中选择 School、Degree、Discipline、Location (City)、Gender、Veteran status 等已保存的答案，手动和自动模式均支持。只选择与答案一致的唯一选项，找不到时留空。学校和城市会作为搜索词发送给该网站，与手动输入相同。未填写 Full name 时，用法定名、法定姓和后缀组合。新增 Preferred first name、School、Degree 和 Major；请更新 BestMe 桌面版，填写后重新复制个人资料并保存。
 
 **1.3.4**：更新后请刷新所有招聘页面。在 Stripe 等招聘路径上，若只有一个可见的 Greenhouse 申请框，弹窗会显示两个域名。点击「填写当前页」时，可只授权该 Greenhouse 域名；填写后扩展会尝试撤销本次新增的授权。拒绝后也可点击域名链接，单独打开再填写。已同意自动填写并授权全部 HTTPS 网站时，扩展也会检查该申请框。签名和提交仍需手动确认。

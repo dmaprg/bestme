@@ -1,22 +1,10 @@
 import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { LearningResource } from '../src/core/jobs'
 import type { MatchItem, MatchResult } from '../src/core/matching'
 import { MatchingScreen } from '../src/renderer/src/features/matching'
-import { lookupLearning, safeUrl } from '../src/renderer/src/features/matching/learning'
-
-const resource: LearningResource = {
-  title: 'The Rust Programming Language',
-  url: 'https://doc.rust-lang.org/book/',
-  provider: 'Rust',
-  kind: 'documentation',
-  price: 'free',
-  checkedAt: '2026-12-12',
-  reason: 'Official reference',
-  language: 'en',
-  verification: 'curated'
-}
+import { safeUrl } from '../src/renderer/src/features/matching/learning'
+import { learningGoals } from '../src/renderer/src/features/matching/LearnScreen'
 
 describe('matching screen', () => {
   it('renders the saved score, both citation origins, and a distinct learning action', () => {
@@ -41,9 +29,9 @@ describe('matching screen', () => {
       getSettings: vi.fn(), readJobClipboard: vi.fn(),
       listResumes: vi.fn().mockResolvedValue([]), importJob: vi.fn(),
       openMatch: vi.fn(), draftMatch: vi.fn(), saveMatch: vi.fn(), matchHistory: vi.fn(), deleteMatches: vi.fn(),
-      match: vi.fn().mockResolvedValue(match), findLearning: vi.fn().mockResolvedValue([resource])
+      match: vi.fn().mockResolvedValue(match)
     }
-    const html = renderToStaticMarkup(createElement(MatchingScreen, { api, initialMatch: match }))
+    const html = renderToStaticMarkup(createElement(MatchingScreen, { api, initialMatch: match, onImprove: vi.fn() }))
     expect(html).toContain('Match score 60 out of 100')
     expect(html.match(/class="evidence-group /g)).toHaveLength(2)
     expect(html.match(/Missing evidence does not mean/g)).toHaveLength(1)
@@ -56,19 +44,15 @@ describe('matching screen', () => {
     expect(html).toContain('skills[0]')
     expect(html).toContain('Presentation')
     expect(html).toContain('Not evidenced')
-    expect(html.match(/Find learning resources/g)).toHaveLength(1)
-    expect(api.findLearning).not.toHaveBeenCalled()
+    expect(html.match(/Improve with learning and practice/g)).toHaveLength(1)
+    expect(learningGoals({ ...match, items: [...match.items, { ...missing, id: 'requirement-4' }] }, 'Engineer').items).toEqual([
+      { id: 'requirement-2', skill: 'Rust', quote: 'Rust preferred' }, { id: 'requirement-3', skill: 'Rust preferred', quote: 'Five years preferred' }
+    ])
   })
 
-  it('falls back offline on failed or unusable lookups and only accepts safe web links', async () => {
-    const find = vi.fn<(skill: string) => Promise<LearningResource[]>>()
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce([{ ...resource, url: 'javascript:void(0)' }])
-      .mockResolvedValueOnce([resource, { ...resource, url: 'file:///local/document' }])
-    await expect(lookupLearning('Rust', find)).resolves.toEqual({ status: 'offline' })
-    await expect(lookupLearning('Rust', find)).resolves.toEqual({ status: 'offline' })
-    await expect(lookupLearning('Rust', find)).resolves.toEqual({ status: 'ready', resources: [resource] })
-    expect(find).toHaveBeenLastCalledWith('Rust')
+  it('only accepts safe web links', () => {
+    expect(safeUrl('javascript:void(0)')).toBeUndefined()
+    expect(safeUrl('file:///local/document')).toBeUndefined()
     expect(safeUrl('https://name:secret@example.com')).toBeUndefined()
     expect(safeUrl('https://example.com/careers')).toBe('https://example.com/careers')
   })

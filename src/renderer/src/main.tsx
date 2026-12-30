@@ -8,6 +8,7 @@ import type { MatchResult } from '../../core/matching'
 import type { BestMeApi } from '../../shared/api'
 import { InsightsScreen } from './features/insights'
 import { MatchingScreen } from './features/matching'
+import { LearnScreen, type LearningGoals } from './features/matching/LearnScreen'
 import { ResumeScreen } from './features/resume'
 import type { Resume } from '../../core/resume'
 import { SearchScreen } from './search'
@@ -22,8 +23,9 @@ declare global {
 const navigation = [
   { id: 'resume', label: 'Resumes', glyph: '▤', kicker: '01 / BUILD', description: 'Build your story', title: 'Resume studio', subtitle: 'Create a resume from scratch or refine what you already have.' },
   { id: 'match', label: 'Match a role', glyph: '◎', kicker: '02 / IMPROVE', description: 'Know where you stand', title: 'Role matching', subtitle: 'Compare your resume with a real posting and see the evidence behind the score.' },
-  { id: 'search', label: 'Job Monitor', glyph: '⌕', kicker: '03 / DISCOVER', description: 'Find your next move', title: 'Job Monitor', subtitle: 'Set a search, keep a record of what you find, and hear about the roles that fit.' },
-  { id: 'insights', label: 'Market insights', glyph: '▥', kicker: '04 / UNDERSTAND', description: 'Read the signals', title: 'Market insights', subtitle: 'Explore hiring, posted pay, and skills across the jobs BestMe has observed.' },
+  { id: 'learn', label: 'Learn to Improve', glyph: '✶', kicker: '03 / LEARN', description: 'Close the gaps', title: 'Learn to Improve', subtitle: 'Turn missing requirements into learning, practice and live training.' },
+  { id: 'search', label: 'Job Monitor', glyph: '⌕', kicker: '04 / DISCOVER', description: 'Find your next move', title: 'Job Monitor', subtitle: 'Set a search, keep a record of what you find, and hear about the roles that fit.' },
+  { id: 'insights', label: 'Market insights', glyph: '▥', kicker: '05 / UNDERSTAND', description: 'Read the signals', title: 'Market insights', subtitle: 'Explore hiring, posted pay, and skills across the jobs BestMe has observed.' },
   { id: 'settings', label: 'Settings', glyph: '⚙', kicker: 'PREFERENCES', description: 'Make it yours', title: 'Settings', subtitle: 'Set up your profile and photos, and choose your AI provider, search access, and background behavior.' }
 ] as const
 type Page = (typeof navigation)[number]['id']
@@ -102,6 +104,7 @@ function App() {
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [destination, setDestination] = useState<Page>()
   const [incoming, setIncoming] = useState<Resume>()
+  const [goals, setGoals] = useState<LearningGoals>()
   const [navigationVisible, setNavigationVisible] = useState(true)
   const [templatesVisible, setTemplatesVisible] = useState(true)
   const [review, setReview] = useState<{ job: Job; match?: MatchResult; resumeVersionId?: string }>()
@@ -174,9 +177,14 @@ function App() {
         incoming={incoming} clearIncoming={() => setIncoming(undefined)} />
       <div hidden={page !== 'match'}>
         <MatchingScreen api={api} active={page === 'match'} initialJob={review?.job} initialMatch={review?.match}
-          initialResumeVersionId={review?.resumeVersionId} onTransfer={resume => {
+          initialResumeVersionId={review?.resumeVersionId} onImprove={next => {
+            setGoals(next); setPage('learn'); window.scrollTo(0, 0)
+          }} onTransfer={resume => {
             setIncoming(resume); setPage('resume'); window.scrollTo(0, 0)
           }} />
+      </div>
+      <div hidden={page !== 'learn'}>
+        <LearnScreen api={api} active={page === 'learn'} goals={goals} openMatch={() => setPage('match')} />
       </div>
       {page === 'search' && <SearchScreen api={api} onReview={(job, match, resumeVersionId) => {
         setReview({ job, match, resumeVersionId }); setPage('match')

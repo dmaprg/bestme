@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { BoardSource, Job } from '../core/jobs'
+import type { BoardSource, Job, LearningRequest } from '../core/jobs'
 import { assessGhost, buildReport } from '../core/insights'
 import { evaluateMatch, MATCH_RULE_VERSION, type MatchResult } from '../core/matching'
 import { resumeSources } from '../core/matching/sources'
@@ -16,7 +16,8 @@ import { jobHash, nowISO, Store } from './database'
 import { defaultSources, discoverBoard, discoverWeb, importJob } from './jobs'
 import { boardPosting } from './jobs/boards'
 import { matchesJobGeography, type WebCoverage } from './jobs/discovery'
-import { PublicFetchError, retryAfter } from './jobs/http'
+import { fetchPublic, PublicFetchError, retryAfter } from './jobs/http'
+import { planLearning } from './jobs/learning-plan'
 import type { Preferences } from './preferences'
 
 const hour = 3_600_000
@@ -103,6 +104,16 @@ export class Workflows {
   private session(purpose: AiPurpose) {
     const { ai } = this.preferences.get()
     return this.ai.session(ai, ai.provider === 'local' || ai.provider === 'copilot' ? undefined : this.preferences.key(ai.provider), purpose)
+  }
+
+  async planLearning(request: LearningRequest) {
+    const key = this.preferences.key('search')
+    let session: AiSession
+    try { session = this.session('manual') } catch (error) {
+      // Verified links still help when no model is available.
+      return { ...await planLearning(fetchPublic, request, key), note: error instanceof Error ? error.message : String(error) }
+    }
+    return planLearning(fetchPublic, request, key, manualGeneration(session, 'Learning search'))
   }
 
   async analyzeImport(text: string) {

@@ -6,7 +6,7 @@ import { array, date, linkedData, number, record, string, typeIs } from './parse
 import { createRobotsGate } from './robots'
 
 const fold = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[\s_-]+/g, ' ').trim()
-const videoId = (url: URL) => {
+export const videoId = (url: URL) => {
   const host = url.hostname.replace(/^(?:www\.|m\.)/, '')
   const id = host === 'youtu.be' ? url.pathname.slice(1)
     : host === 'youtube.com' ? url.pathname === '/watch' ? url.searchParams.get('v')
@@ -14,7 +14,7 @@ const videoId = (url: URL) => {
   return id && /^[-_a-zA-Z0-9]{11}$/.test(id) ? id : undefined
 }
 
-async function videos(fetch: PublicFetch, skill: string, key: string): Promise<LearningResource[]> {
+export async function searchVideos(fetch: PublicFetch, skill: string, key: string): Promise<LearningResource[]> {
   const endpoint = new URL('https://api.search.brave.com/res/v1/videos/search')
   endpoint.searchParams.set('q', `${skill} tutorial training course`.slice(0, 170))
   endpoint.searchParams.set('count', '12')
@@ -34,31 +34,33 @@ async function videos(fetch: PublicFetch, skill: string, key: string): Promise<L
     } catch { /* No malformed video references. */ }
   }
   const candidates = [...ids].sort((a, b) => (b[1].views ?? 0) - (a[1].views ?? 0)).slice(0, 8)
-  const checkedAt = new Date().toISOString()
-  const verified = await boundedMap(candidates, 3, async ([id, metadata]): Promise<LearningResource | undefined> => {
-    const url = `https://www.youtube.com/watch?v=${id}`
-    const embed = new URL('https://www.youtube.com/oembed')
-    embed.searchParams.set('url', url)
-    embed.searchParams.set('format', 'json')
-    try {
-      const page = await fetch(embed, {
-        allowed: candidate => candidate.origin === embed.origin && candidate.pathname === embed.pathname
-          && candidate.search === embed.search,
-        types: ['application/json'], maxBytes: 80_000, timeoutMs: 9_000
-      })
-      const source = record(JSON.parse(page.text))
-      const title = string(source.title).slice(0, 200)
-      const publisher = string(source.author_name).slice(0, 120)
-      if (!title || !publisher || !related(title, skill)) return undefined
-      return {
-        title, url, provider: `YouTube · ${publisher}`, kind: 'video', price: 'unknown', checkedAt,
-        verification: 'live', language: 'unknown', sourceDate: metadata.date,
-        reason: `The publisher confirmed this video and its title covers ${skill}. Playback terms and instructional quality were not independently assessed.`,
-        popularity: metadata.views === undefined ? undefined : `${metadata.views.toLocaleString('en')} views reported by search`
-      }
-    } catch { return undefined }
-  })
+  const verified = await boundedMap(candidates, 3, ([id, metadata]) => verifyVideo(fetch, id, skill, title => related(title, skill), metadata))
   return verified.filter((resource): resource is LearningResource => Boolean(resource)).slice(0, 4)
+}
+
+export async function verifyVideo(fetch: PublicFetch, id: string, skill: string, matches: (title: string) => boolean,
+  metadata: { views?: number; date?: string } = {}): Promise<LearningResource | undefined> {
+  const url = `https://www.youtube.com/watch?v=${id}`
+  const embed = new URL('https://www.youtube.com/oembed')
+  embed.searchParams.set('url', url)
+  embed.searchParams.set('format', 'json')
+  try {
+    const page = await fetch(embed, {
+      allowed: candidate => candidate.origin === embed.origin && candidate.pathname === embed.pathname
+        && candidate.search === embed.search,
+      types: ['application/json'], maxBytes: 80_000, timeoutMs: 9_000
+    })
+    const source = record(JSON.parse(page.text))
+    const title = string(source.title).slice(0, 200)
+    const publisher = string(source.author_name).slice(0, 120)
+    if (!title || !publisher || !matches(title)) return undefined
+    return {
+      title, url, provider: `YouTube · ${publisher}`, kind: 'video', price: 'unknown', checkedAt: new Date().toISOString(),
+      verification: 'live', language: 'unknown', sourceDate: metadata.date,
+      reason: `The publisher confirmed this video and its title covers ${skill}. Playback terms and instructional quality were not independently assessed.`,
+      popularity: metadata.views === undefined ? undefined : `${metadata.views.toLocaleString('en')} views reported by search`
+    }
+  } catch { return undefined }
 }
 
 function related(text: string, skill: string) {
@@ -105,24 +107,16 @@ export function verifiedInPerson(html: string, url: URL, skill: string, location
   }
 }
 
-export async function extraLearning(fetch: PublicFetch, skill: string, key?: string, location?: string): Promise<LearningResource[]> {
-  if (!key || !skill.trim()) return []
-  const city = location?.trim().slice(0, 100)
-  const attempts = await Promise.allSettled([
-    videos(fetch, skill, key),
-    city && !/^(?:remote|hybrid|anywhere|united states|canada|us|ca)\b/i.test(city)
-      ? (async () => {
-        const urls = (await braveLinks(fetch, key, `${skill} workshop in-person training ${city}`)).filter(publicTrainingUrl).slice(0, 6)
-        const robots = createRobotsGate(fetch)
-        const found = await boundedMap(urls, 2, async url => {
-          try {
-            const page = await fetch(url, { allowed: async candidate => publicTrainingUrl(candidate) && await robots(candidate),
-              types: ['text/html', 'application/xhtml+xml'], maxBytes: 2_500_000, timeoutMs: 12_000 })
-            return verifiedInPerson(page.text, page.url, skill, city, new Date().toISOString())
-          } catch { return undefined }
-        })
-        return found.filter((item): item is LearningResource => Boolean(item))
-      })() : Promise.resolve([])
-  ])
-  return attempts.flatMap(result => result.status === 'fulfilled' ? result.value : [])
+export async function inPersonEvents(fetch: PublicFetch, skill: string, key: string, city = ''): Promise<LearningResource[]> {
+  if (!city || /^(?:remote|hybrid|anywhere|united states|canada|us|ca)\b/i.test(city)) return []
+  const urls = (await braveLinks(fetch, key, `${skill} workshop in-person training ${city}`)).filter(publicTrainingUrl).slice(0, 6)
+  const robots = createRobotsGate(fetch)
+  const found = await boundedMap(urls, 2, async url => {
+    try {
+      const page = await fetch(url, { allowed: async candidate => publicTrainingUrl(candidate) && await robots(candidate),
+        types: ['text/html', 'application/xhtml+xml'], maxBytes: 2_500_000, timeoutMs: 12_000 })
+      return verifiedInPerson(page.text, page.url, skill, city, new Date().toISOString())
+    } catch { return undefined }
+  })
+  return found.filter((item): item is LearningResource => Boolean(item))
 }

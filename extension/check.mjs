@@ -81,7 +81,8 @@ try {
     city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example',
     street: '100 Main St', county: 'King', phoneCode: '+1', postalCode: '98101', suffix: 'Jr.',
     residency: 'U.S. Citizen', age18: 'Yes', authorized: 'Yes', sponsorship: 'No',
-    preferredName: 'Patty', school: 'Example University', major: 'Computer Science', degree: "Master's Degree" }
+    preferredName: 'Patty', school: 'Example University', major: 'Computer Science', degree: "Master's Degree",
+    company: '', jobTitle: '' }
   async function pasteProfile(value) {
     await page.locator('#paste-profile').evaluate((input, value) => {
       const clipboardData = new DataTransfer()
@@ -398,6 +399,39 @@ try {
   assert.equal(await page.getAttribute('#auth', 'aria-pressed'), 'true')
   assert.equal(await page.evaluate(() => window.submitted), false)
 
+  const country = (us, ca) => `<form id="application-form"><label>Email<input value="keep@example.org"></label>
+    <fieldset><legend>Please select the country or countries you anticipate working in for the role in which you are applying. *</legend>
+      <label><input type="checkbox" name="where" id="us" ${us}>US</label><label><input type="checkbox" name="where" id="ca" ${ca}>Canada</label></fieldset>
+    <label>Please select the country where you currently reside.
+      * <select id="home"><option value="">Select...</option><option>UK</option><option>US</option></select></label>
+    <label>Are you authorized to work in the location(s) you selected in your previous response?*<select id="allowed"><option value="">Select...</option><option>Yes</option><option>No</option></select></label>
+    <label>Will you require Example to sponsor you for a work permit now or in the future for the location(s) you selected in in your previous response? *
+      <select id="permit"><option value="">Select...</option><option>Yes</option><option>No</option></select></label>
+    <label>Who is your current or previous employer?*<input id="employer"></label>
+    <label>What is your current or previous job title?*<input id="role"></label>
+    <label>If located in the US, in what city and state do you reside?*<input id="home-city"></label>
+    <label><input type="checkbox" id="terms">I agree</label></form>`
+  const read = () => page.evaluate(() => ['home', 'allowed', 'permit', 'employer', 'role', 'home-city'].map(id => document.getElementById(id).value))
+  async function fillCountry(markup, extra) {
+    html = markup
+    await page.goto(apply)
+    await ui('popup', { profile: { answers: { ...data.profile.answers, ...extra } } })
+    await page.click('#fill')
+    await page.waitForSelector('#fill-result[data-label=filled]')
+    assert.equal(await page.isChecked('#terms'), false)
+  }
+  await fillCountry(country('', ''), { workCountry: 'United States', company: 'Example Inc.', jobTitle: 'Engineer' })
+  assert.deepEqual(await read(), ['US', 'Yes', 'No', 'Example Inc.', 'Engineer', 'Seattle, Washington'])
+  assert.equal(await page.isChecked('#us'), true)
+  assert.equal(await page.isChecked('#ca'), false)
+  assert.equal(await page.isVisible('#fill-needs, #fill-unmatched'), false)
+  await fillCountry(country('checked', 'checked'), { company: 'Example Inc.' })
+  assert.deepEqual(await read(), ['US', '', '', 'Example Inc.', '', 'Seattle, Washington'])
+  assert.match(await page.textContent('#fill-unmatched'), /authorized.*sponsorship/)
+  assert.match(await page.textContent('#fill-needs'), /Current or previous job title/)
+  await fillCountry(country('', ''), {})
+  assert.deepEqual((await read()).slice(1, 3), ['', ''])
+  assert.match(await page.textContent('#fill-needs'), /Country where you plan to work/)
   async function flow(extra) {
     html = `<form id="application-form"><label>Email<input id="step-email" required></label>${extra}</form>`
     await page.goto(apply)

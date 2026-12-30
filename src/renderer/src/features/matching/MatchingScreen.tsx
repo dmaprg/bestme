@@ -1,16 +1,18 @@
 import { useLanguage } from '../../i18n'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { jobPrefix, manualJobSchema, parseClipboardJob, type ClipboardJob, type Job, type LearningResource } from '../../../../core/jobs'
+import { jobPrefix, manualJobSchema, parseClipboardJob, type ClipboardJob, type Job } from '../../../../core/jobs'
 import type { MatchItem } from '../../../../core/matching'
 import type { BestMeApi, HistoryRow, ManualMatchResult, MatchSession } from '../../../../shared/api'
 import { History } from './History'
 import { parseResumeText, withProfile, type Resume, type ResumeVersion } from '../../../../core/resume'
-import { lookupLearning, safeUrl, type LearningState } from './learning'
+import { safeUrl } from './learning'
+import { learningGoals, type LearningGoals } from './LearnScreen'
 import './matching.css'
 
 type Props = {
-  api: Pick<BestMeApi, 'getSettings' | 'readJobClipboard' | 'listResumes' | 'importJob' | 'match' | 'findLearning' | 'saveMatch' | 'draftMatch' | 'openMatch' | 'matchHistory' | 'deleteMatches'>
+  api: Pick<BestMeApi, 'getSettings' | 'readJobClipboard' | 'listResumes' | 'importJob' | 'match' | 'saveMatch' | 'draftMatch' | 'openMatch' | 'matchHistory' | 'deleteMatches'>
   onTransfer?: (resume: Resume) => void
+  onImprove?: (goals: LearningGoals) => void
   active?: boolean
   initialJob?: Job
   initialMatch?: ManualMatchResult
@@ -50,46 +52,6 @@ function manualSource(value: string) {
   if (!/^(?:www\.|ca\.)?indeed\.(?:com|ca)$/i.test(url.hostname) || url.pathname !== '/viewjob'
     || !key || !/^[a-z0-9_-]{1,64}$/i.test(key)) return
   return { site: 'Indeed', link: `https://${url.hostname}/viewjob?jk=${key}` }
-}
-
-function Learning({ state, skill, search }: { state?: LearningState; skill: string; search: (city?: string) => void }) {
-  const { t } = useLanguage()
-  const [city, setCity] = useState('')
-  return <div className="stack matching-learning">
-    <label>{t("City for in-person training (optional)")}
-      <input value={city} maxLength={100} placeholder={t("e.g. Toronto")} onChange={event => setCity(event.target.value)} />
-    </label>
-    <div className="actions">
-      <button type="button" disabled={state?.status === 'loading'} onClick={() => search(city.trim() || undefined)}>
-        {state?.status === 'loading' ? t("Finding resources…") : state ? t("Search again") : t("Find learning resources")}
-      </button>
-    </div>
-    {state?.status === 'offline' && <div role="status">
-      <p>{t("Online resources are unavailable. You can still start a practice plan for “")}{skill}”:</p>
-      <ol>
-        <li>{t("Write down one task from this job that uses the skill.")}</li>
-        <li>{t("Use any documentation or training you already have to complete a small version of that task.")}</li>
-        <li>{t("Record what you built, what you tested, and what you still need to learn.")}</li>
-      </ol>
-    </div>}
-    {state?.status === 'ready' && <ul className="matching-learning-list" aria-label={t("Learning resources")}>
-      {state.resources.map((resource, index) => {
-        const href = safeUrl(resource.url)
-        return <li key={`${resource.url}-${index}`}>
-          <a href={href} target="_blank" rel="noopener noreferrer">{resource.title}</a>
-          <div className="matching-meta">
-            {[resource.provider, resource.kind, resource.price === 'unknown' ? t("Price unknown") : resource.price,
-              resource.verification === 'curated' ? t("Curated") : t("Live check"),
-              resource.checkedAt && `${t('Checked')} ${displayDate(resource.checkedAt)}`,
-              resource.language !== 'unknown' && resource.language,
-              resource.popularity].filter(Boolean).join(' · ')}
-          </div>
-          {resource.reason && <p>{resource.reason}</p>}
-          {resource.quality && <small className="matching-meta">{resource.quality}</small>}
-        </li>
-      })}
-    </ul>}
-  </div>
 }
 
 function Evidence({ evidence }: { evidence: MatchItem['jobEvidence'] }) {
@@ -183,7 +145,7 @@ function JobEditor({ job, onSave, cancel }: { job: Job; onSave: (job: Job) => vo
   </fieldset>
 }
 
-export function MatchingScreen({ api, onTransfer, active = true, initialJob, initialMatch, initialResumeVersionId }: Props) {
+export function MatchingScreen({ api, onTransfer, onImprove, active = true, initialJob, initialMatch, initialResumeVersionId }: Props) {
   const { t, language } = useLanguage()
   function aiError(detail: string) {
     if (detail.includes('HTTP 503')) return t('AI unavailable (HTTP 503). Retry later or select another model.')
@@ -218,7 +180,6 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
   const [pending, setPending] = useState<() => void>()
   const [actionError, setActionError] = useState('')
   const [historyError, setHistoryError] = useState('')
-  const [learning, setLearning] = useState<Record<string, LearningState>>({})
   const context = useRef(0)
 
   useEffect(() => {
@@ -261,7 +222,6 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
     setSession(undefined)
     setDirty(false)
     setActionError('')
-    setLearning({})
     if (version) setResumeVersionId(version)
     setImporting(false)
     setMatching(false)
@@ -388,7 +348,6 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
 
     const requestContext = ++context.current
     setMatching(true)
-    setLearning({})
     try {
       const output = await api.match(mode === 'url'
         ? { resumeVersionId, job, language }
@@ -404,13 +363,6 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
     } finally {
       if (requestContext === context.current) setMatching(false)
     }
-  }
-
-  const findLearning = async (itemId: string, skill: string, city?: string) => {
-    const requestContext = context.current
-    setLearning((current) => ({ ...current, [itemId]: { status: 'loading' } }))
-    const next = await lookupLearning(skill, (query) => api.findLearning(query, city))
-    if (requestContext === context.current) setLearning((current) => ({ ...current, [itemId]: next }))
   }
 
   const busy = loadingResumes || importing || matching || editing || !!operation
@@ -459,7 +411,8 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
     }} noValidate>
       <div className="actions">
         <h2>{t("Resume match")}</h2>
-        <small>{t("Compare a saved resume version with a job posting and see the evidence behind the score.")}</small>
+        <small>{t('Compare your resume with a Job Description and Calculate a detailed Matching Score with the Evidence behind the score.')}</small>
+        {matching && <span role="status" className="ai-progress">{t('AI Evaluating')}<span aria-hidden="true" /></span>}
       </div>
       <div className="actions">
         <button type="button" disabled={busy} onClick={() => beforeReplace(() => reset())}>{t('New match')}</button>
@@ -557,7 +510,6 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
             disabled={locked} />
         </label>
       </div>}
-      {matching && <span role="status">{t("Extracting requirements and checking resume evidence…")}</span>}
       {matchError && <p className="error" role="alert">{matchError}</p>}
     </form>
 
@@ -627,12 +579,14 @@ export function MatchingScreen({ api, onTransfer, active = true, initialJob, ini
                     : item.status === 'met' ? 'Highlight your cited experience with {skill}.'
                       : 'If you meet {skill}, add a specific, truthful example.'
                 ).replace('{skill}', () => suggestion.kind === 'learning' ? suggestion.skill : item.requirement)}</p>
-                {suggestion.kind === 'learning' && <Learning state={learning[item.id]} skill={suggestion.skill}
-                  search={city => void findLearning(item.id, suggestion.skill, city)} />}
               </div>}
             </li>
           })}
             </ol>
+            {group === 'missing' && items.length > 0 && onImprove && <div className="actions improve-action">
+              <button type="button" className="primary" onClick={() => onImprove(learningGoals(result, job?.title || title.trim() || t('Pasted position')))}>
+                {t('Improve with learning and practice')}</button>
+            </div>}
           </section>
         })}
     </section>}

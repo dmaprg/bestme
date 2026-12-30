@@ -1,4 +1,4 @@
-import type { BoardSource, Job, LearningResource } from '../core/jobs'
+import type { BoardSource, Job, LearningPlan, LearningRequest } from '../core/jobs'
 import type { GhostAssessment, MarketReport } from '../core/insights'
 import type { MatchResult } from '../core/matching'
 import type { ResumeReview } from '../main/ai/review'
@@ -55,7 +55,7 @@ export interface BestMeApi {
   matchHistory(): Promise<HistoryRow[]>
   deleteMatches(ids: string[]): Promise<HistoryRow[]>
   openMatch(id: string): Promise<MatchSession>
-  findLearning(skill: string, trainingCity?: string): Promise<LearningResource[]>
+  planLearning(request: LearningRequest): Promise<LearningPlan>
   listSources(): Promise<BoardSource[]>
   saveSources(sources: BoardSource[]): Promise<BoardSource[]>
   listSearches(): Promise<SavedSearch[]>
@@ -74,7 +74,7 @@ export const methods = [
   'listResumes', 'saveResume', 'importResume', 'analyzeImport', 'previewResume', 'exportResume', 'exportWord', 'renameResumeVersion', 'deleteResumeVersion',
   'listPdfTemplates', 'importPdfTemplate', 'savePdfTemplate', 'listPhotos', 'savePhotos',
   'draftMatch', 'saveMatch', 'matchHistory', 'openMatch', 'deleteMatches',
-  'suggestResume', 'reviseResume', 'suggestSkills', 'importJob', 'verifyPosting', 'match', 'findLearning', 'listSources', 'saveSources', 'listSearches',
+  'suggestResume', 'reviseResume', 'suggestSkills', 'importJob', 'verifyPosting', 'match', 'planLearning', 'listSources', 'saveSources', 'listSearches',
   'saveSearch', 'deleteSearch', 'runSearch', 'listArchive', 'getReports', 'refreshReport', 'getGhost', 'openExternal'
 ] as const satisfies readonly (keyof BestMeApi)[]
 export const channel = (name: keyof BestMeApi) => `bestme:${name}`

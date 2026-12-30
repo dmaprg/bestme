@@ -130,6 +130,8 @@ export function jobSearchLinks({ query, location, country }: { query: string; lo
 
 export type LearningKind = "documentation" | "course" | "tutorial" | "video" | "practice" | "article";
 export type LearningPrice = "free" | "paid" | "unknown";
+export type LearningRequest = { requirement: string; mode: "resources" | "training"; city?: string; language: string };
+export type LearningPlan = { topic: string; resources: LearningResource[]; evaluated: boolean; note?: string };
 export type LearningResource = {
   title: string;
   url: string;

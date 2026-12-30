@@ -59,6 +59,13 @@ replaced by placeholders. The name is replaced too when it matches the email or
 LinkedIn address; otherwise it is included so the AI can identify it. The reply
 must quote the resume and use valid line numbers, or BestMe keeps the local result.
 
+**Learn to Improve** uses the manual permission too. It sends only the requirement
+text and, for live training, the city. The AI suggests pages and ranks them, but
+BestMe opens every link first and drops missing, unrelated, login-only or
+robots-restricted pages. A Brave key adds web, video and event search; without one,
+AI suggestions and built-in resources are used. Rankings rely on page titles and
+descriptions, so confirm course dates, prices and seats with the provider.
+
 Manual matching includes an AI review. **Settings → Match analysis language**
 controls the feedback and follow-up questions independently of the interface.
 It defaults to the interface language until saved. Existing history is not translated.

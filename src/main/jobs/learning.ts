@@ -72,7 +72,7 @@ function curated(skill: string): LearningResource[] {
     }));
 }
 
-function offerPrice(item: ReturnType<typeof record>): LearningPrice {
+export function offerPrice(item: ReturnType<typeof record>): LearningPrice {
   if (item.isAccessibleForFree === true || item.isAccessibleForFree === "true") return "free";
   const prices = array(item.offers).flatMap(row => {
     const offer = record(row);

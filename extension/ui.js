@@ -17,6 +17,8 @@ const labels = {
   empty: ['Save application answers first.', '请先保存申请表答案。'],
   none: ['No matching empty fields. Check this step manually.', '没有识别到匹配的空白字段，请手动核对本步骤。'],
   filled: ['Fields filled: {count}. Review and submit yourself.', '已填写 {count} 项。请自行核对并提交。'],
+  needs: ['No saved answer: {fields}. Add it in Application answers, save, then fill again.', '尚未保存答案：{fields}。请在「申请表答案」中填写并保存，再次点击填写。'],
+  unmatched: ['Check or choose yourself, no exact option: {fields}.', '网站没有完全一致的选项，请自行选择或核对：{fields}。'],
   blocked: ['Cannot fill this page. Open the HTTPS application page directly and try again.', '无法填写此页面。请直接打开 HTTPS 申请页面重试。'],
   privacy: [
     'All answers are optional. Stored locally in this browser, not encrypted by BestMe. Enter phone and country code separately. Leave blank to skip. Nothing is inferred.',
@@ -52,6 +54,7 @@ const labels = {
 }
 
 const translatedChoices = {
+  'United States': '美国', Canada: '加拿大',
   'High School': '高中', "Associate's Degree": '副学士', "Bachelor's Degree": '学士', "Master's Degree": '硕士',
   'Master of Business Administration (M.B.A.)': '工商管理硕士 (MBA)', 'Juris Doctor (J.D.)': '法律博士 (J.D.)',
   'Doctor of Medicine (M.D.)': '医学博士 (M.D.)', 'Doctor of Philosophy (Ph.D.)': '哲学博士 (Ph.D.)', "Engineer's Degree": '工程师学位',
@@ -62,6 +65,8 @@ const translatedChoices = {
 const $ = selector => document.querySelector(selector)
 let locale, status
 const text = key => translations[key]?.[locale - 2] ?? labels[key][locale]
+const fieldLabel = key => locale < 2 ? fields[key][locale] : translations[key][locale - 2]
+let details = {}
 function translate() {
   document.documentElement.lang = $('#language').value
   document.documentElement.dir = $('#language').value === 'ar' ? 'rtl' : 'ltr'
@@ -69,8 +74,13 @@ function translate() {
   if ($('#manual-copy')) $('#manual-copy').ariaLabel = text('export')
   for (const node of document.querySelectorAll('[data-label]')) node.textContent = text(node.dataset.label).replace('{count}', node.dataset.count || '')
   for (const node of document.querySelectorAll('[data-field]')) {
-    const key = node.dataset.field
-    node.textContent = locale < 2 ? fields[key][locale] : translations[key][locale - 2]
+    node.textContent = fieldLabel(node.dataset.field)
+  }
+  for (const key of ['needs', 'unmatched']) {
+    const node = $('#fill-' + key)
+    if (!node) continue
+    node.hidden = !details[key]?.length
+    node.textContent = node.hidden ? '' : text(key).replace('{fields}', details[key].map(fieldLabel).join(', '))
   }
   for (const option of document.querySelectorAll('#answers option:not([data-label])')) {
     if (Object.hasOwn(translatedChoices, option.value)) {
@@ -145,7 +155,7 @@ function options(profile, automatic) {
     event.preventDefault()
     const prefix = 'BestMe-Profile:'
     const raw = event.clipboardData.getData('text/plain')
-    const keys = ['firstName', 'lastName', 'preferredName', 'school', 'major', 'email', 'phone', 'phoneCode', 'city', 'state', 'linkedin',
+    const keys = ['firstName', 'lastName', 'preferredName', 'school', 'major', 'company', 'jobTitle', 'email', 'phone', 'phoneCode', 'city', 'state', 'linkedin',
       'street', 'county', 'postalCode', ...Object.keys(answerChoices)]
     let values
     try {
@@ -189,6 +199,8 @@ function options(profile, automatic) {
 }
 
 async function popup(profile, automatic) {
+  const version = chrome.runtime?.getManifest?.().version
+  if (version) $('#version').textContent = `v${version}`
   $('#options').onclick = () => chrome.runtime.openOptionsPage()
   $('#state').dataset.label = automatic ? 'on' : 'off'
   $('#hint').dataset.label = 'select'
@@ -222,6 +234,7 @@ async function popup(profile, automatic) {
   }
   async function run(continueSteps) {
     button.disabled = advance.disabled = true
+    details = {}
     let granted = false
     try {
       const target = { tabId: tab.id }
@@ -238,7 +251,8 @@ async function popup(profile, automatic) {
         target, func: fillApplication, args: [src || tab.url, fields, profile.answers, continueSteps,
           { stop: `BestMe · ${text('stop')}`, stopped: `BestMe · ${text('stopped')} ×` }]
       })
-      const count = frame?.result
+      const count = frame?.result?.count ?? frame?.result
+      details = frame?.result ?? {}
       result.dataset.label = count === 'started' ? 'started' : !Number.isInteger(count) ? 'blocked' : count ? 'filled' : 'none'
       result.dataset.count = String(count)
     } catch {

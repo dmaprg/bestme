@@ -12,12 +12,11 @@ import { channel, type BestMeApi, type MatchSession } from '../shared/api'
 import { AiService } from './ai'
 import { openCopilotLogin } from './ai/copilot'
 import { Store } from './database'
-import { defaultSources, findLearning, sourceSchema } from './jobs'
+import { defaultSources, sourceSchema } from './jobs'
 import { importPublicJob } from './jobs/discovery'
 import { renderPosting } from './jobs/render'
 import { fetchPublic } from './jobs/http'
 import { verifyPosting } from './jobs/verification'
-import { extraLearning } from './jobs/learning-extra'
 import { Preferences } from './preferences'
 import { exportResume, exportWord, importResume, resumePdf } from './resume'
 import { Workflows } from './workflows'
@@ -256,13 +255,10 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
       answers: 'review' in result && result.review ? result.review.questions.map(() => '') : [] }
     return currentMatch
   })
-  handle('findLearning', async (input, city) => {
-    const skill = z.string().trim().min(1).max(180).parse(input)
-    const location = z.string().trim().max(100).optional().parse(city)
-    const key = prefs.key('search')
-    const [resources, extra] = await Promise.all([findLearning(skill, key), extraLearning(fetchPublic, skill, key, location)])
-    return [...new Map([...extra, ...resources].map(resource => [resource.url, resource])).values()]
-  })
+  handle('planLearning', input => workflow.planLearning(z.object({
+    requirement: z.string().trim().min(1).transform(text => text.slice(0, 300)), mode: z.enum(['resources', 'training']),
+    city: z.string().trim().max(100).optional(), language: resumeSchema.shape.language
+  }).parse(input)))
   handle('listSources', () => store.sources(defaultSources))
   handle('saveSources', input => {
     const sources = z.array(sourceSchema).max(40).parse(input)

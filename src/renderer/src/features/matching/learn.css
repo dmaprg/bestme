@@ -1,0 +1,16 @@
+.learn-screen { font-size: 13px; overflow-wrap: anywhere; }
+.learn-screen :is(h2, p, ol, ul) { margin-block: 0; }
+.learn-screen small { font-size: 12px; color: var(--muted); }
+.learn-city { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+.learn-city input { width: 170px; }
+.learn-goals { display: grid; gap: 9px; padding: 0; list-style: none; }
+.learn-goals > li { display: grid; gap: 5px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; }
+.learn-results { display: grid; gap: 5px; padding: 8px 11px; border-radius: 8px; background: #edf6ff; }
+.learn-results ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.learn-results li { display: grid; gap: 1px; }
+.learn-results ol li { display: list-item; }
+
+.ai-progress { color: #075bc4; font-weight: 600; margin: 0; }
+.ai-progress span::after { content: '.....'; display: inline-block; overflow: hidden; vertical-align: bottom; width: 0; animation: ai-dots 1.5s steps(6, end) infinite; }
+@keyframes ai-dots { to { width: 1.6em; } }
+@media (prefers-reduced-motion: reduce) { .ai-progress span::after { width: auto; animation: none; } }

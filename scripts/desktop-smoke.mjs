@@ -19,6 +19,11 @@ const server = createServer(async (req, res) => {
   const request = JSON.parse(Buffer.concat(chunks).toString())
   assert(!JSON.stringify(request).includes('data:image/'), 'AI requests must not include resume photos.')
   const input = JSON.parse(request.messages[1].content)
+  if (input.requirement) {
+    assert(!JSON.stringify(input).includes('Example University'), 'Learning searches must not include the resume.')
+    return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(input.candidates
+      ? { picks: [{ index: 0, reason: 'Covers the basics clearly.' }] } : { topic: 'Rust', pages: [] }) } }] }))
+  }
   let response = { summary: 'Engineer with Kubernetes experience.' }
   if (input.fields && input.section) {
     const system = request.messages[0].content
@@ -46,6 +51,7 @@ const server = createServer(async (req, res) => {
     response = { technologies: ['Kubernetes'], draft: { title: 'Engineer', summary: 'Engineer with Kubernetes experience.',
       skills: ['Kubernetes'], experience: [], education: [] } }
   } else if (typeof input.jobSources === 'string') {
+    await new Promise(resolve => setTimeout(resolve, 400))
     assert.match(request.messages[0].content, /BCP 47: fr/)
     assert(!input.resumeSources.includes('smoke@example.com'))
     const rating = score => ({ score, reason: '岗位证据' })
@@ -58,10 +64,13 @@ const server = createServer(async (req, res) => {
   } else if (input.jobSources) {
     const source = input.jobSources.find(({ text }) => text.includes('Kubernetes required.'))
     response = { requirements: [{ sourceId: source.id, quote: 'Kubernetes required.', label: 'Kubernetes', priority: 'required', category: 'skill' }] }
+    const rust = input.jobSources.find(({ text }) => text.includes('Rust required.'))
+    if (rust) response.requirements.push({ sourceId: rust.id, quote: 'Rust required.', label: 'Rust', priority: 'required', category: 'skill' })
   } else if (input.resumeSources) {
     assert(!JSON.stringify(input).includes('smoke@example.com'), 'Matching should not send contact details.')
     const source = input.resumeSources.find(({ text }) => text.includes('Kubernetes'))
     response = { decisions: [{ requirementId: 'requirement-1', status: 'met', evidence: [{ sourceId: source.id, quote: 'Kubernetes' }] }] }
+    if (input.requirements.length > 1) response.decisions.push({ requirementId: 'requirement-2', status: 'missing', evidence: [] })
   }
   res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(response) } }] }))
 })
@@ -466,11 +475,38 @@ try {
     clipboard.readText = async () => value
   })
   for (const [label, heading] of [
-    ['Match a role', 'Role matching'], ['Job Monitor', 'Job Monitor'],
+    ['Match a role', 'Role matching'], ['Learn to Improve', 'Learn to Improve'], ['Job Monitor', 'Job Monitor'],
     ['Market insights', 'Market insights'], ['Settings', 'Settings']
   ]) {
     await page.getByRole('button', { name: label, exact: true }).click()
     await page.getByRole('heading', { name: heading, exact: true, level: 1 }).waitFor()
+    if (label === 'Learn to Improve') {
+      const order = await page.locator('nav .nav-item').allInnerTexts()
+      assert.equal(order.findIndex(text => text.includes('Learn to Improve')), order.findIndex(text => text.includes('Match a role')) + 1)
+      await page.locator('.workspace').getByRole('button', { name: 'Match a role' }).click()
+      await page.getByRole('button', { name: 'New match' }).click()
+      await page.getByLabel('Job source').selectOption('paste')
+      await page.getByLabel('Job title (optional)').fill('Platform role')
+      await page.getByLabel('Job description', { exact: true }).fill('Requirements\nKubernetes required.\nRust required.')
+      await page.getByRole('button', { name: 'Evaluate match' }).click()
+      await page.locator('.evidence-group.missing').getByRole('button', { name: 'Improve with learning and practice' }).click()
+      await page.getByRole('heading', { name: 'Learn to Improve', level: 1 }).waitFor()
+      const goal = page.locator('.learn-goals input[type=checkbox]')
+      assert.equal(await goal.count(), 1)
+      assert.equal(await goal.isChecked(), true)
+      await goal.uncheck()
+      assert.equal(await page.getByRole('button', { name: 'Real training in person' }).isDisabled(), true)
+      await page.getByLabel('Select all').check()
+      await page.getByRole('button', { name: 'Find Learning resources' }).click()
+      await page.locator('.learn-results a[href="https://doc.rust-lang.org/book/"]').waitFor({ timeout: 10000 })
+      assert.match(await page.locator('.learn-results').innerText(), /Covers the basics clearly/)
+      await page.getByRole('button', { name: 'Market insights', exact: true }).click()
+      await page.getByRole('button', { name: 'Learn to Improve', exact: true }).click()
+      assert.equal(await page.locator('.learn-results').isVisible(), true)
+      await page.getByRole('button', { name: 'Match a role', exact: true }).click()
+      await page.getByRole('button', { name: 'New match' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
+    }
     if (label === 'Match a role') {
       await desktop.evaluate(({ app }) => app.setPath('home', app.getPath('userData')))
       await page.getByLabel('Job posting URL').fill('https://www.indeed.com/viewjob?jk=123abc&from=email&tk=tracking')
@@ -487,6 +523,7 @@ try {
       await page.getByRole('button', { name: 'Paste job description' }).click()
       await page.getByLabel('Job description', { exact: true }).fill('Requirements\nKubernetes required.')
       await page.getByRole('button', { name: 'Evaluate match' }).click()
+      await page.locator('.match-form').getByText('AI Evaluating').waitFor({ timeout: 3000 })
       await page.locator('.matching-breakdown tfoot').getByText('79.1%', { exact: true }).waitFor()
       assert.equal(await page.locator('.matching-breakdown tbody tr').count(), 5)
       const sizes = await page.evaluate(() => ['.match-review h3 + p', '.matching-breakdown th', '.matching-breakdown td']
@@ -507,6 +544,7 @@ try {
       })
       assert.equal(new Set(layout.sizes).size, 1)
       assert.equal(new Set(layout.colors).size, 4)
+      assert.equal(await page.getByText('AI Evaluating').count(), 0)
       assert.equal(await page.getByLabel('Resume draft').count(), 0)
       await page.getByLabel('Have you deployed Kubernetes?').fill('I deployed Kubernetes.')
       await page.getByRole('button', { name: 'Market insights', exact: true }).click()
@@ -639,13 +677,14 @@ try {
     }
   }
   const personalProfile = { firstName: 'Pat', lastName: 'Lee', email: 'pat@example.org', phone: '(360) 555-0100', phoneCode: '+1',
-    city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example',
-    preferredName: 'Patty', school: 'Example University', major: 'Computer Science', degree: "Bachelor's Degree" }
-  for (const [key, label] of Object.entries({ firstName: 'Legal first name', lastName: 'Legal last name', preferredName: 'Preferred first name', school: 'School', major: 'Major', email: 'Email', phone: 'Phone',
+    city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example', workCountry: 'United States',
+    company: 'Example Inc.', jobTitle: 'Engineer', preferredName: 'Patty', school: 'Example University', major: 'Computer Science', degree: "Bachelor's Degree" }
+  for (const [key, label] of Object.entries({ firstName: 'Legal first name', lastName: 'Legal last name', preferredName: 'Preferred first name', school: 'School', major: 'Major', company: 'Current or previous employer', jobTitle: 'Current or previous job title', email: 'Email', phone: 'Phone',
     city: 'City', state: 'State / Province', linkedin: 'LinkedIn profile URL' })) {
     await page.getByLabel(label, { exact: true }).fill(key === 'phone' ? '3605550100' : personalProfile[key])
   }
   await page.getByRole('combobox', { name: 'Degree' }).selectOption(personalProfile.degree)
+  await page.getByRole('combobox', { name: 'Planned work country' }).selectOption(personalProfile.workCountry)
   await page.getByRole('button', { name: 'Copy profile for extension' }).click()
   const copiedProfile = await desktop.evaluate(({ clipboard }) => clipboard.readText())
   assert(copiedProfile.startsWith('BestMe-Profile: '))
@@ -668,12 +707,13 @@ try {
     const authorized = panel.querySelector('[data-field=authorized]')
     const line = document.createRange()
     line.selectNodeContents(authorized.firstChild)
-    const gap = panel.getBoundingClientRect().right - panel.querySelector('[data-field=gender]').getBoundingClientRect().right
     const heading = panel.parentElement.querySelector('.profile-heading')
     const copyOffset = Math.abs(heading.querySelector('button').getBoundingClientRect().top - heading.querySelector('h2').getBoundingClientRect().top)
     const lines = line.getClientRects().length
     line.selectNodeContents(panel.querySelector('[data-field=sponsorship]').firstChild)
-    const bounds = inputs.slice(6, 14).map(input => input.getBoundingClientRect())
+    const second = panel.querySelector('[data-field=email]').getBoundingClientRect()
+    const bounds = inputs.map(input => input.getBoundingClientRect()).filter(rect => Math.abs(rect.bottom - second.bottom) < 2).sort((a, b) => a.left - b.left)
+    const gap = panel.getBoundingClientRect().right - Math.max(...bounds.map(rect => rect.right))
     const gaps = bounds.slice(1).map((rect, i) => rect.left - bounds[i].right)
     return { width: panel.clientWidth, rows: rows.size, widths, spare, lines, sponsorship: line.getClientRects().length, gap, gaps, copyOffset }
   })
@@ -686,6 +726,37 @@ try {
     assert(Math.max(...layout.gaps) - Math.min(...layout.gaps) < 1, JSON.stringify(layout))
   }
   assert(layout.widths.linkedin < (layout.width - 190) * 0.4)
+  const profileRows = () => page.locator('.profile-fields').evaluate(panel => {
+    const rows = new Map()
+    for (const input of panel.querySelectorAll('input, select')) {
+      const rect = input.getBoundingClientRect()
+      const row = Math.round(rect.bottom)
+      rows.set(row, [...rows.get(row) || [], [rect.left, input.closest('label').dataset.field || 'phone']])
+    }
+    return [...rows].sort((a, b) => a[0] - b[0]).map(([, items]) => items.sort((a, b) => a[0] - b[0]).map(item => item[1]))
+  })
+  const narrow = await profileRows()
+  assert.deepEqual(narrow[0].slice(0, 3), ['firstName', 'lastName', 'preferredName'])
+  assert(narrow.some(row => row[0] === 'email'), JSON.stringify(narrow))
+  const normalSize = await desktop.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    const size = win.getSize()
+    win.setMinimumSize(400, 400)
+    win.setBounds({ x: 0, y: 0, width: 1600, height: size[1] })
+    return size
+  })
+  await page.waitForFunction(() => innerWidth > 1500, null, { timeout: 5000 })
+  const wide = await profileRows()
+  assert.deepEqual(wide.slice(0, 3), [
+    ['firstName', 'lastName', 'preferredName', 'street', 'city', 'county', 'state', 'postalCode'],
+    ['email', 'phone', 'phone', 'suffix', 'residency', 'age18', 'gender', 'veteran'],
+    ['authorized', 'sponsorship', 'linkedin']
+  ])
+  assert.equal(wide.length, 4)
+  if (process.env.BESTME_SHOTS) await page.locator('.profile-panel').screenshot({ path: process.env.BESTME_SHOTS + '-wide.png' })
+  await desktop.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(...size), normalSize)
+  await page.waitForFunction(() => innerWidth < 1400, null, { timeout: 5000 })
+  if (process.env.BESTME_SHOTS) await page.locator('.profile-panel').screenshot({ path: process.env.BESTME_SHOTS + '-default.png' })
   await page.getByRole('combobox', { name: 'Generated Resume language' }).selectOption('ja')
   await page.getByRole('combobox', { name: 'Match analysis language' }).selectOption('es')
   await page.evaluate(() => {

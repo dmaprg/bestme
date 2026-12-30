@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { mentionedTechnologies } from './market-data'
 import { formatPhone, paperDimensions, regions, resumeLanguageSchema, type PaperSize, type PersonalProfile } from './settings'
 
 export const resumeTemplates = [
@@ -104,7 +105,7 @@ export function emptyResume(): Resume {
 
 const sections = {
   summary: /^(?:summary|professional summary|profile|professional profile|objective|about me|个人简介|个人总结|自我评价|个人概况|个人摘要)$/iu,
-  skills: /^(?:skills(?:\s*(?:&|and)\s*tools)?|technical skills|core skills|core competencies|competencies|技能|专业技能|技术技能|核心技能)$/iu,
+  skills: /^(?:skills(?:\s*(?:&|and)\s*tools)?|technical skills|technical (?:expertise|proficienc(?:y|ies))|tech(?:nology|nical)?\s*stack|technologies|tools\s*(?:&|and)\s*technologies|core skills|core competencies|competencies|技能|专业技能|技术技能|技术栈|核心技能)$/iu,
   experience: /^(?:experience|professional experience|work experience|work history|employment(?: history)?|career history|工作经历|工作经验|职业经历|实习经历)$/iu,
   education: /^(?:education(?:\s*(?:&|and)\s*(?:training|other))?|academic background|qualifications|教育背景|教育经历|学习经历|学历)$/iu,
   other: /^(?:other|otros|autres|sonstiges|その他|أخرى|special technical highlights|其他|专项技术亮点)$/iu
@@ -118,6 +119,7 @@ export const linkedinPattern = /(?:https?:\/\/)?(?:[\w-]+\.)?linkedin\.com\/in\/
 export const bulletPattern = /^\s*(?:[•●▪◦‣・]|\s*[-–*]\s+)\s*/u
 const dateText = String.raw`\d{1,2}/\d{4}|\d{4}(?:[./年\-]\d{1,2}月?)?|\p{L}{3,9}\.?\s+\d{4}`
 const datePattern = new RegExp(String.raw`^(.*?)\s*(${dateText})\s*(?:[\-–—~～]|to\b|至)\s*(${dateText}|present|current|now|至今|现在|今)(?:\s*[·|｜]\s*(.+?))?\s*$`, 'iu')
+const stackLabel = /^(?:tech(?:nology|nical)?\s*stack|technologies(?:\s+used)?|tools(?:\s*(?:&|and)\s*technologies)?|environment|技术栈|使用技术)$/iu
 const otherHeading = /^(?:projects|certifications|licenses|interests|awards|references|volunteer experience|languages|项目经历|项目经验|证书|语言能力|获奖经历|兴趣爱好)$/iu
 
 const explicitBreak = /\s*(?:[|｜·]|\t+)\s*/u
@@ -276,6 +278,28 @@ function splitSkills(lines: string[]) {
   return skills
 }
 
+const foldSkill = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+#.]+/gu, ' ').trim()
+
+export function uniqueSkills(skills: string[]) {
+  const seen = new Set<string>()
+  return skills.map(skill => skill.trim()).filter(skill => {
+    const key = foldSkill(skill)
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/** Adds technologies the resume names elsewhere, unless a listed skill such as "AWS (EC2, S3)" already covers them. */
+function withMentioned(listed: string[], text: string) {
+  const names = mentionedTechnologies(text)
+  const covering = [...listed.filter(skill => skill.split(/\s+/u).length <= 6), ...names].map(foldSkill)
+  return uniqueSkills([...listed, ...names.filter(name => {
+    const key = foldSkill(name)
+    return !covering.some(other => other !== key && ` ${other} `.includes(` ${key} `))
+  })])
+}
+
 /** True only when every word also appears in the owner's email address or LinkedIn path. */
 export function matchesContact(value: string, email = '', linkedin = '') {
   const identity = `${email.split('@')[0]} ${linkedin.split('/in/')[1] ?? ''}`.toLowerCase().replace(/[^\p{L} ]/gu, '')
@@ -347,6 +371,7 @@ export function parseResumeText(text: string): Resume {
 
   const header: string[] = []
   const body: Record<Section, string[]> = { summary: [], skills: [], experience: [], education: [], other: [] }
+  const stack: string[] = []
   let current: Section | 'unmapped' | undefined
   // PDF text runs can split a heading across rows or attach it to the last education line.
   const mappedText = sourceText.replace(/[\u200b\ufeff]/gu, '')
@@ -361,7 +386,10 @@ export function parseResumeText(text: string): Resume {
     // "Languages: Python, Go" within a skills section is a labelled list, not a new section.
     const skillGroup = current === 'skills' && divider >= 0 && !!line.slice(divider + 1).trim()
       && (otherHeading.test(heading) || (matched === 'other' && !/^special/iu.test(heading)))
-    const match = skillGroup ? undefined : matched
+    // "Tech Stack: Jenkins, Docker" inside a job describes that job and also names skills.
+    const jobStack = current === 'experience' && divider >= 0 && stackLabel.test(heading.replace(bulletPattern, ''))
+    if (jobStack) stack.push(line)
+    const match = skillGroup || jobStack ? undefined : matched
     if (match) {
       if (body[match].length) body[match].push('')
       current = match
@@ -407,7 +435,8 @@ export function parseResumeText(text: string): Resume {
   }
   resume.summary = [...descriptors, ...joinWrappedLines(body.summary)].join('\n').trim()
   if (body.other.length) resume.other = body.other.join('\n').trim()
-  resume.skills = splitSkills(body.skills)
+  const prose = mappedText.replace(new RegExp(emailPattern.source, 'gu'), ' ').replace(/(?:https?:\/\/|www\.)\S+|\b[\w-]+\.com\/\S*/giu, ' ')
+  resume.skills = withMentioned(uniqueSkills([...splitSkills(body.skills), ...splitSkills(stack)]), prose)
   resume.experience = sectionBlocks(body.experience).map((lines) => {
     const { first, second, details, ...rest } = parseEntry(lines)
     return { role: first, company: second, highlights: details, ...rest }

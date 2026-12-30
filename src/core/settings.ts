@@ -73,6 +73,7 @@ export const paperDimensions: Record<PaperSize, [number, number]> = {
 }
 export const linkedInPrefix = 'https://www.linkedin.com/in/'
 export const profileChoices = {
+  workCountry: ['United States', 'Canada'],
   degree: ['High School', "Associate's Degree", "Bachelor's Degree", "Master's Degree", 'Master of Business Administration (M.B.A.)',
     'Juris Doctor (J.D.)', 'Doctor of Medicine (M.D.)', 'Doctor of Philosophy (Ph.D.)', "Engineer's Degree", 'Other'],
   suffix: ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'],
@@ -86,7 +87,8 @@ export const profileChoices = {
 const contactText = z.string().trim().max(400).regex(/^[^\r\n]*$/)
 export const personalProfileSchema = z.object({
   firstName: contactText, lastName: contactText, email: contactText, phone: contactText,
-  preferredName: contactText, school: contactText, major: contactText,
+  preferredName: contactText, school: contactText, major: contactText, company: contactText, jobTitle: contactText,
+  workCountry: z.enum(profileChoices.workCountry).or(z.literal('')),
   degree: z.enum(profileChoices.degree).or(z.literal('')),
   phoneCode: z.string().regex(/^\+[1-9]\d{0,2}$/),
   street: contactText, city: contactText, county: contactText, state: contactText, postalCode: contactText,
@@ -100,6 +102,25 @@ export const personalProfileSchema = z.object({
   sponsorship: z.enum(profileChoices.sponsorship).or(z.literal(''))
 }).partial()
 export type PersonalProfile = z.infer<typeof personalProfileSchema>
+
+const degreeLevels: [(typeof profileChoices.degree)[number], RegExp][] = [
+  ['Doctor of Philosophy (Ph.D.)', /\bph\.?\s?d\b|doctor of philosophy|doctorate|博士/iu],
+  ['Doctor of Medicine (M.D.)', /doctor of medicine|\bm\.?d\b/iu], ['Juris Doctor (J.D.)', /juris doctor|\bj\.?d\b/iu],
+  ['Master of Business Administration (M.B.A.)', /\bm\.?b\.?a\b|master of business administration/iu],
+  ["Master's Degree", /\bmaster|\bm\.?(?:s|a|sc|eng)\b|硕士/iu], ["Bachelor's Degree", /\bbachelor|\bb\.?(?:s|a|sc|eng|tech|ba|fa)\b|学士|本科/iu],
+  ["Associate's Degree", /\bassociate/iu], ['High School', /high school|高中/iu]
+]
+
+/** Blank profile answers that a saved resume states directly. Existing answers are never replaced. */
+export function answersFromResume(profile: PersonalProfile, resume: {
+  experience: { role: string; company: string }[]; education: { degree: string; major?: string; school: string }[]
+}): PersonalProfile {
+  const ranked = resume.education.map(entry => ({ entry, level: degreeLevels.findIndex(([, pattern]) => pattern.test(entry.degree)) }))
+    .sort((a, b) => (a.level < 0 ? 99 : a.level) - (b.level < 0 ? 99 : b.level))[0]
+  const found: PersonalProfile = { company: resume.experience[0]?.company, jobTitle: resume.experience[0]?.role,
+    school: ranked?.entry.school, major: ranked?.entry.major, degree: degreeLevels[ranked?.level ?? -1]?.[0] }
+  return { ...profile, ...Object.fromEntries(Object.entries(found).filter(([key, value]) => value?.trim() && !profile[key as keyof PersonalProfile]?.trim())) }
+}
 
 export function formatPhone(value: string, code = '+1') {
   if (code !== '+1' || !/^[+\d\s().-]+$/.test(value)) return value
