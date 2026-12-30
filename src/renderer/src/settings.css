@@ -41,6 +41,9 @@ button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
 .profile-fields [data-field=sponsorship] { width: calc(152px + 2ch); }
 .profile-fields [data-field=linkedin] { flex: 1 1 170px; max-width: calc(clamp(205px, 21%, 280px) + 3ch); margin-inline-start: 1ch; }
 .panel .profile-heading h2 { margin: 0; }
+.profile-extra { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 10px 7px; }
+.profile-extra label { flex: 1 1 190px; }
+.profile-extra [data-field=preferredName] { flex: 0 1 150px; }
 .profile-heading button:not(.nav-item) { font-size: 12px; padding-inline: 7px; color: white; background: #075bc4; border-color: #075bc4; }
 
 .settings-steps {

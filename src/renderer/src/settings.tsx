@@ -88,10 +88,11 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
 }
 
 const profileFields = [
-  ['firstName', 'First name', 'text'], ['lastName', 'Last name', 'text'], ['email', 'Email', 'email'],
+  ['firstName', 'Legal first name', 'text'], ['lastName', 'Legal last name', 'text'], ['email', 'Email', 'email'],
   ['street', 'Street address', 'text'], ['city', 'City', 'text'], ['county', 'County', 'text'],
   ['state', 'State / Province', 'text'], ['postalCode', 'Postal code', 'text']
 ] as const
+const extraFields = [['preferredName', 'Preferred first name'], ['school', 'School'], ['major', 'Major']] as const
 const choiceLabels = {
   suffix: 'Suffix', residency: 'US residency status', age18: 'At least 18 years old?',
   gender: 'Gender', veteran: 'Veteran status', authorized: 'Authorized to work in the US?',
@@ -300,6 +301,17 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
           <input dir="ltr" type="url" maxLength={400} value={personal.linkedin || linkedInPrefix}
             onChange={event => editProfile('linkedin', event.target.value.replace(linkedInPrefix + 'https://', 'https://'))} />
         </label>
+        <div className="profile-extra">
+          {extraFields.map(([key, label]) => <label key={key} data-field={key}>{t(label)}
+            <input maxLength={400} value={personal[key] ?? ''} onChange={event => editProfile(key, event.target.value)} />
+          </label>)}
+          <label data-field="degree">{t('Degree')}
+            <select value={personal.degree ?? ''} onChange={event => editProfile('degree', event.target.value)}>
+              <option value="">—</option>
+              {profileChoices.degree.map(option => <option key={option} value={option}>{t(option)}</option>)}
+            </select>
+          </label>
+        </div>
       </div>
     </section>
     <section className="panel form-section">
@@ -385,8 +397,8 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
       </div>}
       {config.provider !== 'local' && <div className="inset form-section settings-notes">
         <h3>{t("Cloud AI data sharing")}</h3>
-        <div className="hint">{t("Matching sends the job text and relevant resume sections: summary, skills, work and education. BestMe excludes dedicated name, email and phone fields; remove any contact details typed into free-text sections. Resume drafting sends summary, skills, work and education only.")}</div>
-        <label className="check"><input type="checkbox" checked={config.cloudManual} onChange={e => change({ cloudManual: e.target.checked })} />{t("Allow manual matching, resume drafting and editing with this cloud provider")}</label>
+        <div className="hint">{t("Matching sends the job text and relevant resume sections: summary, skills, work and education. BestMe excludes dedicated name, email and phone fields; remove any contact details typed into free-text sections. Resume drafting sends summary, skills, work and education only.")} {t("AI-assisted import sends the resume text with email, phone and links hidden. The name is also hidden when BestMe can match it to your email or LinkedIn address.")}</div>
+        <label className="check"><input type="checkbox" checked={config.cloudManual} onChange={e => change({ cloudManual: e.target.checked })} />{t("Allow manual matching, resume import, drafting and editing with this cloud provider")}</label>
         <label className="check"><input type="checkbox" checked={config.cloudBackground} onChange={e => change({ cloudBackground: e.target.checked })} />{t("Allow automatic matching and search interpretation with this cloud provider")}</label>
       </div>}
       <div className="actions"><button type="button" onClick={() => void save(true)}>{busy === 'ai' ? t("Checking…") : t("Save & list models")}</button>

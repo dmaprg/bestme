@@ -52,6 +52,9 @@ const labels = {
 }
 
 const translatedChoices = {
+  'High School': '高中', "Associate's Degree": '副学士', "Bachelor's Degree": '学士', "Master's Degree": '硕士',
+  'Master of Business Administration (M.B.A.)': '工商管理硕士 (MBA)', 'Juris Doctor (J.D.)': '法律博士 (J.D.)',
+  'Doctor of Medicine (M.D.)': '医学博士 (M.D.)', 'Doctor of Philosophy (Ph.D.)': '哲学博士 (Ph.D.)', "Engineer's Degree": '工程师学位',
   Yes: '是', No: '否', 'U.S. Citizen': '美国公民', 'Permanent Resident': '永久居民', Other: '其他',
   Male: '男性', Female: '女性', 'Non-binary': '非二元性别', 'I decline to answer': '不愿回答',
   'I am a protected veteran': '我是受保护的退伍军人', 'I am not a protected veteran': '我不是受保护的退伍军人'
@@ -142,7 +145,7 @@ function options(profile, automatic) {
     event.preventDefault()
     const prefix = 'BestMe-Profile:'
     const raw = event.clipboardData.getData('text/plain')
-    const keys = ['firstName', 'lastName', 'email', 'phone', 'phoneCode', 'city', 'state', 'linkedin',
+    const keys = ['firstName', 'lastName', 'preferredName', 'school', 'major', 'email', 'phone', 'phoneCode', 'city', 'state', 'linkedin',
       'street', 'county', 'postalCode', ...Object.keys(answerChoices)]
     let values
     try {
@@ -159,6 +162,8 @@ function options(profile, automatic) {
       for (const [key, value] of Object.entries(values)) {
         form.elements.namedItem(key === 'city' ? 'location' : key).value = value.trim()
       }
+      const legal = ['firstName', 'lastName', 'suffix'].map(key => form.elements.namedItem(key).value.trim())
+      if (legal[0] && legal[1]) form.elements.namedItem('name').value = legal.filter(Boolean).join(' ')
       status = 'imported'
     }
     translate()

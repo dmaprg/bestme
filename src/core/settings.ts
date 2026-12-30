@@ -73,6 +73,8 @@ export const paperDimensions: Record<PaperSize, [number, number]> = {
 }
 export const linkedInPrefix = 'https://www.linkedin.com/in/'
 export const profileChoices = {
+  degree: ['High School', "Associate's Degree", "Bachelor's Degree", "Master's Degree", 'Master of Business Administration (M.B.A.)',
+    'Juris Doctor (J.D.)', 'Doctor of Medicine (M.D.)', 'Doctor of Philosophy (Ph.D.)', "Engineer's Degree", 'Other'],
   suffix: ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'],
   residency: ['U.S. Citizen', 'Permanent Resident', 'Other'],
   age18: ['Yes', 'No'],
@@ -84,6 +86,8 @@ export const profileChoices = {
 const contactText = z.string().trim().max(400).regex(/^[^\r\n]*$/)
 export const personalProfileSchema = z.object({
   firstName: contactText, lastName: contactText, email: contactText, phone: contactText,
+  preferredName: contactText, school: contactText, major: contactText,
+  degree: z.enum(profileChoices.degree).or(z.literal('')),
   phoneCode: z.string().regex(/^\+[1-9]\d{0,2}$/),
   street: contactText, city: contactText, county: contactText, state: contactText, postalCode: contactText,
   linkedin: contactText.transform(value => value === linkedInPrefix ? '' : value),

@@ -41,7 +41,11 @@ try {
   assert.deepEqual(await defaults.evaluate(() => chrome.scripting.getRegisteredContentScripts()), [])
   await defaults.fill('[name=firstName]', 'Pat')
   await defaults.fill('[name=lastName]', 'Lee')
-  await defaults.fill('[name=name]', 'Pat Lee')
+  await defaults.fill('[name=preferredName]', 'Patty')
+  await defaults.fill('[name=location]', 'Seattle')
+  await defaults.fill('[name=state]', 'Washington')
+  await defaults.fill('[name=school]', 'University of Washington')
+  await defaults.selectOption('[name=degree]', "Bachelor's Degree")
   await defaults.fill('[name=email]', 'pat@example.invalid')
   await defaults.selectOption('[name=sponsorship]', 'No')
   await defaults.selectOption('#language', 'de')
@@ -63,13 +67,47 @@ try {
   const generic = origin + '/careers/apply'
   const unknown = '<label>Unknown<input id="other" autocomplete="given-name"></label><button type="submit">Send</button>'
   const contact = '<label for="first_name">First Name*</label><input id="first_name"><label>Email*<input id="email"></label>'
-  const gh = `<form id="application-form">${contact}<label>Location (City)*<input role="combobox"></label>${unknown}</form>`
+  // Mimics Greenhouse's searchable dropdowns: focus events first, open on a full click, options arrive later.
+  const dropdown = (id, label, options) => `<label id="${id}-label" for="${id}">${label}*</label><div class="select__control" id="${id}-box"><span>Select...</span>
+    <input id="${id}" role="combobox" aria-autocomplete="list" aria-haspopup="true" aria-expanded="false" aria-labelledby="${id}-label"></div><div id="${id}-menu"></div>
+    <script>{
+      const input = document.getElementById('${id}'), box = document.getElementById('${id}-box'), menu = document.getElementById('${id}-menu')
+      const options = ${JSON.stringify(options)}
+      let focused = false
+      const show = () => setTimeout(() => {
+        if (input.ariaExpanded !== 'true') return
+        menu.innerHTML = '<div role="listbox" id="${id}-list"></div>'
+        for (const text of options.filter(text => text.toLowerCase().includes(input.value.toLowerCase()))) {
+          const option = document.createElement('div')
+          option.setAttribute('role', 'option')
+          option.textContent = text
+          option.onclick = () => { box.querySelector('span').textContent = text; input.value = ''; close() }
+          menu.firstChild.append(option)
+        }
+      }, 200)
+      const close = () => { input.ariaExpanded = 'false'; input.removeAttribute('aria-controls'); menu.innerHTML = '' }
+      input.addEventListener('focusin', () => { focused = true })
+      input.addEventListener('focusout', close)
+      box.addEventListener('click', () => {
+        if (!focused) return
+        input.ariaExpanded = 'true'
+        input.setAttribute('aria-controls', '${id}-list')
+        show()
+      })
+      input.addEventListener('input', show)
+    }</script>`
+  const dropdowns = dropdown('city', 'Location (City)', ['Seattle, Washington, United States', 'Seattle, Washington, United States', 'South Seattle, Washington, United States']) +
+    dropdown('school', 'School', ['University of Washington', 'University of Washington Tacoma']) +
+    dropdown('degree', 'Degree', ["Associate's Degree", "Bachelor's Degree", "Master's Degree"]) +
+    dropdown('visa', 'Will you now or in the future require visa sponsorship?', ['Yes', 'No', 'No, but later'])
+  const gh = `<form id="application-form">${contact}${dropdowns}${unknown}</form>`
   const fixtures = new Map([
     [stripe, `<form class="newsletter-signup"><label>Email<input></label></form><iframe src="${embed}"></iframe>`],
     [embed, gh], [greenhouse, gh],
     [lever, `<form id="application-form"><li class="application-question"><label><div class="application-label">Full name<span>✱</span></div>
       <div class="application-field"><input name="name"></div></label></li>
       <li class="application-question"><div class="application-label">Legal First Name✱</div><input id="first_name"></li>
+      <li class="application-question"><div class="application-label">Preferred First Name</div><input id="preferred"></li>
       <li class="application-question"><div class="application-label">Email✱</div><input type="email" id="email"></li>
       <li class="application-question"><div class="application-label">Will you now or will you in the future require employment visa sponsorship?✱</div>
       <label><input type="radio" name="cards[1]">Yes</label><label><input type="radio" name="cards[1]" id="no">No</label></li>
@@ -116,8 +154,16 @@ try {
     assert.equal(await form.evaluate(() => !!window.submitted), false)
     if (url === lever) {
       assert.equal(await form.inputValue('[name=name]'), 'Pat Lee')
+      assert.equal(await form.inputValue('#preferred'), 'Patty')
       assert.equal(await form.isChecked('#no'), true)
       assert.equal(await form.inputValue('[name*=Signature]'), '')
+    }
+    if (url === stripe || url === greenhouse) {
+      const expected = { city: 'Seattle, Washington, United States', school: 'University of Washington', degree: "Bachelor's Degree", visa: 'No' }
+      for (const [id, text] of Object.entries(expected)) {
+        await form.waitForFunction(([id, text]) => document.querySelector(`#${id}-box span`).textContent === text, [id, text])
+      }
+      assert.equal(await form.locator('[aria-expanded=true]').count(), 0)
     }
     if (url === stripe || url === generic) assert.equal(await tab.inputValue('[class*=newsletter] input'), '')
     if (manual && url === stripe) {

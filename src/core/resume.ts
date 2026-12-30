@@ -112,46 +112,52 @@ const sections = {
 
 type Section = keyof typeof sections
 
-const emailPattern = /[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+/u
-const phonePattern = /(?:^|[\s:：·|])((?:\+?1[ .-]?)?\(\d{3}\)[ .-]*\d{3}[ .-]*\d{4}|\+?\d[\d ().-]{5,}\d)(?=$|[\s·|])/u
-const linkedinPattern = /(?:https?:\/\/)?(?:[\w-]+\.)?linkedin\.com\/in\/[^\s|｜·]+/iu
-const bulletPattern = /^\s*(?:[•●▪◦‣・]|\s*[-–*]\s+)\s*/u
-const datePattern = /^(.*?)\s*(\d{4}(?:[./年-]\d{1,2}月?)?|\p{L}{3,9}\s+\d{4})\s*(?:[-–—~～]|to\b|至)\s*(\d{4}(?:[./年-]\d{1,2}月?)?|\p{L}{3,9}\s+\d{4}|present|current|now|至今|现在|今)(?:\s*[·|｜]\s*(.+?))?\s*$/iu
+export const emailPattern = /[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+/u
+export const phonePattern =  /(?:^|[\s:：·|])((?:\+?1[ .-]?)?\(\d{3}\)[ .-]*\d{3}[ .-]*\d{4}|\+?\d[\d ().-]{5,}\d)(?=$|[\s·|])/u
+export const linkedinPattern = /(?:https?:\/\/)?(?:[\w-]+\.)?linkedin\.com\/in\/[^\s|｜·]+/iu
+export const bulletPattern = /^\s*(?:[•●▪◦‣・]|\s*[-–*]\s+)\s*/u
+const dateText = String.raw`\d{1,2}/\d{4}|\d{4}(?:[./年\-]\d{1,2}月?)?|\p{L}{3,9}\.?\s+\d{4}`
+const datePattern = new RegExp(String.raw`^(.*?)\s*(${dateText})\s*(?:[\-–—~～]|to\b|至)\s*(${dateText}|present|current|now|至今|现在|今)(?:\s*[·|｜]\s*(.+?))?\s*$`, 'iu')
 const otherHeading = /^(?:projects|certifications|licenses|interests|awards|references|volunteer experience|languages|项目经历|项目经验|证书|语言能力|获奖经历|兴趣爱好)$/iu
 
-function sectionBlocks(lines: string[]): string[][] {
+const explicitBreak = /\s*(?:[|｜·]|\t+)\s*/u
+
+// Wrapped prose from the previous job can sit directly above the next heading.
+function looksLikeHeading(line: string) {
+  return line.length <= 100 && !bulletPattern.test(line) && !datePattern.test(line) && !/^\p{Ll}/u.test(line)
+    && !(/[.。;；,，:：]$/u.test(line) && line.split(/\s+/u).length > 3 && !/\b(?:Inc|Corp|Ltd|Co)\.$/iu.test(line))
+    && !/^[^:：]{2,50}[:：]\s*\S.{25,}/u.test(line)
+}
+
+function sectionBlocks(source: string[]): string[][] {
+  const lines = source.map(line => line.trim())
+  const content = lines.flatMap((line, index) => line ? [{ line, blank: index > 0 && !lines[index - 1] }] : [])
+  // DOCX extraction puts a blank line after every paragraph, so gaps carry no meaning there.
+  const doubleSpaced = content.length > 3 && content.filter(item => item.blank).length > content.length * .6
   const blocks: string[][] = []
   let current: string[] = []
-  let blank = false
-  for (const [index, raw] of lines.entries()) {
-    const line = raw.trim()
-    if (!line) {
-      blank = current.length > 0
-      continue
-    }
-
-    const datedHeading = !!line.match(datePattern)?.[1]?.trim()
-    const isHeading = !bulletPattern.test(line) && !datePattern.test(line) && line.length <= 100
+  for (const [index, item] of content.entries()) {
+    const { line } = item
+    const blank = item.blank && !doubleSpaced
+    const datedHeading = !!line.match(datePattern)?.[1]?.trim() && !bulletPattern.test(line)
     const previousHasDates = current.some((entry) => datePattern.test(entry))
-    const followingHasDates = lines.slice(index + 1, index + 3).some((entry) => datePattern.test(entry.trim()))
-    if (previousHasDates && datedHeading && !bulletPattern.test(line)) {
-      blocks.push(current)
-      current = []
-    } else if (isHeading && (blank || previousHasDates) && followingHasDates && current.length > 0) {
-      blocks.push(current)
-      current = []
-    } else if (isHeading && blank && current.some((entry) => bulletPattern.test(entry))) {
+    const dated = content.slice(index + 1, index + 3).find(next => datePattern.test(next.line))
+    // "Role | Company | 2010 - 2015" starts its own job; the line above belongs to the previous one.
+    const selfContained = (dated?.line.match(datePattern)?.[1] ?? '').split(explicitBreak).filter(Boolean).length > 1
+    const isHeading = looksLikeHeading(line) && !/[,，]$/u.test(current.at(-1) ?? '')
+    if (current.length && ((previousHasDates && datedHeading)
+      || (isHeading && (blank || previousHasDates) && dated && !selfContained)
+      || (isHeading && blank && current.some((entry) => bulletPattern.test(entry))))) {
       blocks.push(current)
       current = []
     }
     current.push(line)
-    blank = false
   }
   if (current.length) blocks.push(current)
   return blocks
 }
 
-function joinWrappedLines(lines: string[]) {
+export function joinWrappedLines(lines: string[]) {
   const result: string[] = []
   for (const line of lines) {
     const previous = result.at(-1)
@@ -179,9 +185,20 @@ function isLocation(value: string) {
     (parts.length >= 2 && (regionPattern.test(last) || countryPattern.test(last) || regions.includes(last)))
 }
 
+const cityPrefix = /^(?:San|Santa|Los|Las|New|Fort|Ft\.?|Saint|St\.?|El|La|Palo|Long|Mount|Mt\.?|North|South|East|West|Grand|Little|Des|Baton|Kansas|Oklahoma|Jersey|Virginia|Menlo|Mountain|Redwood|Culver|Ann|Cedar|Colorado|Boca|Corpus|Overland|Round|Sioux|Green|Foster|Daly|Costa|Newport|Huntington|Beverly|Sugar|College|Iowa|Coral|Chapel|Silver|Hong)$/iu
+const isRegion = (value: string) => regionPattern.test(value) || countryPattern.test(value) || regions.includes(value)
+
+function headingColumns(text: string) {
+  const columns = text.split(explicitBreak).filter(Boolean)
+  // A dash inside "Engineer - DevOps | Company" is part of the title.
+  return columns.length > 1 ? columns : text.split(columnBreak)
+}
+
 function splitOrganization(text: string) {
-  const [name, ...place] = text.split(columnBreak)
+  const [name, ...place] = text.split(explicitBreak)
   if (place.length) return { name, place: place.join(', ') }
+  const [organization, ...rest] = text.split(columnBreak)
+  if (rest.length && isLocation(rest.join(', '))) return { name: organization, place: rest.join(', ') }
   const parenthesis = text.match(/^(.+?)\s*[(（]([^()（）]+)[)）]$/u)
   if (parenthesis && isLocation(parenthesis[2])) return { name: parenthesis[1], place: parenthesis[2] }
   const separated = text.match(/^(.+?)\s{2,}(.+)$/u)
@@ -190,17 +207,31 @@ function splitOrganization(text: string) {
     return { name: separated[1], place: separated[2] }
   }
   const parts = text.split(/\s*[,，]\s*/u)
-  const last = parts.at(-1) ?? ''
-  if (parts.length >= 3 && (regionPattern.test(last) || countryPattern.test(last) || regions.includes(last))) {
-    const count = parts.length >= 4 && (regionPattern.test(parts.at(-2)!) || regions.includes(parts.at(-2)!)) ? 3 : 2
-    return { name: parts.slice(0, -count).join(', '), place: parts.slice(-count).join(', ') }
+  const region: string[] = []
+  while (region.length < 2 && parts.length > 1 && isRegion(parts.at(-1)!)) region.unshift(parts.pop()!)
+  const comma = region.length > 0
+  if (!comma && parts.length === 1 && cityRegion.test(text) && !/[\d(]/u.test(text)) {
+    const words = text.split(/\s+/u)
+    region.push(words.pop()!)
+    parts[0] = words.join(' ')
   }
-  if (parts.length > 1 && isLocation(last)) return { name: parts.slice(0, -1).join(', '), place: last }
+  if (region.length) {
+    if (parts.length > 1) return { name: parts.slice(0, -1).join(', '), place: [parts.at(-1), ...region].join(', ') }
+    // "Baxter Bellevue, WA": only the city belongs to the location.
+    const words = parts[0].split(/\s+/u)
+    const size = /\bSalt Lake City$/iu.test(parts[0]) ? 3 : cityPrefix.test(words.at(-2) ?? '') ? 2 : 1
+    const company = words.slice(0, -size).join(' ')
+    const city = words.slice(-size).join(' ')
+    if (!/\b(?:of|at|the)$/iu.test(company)) {
+      return { name: company, place: comma ? [city, ...region].join(', ') : `${city} ${region[0]}` }
+    }
+  }
+  if (parts.length > 1 && isLocation(parts.at(-1)!)) return { name: parts.slice(0, -1).join(', '), place: parts.at(-1)! }
   return { name: text, place: '' }
 }
 
 function splitEducation(text: string) {
-  const columns = text.replace(/\s+from\s+/iu, ' | ').split(columnBreak)
+  const columns = headingColumns(text.replace(/\s+from\s+/iu, ' | '))
   const parts = columns[0].split(/\s*[,，]\s*/u)
   const school = parts.findIndex(part => schoolPattern.test(part))
   let study = columns[0]
@@ -223,6 +254,35 @@ function splitEducation(text: string) {
   return { degree: match?.[1] ?? study, major: match?.[2].replace(/[)）]$/u, '') ?? '', institution }
 }
 
+const rolePattern = /\b(?:engineer|developer|manager|architect|analyst|administrator|director|consultant|specialist|designer|intern|scientist|coordinator|technician|programmer|tester|supervisor|accountant)\b|工程师|经理|架构师|分析师|主管|总监/iu
+
+function splitSkills(lines: string[]) {
+  const skills: string[] = []
+  let described = false
+  for (const raw of joinWrappedLines(lines)) {
+    const line = raw.replace(bulletPattern, '').trim()
+    if (!line) continue
+    const labelled = line.match(/^([^:：]{2,60})[:：]\s*(.*)$/u)
+    const text = labelled ? labelled[2] : line
+    // Commas inside parentheses belong to one skill, for example AWS (EC2, S3).
+    const items = text.split(/[,;，；、|｜·](?![^(（]*[)）])/u).map(item => item.trim()).filter(Boolean)
+    const average = items.reduce((sum, item) => sum + item.split(/\s+/u).length, 0) / (items.length || 1)
+    const prose = average > 4 || (/[.!?。！？](?:\s|$)/u.test(text) && (items.length < 3 || average > 3))
+    if (!prose) skills.push(...items.map(item => item.replace(/[.。]$/u, '')))
+    else if (labelled) skills.push(labelled[1].trim())
+    else if (!described) skills.push(line)
+    described = prose && (described || !!labelled)
+  }
+  return skills
+}
+
+/** True only when every word also appears in the owner's email address or LinkedIn path. */
+export function matchesContact(value: string, email = '', linkedin = '') {
+  const identity = `${email.split('@')[0]} ${linkedin.split('/in/')[1] ?? ''}`.toLowerCase().replace(/[^\p{L} ]/gu, '')
+  const words = value.replace(/,.*$/u, '').toLowerCase().split(/\s+/u).map(word => word.replace(/[^\p{L}]/gu, ''))
+  return words.length >= 2 && words.length <= 4 && words.every(word => word.length > 1 && identity.includes(word))
+}
+
 function parseEntry(lines: string[], education = false) {
   const dateLine = lines.findIndex((line) => datePattern.test(line) && !bulletPattern.test(line))
   const date = dateLine < 0 ? null : lines[dateLine].match(datePattern)
@@ -233,7 +293,7 @@ function parseEntry(lines: string[], education = false) {
   })
   const firstLine = content[0] ?? ''
   const heading = bulletPattern.test(firstLine) ? '' : firstLine
-  const [title, ...remainder] = heading.split(columnBreak)
+  const [title, ...remainder] = headingColumns(heading)
   let details = content.slice(heading ? 1 : 0)
   const study = education ? splitEducation(heading) : undefined
   let first = study?.degree ?? title
@@ -247,10 +307,15 @@ function parseEntry(lines: string[], education = false) {
   if (education && !major && !second && details[0] && !bulletPattern.test(details[0]) && schoolPattern.test(details[1] ?? '') && !schoolPattern.test(details[0])) {
     major = details.shift()!.replace(/^major\s*[:：]\s*/iu, '')
   }
-  if (!education && second && isLocation(second) && details[0] && !bulletPattern.test(details[0])) {
+  const nextIsHeading = !!details[0] && looksLikeHeading(details[0])
+  const role = education || rolePattern.test(first) ? -1 : remainder.findIndex(part => rolePattern.test(part))
+  if (role >= 0) {
+    second = [first, ...remainder.filter((_, index) => index !== role)].join(' · ')
+    first = remainder[role]
+  } else if (!education && second && isLocation(second) && !splitOrganization(second).name && nextIsHeading) {
     second = heading
     first = details.shift()!
-  } else if (!education && !second && splitOrganization(first).place && details[0] && !bulletPattern.test(details[0])) {
+  } else if (!education && !second && splitOrganization(first).place && nextIsHeading) {
     second = first
     first = details.shift()!
   } else if (!education && !second && /[,，]/u.test(first) && (!details.length || bulletPattern.test(details[0]))) {
@@ -258,9 +323,10 @@ function parseEntry(lines: string[], education = false) {
     second = first.slice(separator + 1).trim()
     first = first.slice(0, separator).trim()
   }
-  if (!second && details[0] && !bulletPattern.test(details[0]) && details[0].length <= 100) {
+  if (!second && details[0] && looksLikeHeading(details[0])) {
     second = details[0]
     details = details.slice(1)
+    if (!education && rolePattern.test(second) && !rolePattern.test(first)) [first, second] = [second, first]
   }
   const organization = splitOrganization(second)
   let location = date?.[4] ?? organization.place
@@ -291,13 +357,17 @@ export function parseResumeText(text: string): Resume {
     if (/^--\s+\d+\s+of\s+\d+\s+--$/iu.test(line)) continue
     const divider = line.search(/[:：]/u)
     const heading = divider >= 0 ? line.slice(0, divider).trim() : line
-    const match = (Object.keys(sections) as Section[]).find((key) => sections[key].test(heading))
+    const matched = (Object.keys(sections) as Section[]).find((key) => sections[key].test(heading))
+    // "Languages: Python, Go" within a skills section is a labelled list, not a new section.
+    const skillGroup = current === 'skills' && divider >= 0 && !!line.slice(divider + 1).trim()
+      && (otherHeading.test(heading) || (matched === 'other' && !/^special/iu.test(heading)))
+    const match = skillGroup ? undefined : matched
     if (match) {
       if (body[match].length) body[match].push('')
       current = match
       if (current === 'other' && /^(special technical highlights|专项技术亮点)$/iu.test(heading)) body.other.push(line)
       else if (divider >= 0) body[current].push(line.slice(divider + 1).trim())
-    } else if (otherHeading.test(heading)) {
+    } else if (!skillGroup && otherHeading.test(heading)) {
       current = 'unmapped'
     } else if (!current) {
       if (line) header.push(line)
@@ -315,28 +385,29 @@ export function parseResumeText(text: string): Resume {
   if (linkedin) resume.linkedin = linkedin
   const locationLabel = /^(?:location|based in|所在地|地址|现居地)\s*[:：]\s*/iu
   const contactLine = header.find(line => emailPattern.test(line) || phonePattern.test(line))
-  resume.location = contactParts.find(part => locationLabel.test(part))?.replace(locationLabel, '')
-    ?? contactParts.find(isLocation)
+  // "DAVID MA" also reads as a city and state, so settle the name first.
+  const firstLine = header[0] ?? ''
+  resume.name = contactParts.find(part => matchesContact(part, resume.email, linkedin))
+    ?? (cityRegion.test(firstLine) && /^[\p{L}.'’ -]+$/u.test(firstLine) ? firstLine : '')
+  const candidates = contactParts.filter(part => part !== resume.name)
+  resume.location = candidates.find(part => locationLabel.test(part))?.replace(locationLabel, '')
+    ?? candidates.find(isLocation)
     ?? contactLine?.split(/\s*[·|｜]\s*/u).slice(1).find(part =>
-      part && !emailPattern.test(part) && !phonePattern.test(part) && !linkedinPattern.test(part) && !/(?:https?:\/\/|www\.)/iu.test(part)) ?? ''
+      part && part !== resume.name && !emailPattern.test(part) && !phonePattern.test(part) && !linkedinPattern.test(part) && !/(?:https?:\/\/|www\.)/iu.test(part)) ?? ''
   const descriptors = header
     .map((line) => line.replace(/^(?:name|姓名|title|职位)\s*[:：]\s*/iu, ''))
-    .filter((line) => line !== resume.location && !emailPattern.test(line) && !phonePattern.test(line)
+    .filter((line) => line !== resume.location && line !== resume.name && !emailPattern.test(line) && !phonePattern.test(line)
       && !/(?:https?:\/\/|www\.|^linkedin\.com|^(?:location|based in|所在地|地址|现居地)\s*[:：])/iu.test(line))
-  if (descriptors[0] && !/[|/]/u.test(descriptors[0]) && descriptors[0].length <= 80 && descriptors[0].split(/\s+/u).length <= 6) {
+  if (!resume.name && descriptors[0] && !/[|/]/u.test(descriptors[0]) && descriptors[0].length <= 80 && descriptors[0].split(/\s+/u).length <= 6) {
     resume.name = descriptors.shift() ?? ''
-    if (descriptors[0] && descriptors[0].length <= 100 && !/[.!?。！？]$/u.test(descriptors[0])) {
-      resume.title = descriptors.shift() ?? ''
-    }
   }
-  if (!resume.title && descriptors[0] && descriptors[0].length <= 200 && /[|/]|engineer|architect|manager|developer/iu.test(descriptors[0])) {
+  if (descriptors[0] && ((resume.name && descriptors[0].length <= 100 && !/[.!?。！？]$/u.test(descriptors[0]))
+    || (descriptors[0].length <= 200 && /[|/]|engineer|architect|manager|developer/iu.test(descriptors[0])))) {
     resume.title = descriptors.shift()!
   }
   resume.summary = [...descriptors, ...joinWrappedLines(body.summary)].join('\n').trim()
   if (body.other.length) resume.other = body.other.join('\n').trim()
-  resume.skills = body.skills
-    .flatMap((line) => line.replace(bulletPattern, '').split(/[,;，；、|｜·]/u))
-    .map((skill) => skill.trim()).filter(Boolean)
+  resume.skills = splitSkills(body.skills)
   resume.experience = sectionBlocks(body.experience).map((lines) => {
     const { first, second, details, ...rest } = parseEntry(lines)
     return { role: first, company: second, highlights: details, ...rest }

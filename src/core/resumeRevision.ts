@@ -48,7 +48,9 @@ export function parseRevision(request: Revision, result: unknown): RevisionChang
   const numbers = (text: string) => (text.match(/\d+(?:[.,]\d+)*%?/g) ?? []).sort().join('|')
   return changes.filter(({ index, text }) => {
     const field = request.fields[index]
-    if (seen.has(index) || numbers(text) !== numbers(field.text) ||
+    // Shortening "Kubernetes: 3 clusters" to its own name drops a number without changing evidence.
+    const shortened = field.label === 'Skills' && field.text.toLowerCase().startsWith(text.toLowerCase())
+    if (seen.has(index) || (!shortened && numbers(text) !== numbers(field.text)) ||
       (/[\r\n]/.test(text) && field.label !== 'Professional summary' && field.label !== 'Other' && !field.label.endsWith('(one per line)'))) {
       throw new Error('AI returned conflicting edits or changed numerical evidence. No changes applied.')
     }

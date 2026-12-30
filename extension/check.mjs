@@ -80,7 +80,8 @@ try {
   const personal = { firstName: 'Pat', lastName: 'Lee', email: 'pat@example.org', phone: '(206) 555-0100',
     city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example',
     street: '100 Main St', county: 'King', phoneCode: '+1', postalCode: '98101', suffix: 'Jr.',
-    residency: 'U.S. Citizen', age18: 'Yes', authorized: 'Yes', sponsorship: 'No' }
+    residency: 'U.S. Citizen', age18: 'Yes', authorized: 'Yes', sponsorship: 'No',
+    preferredName: 'Patty', school: 'Example University', major: 'Computer Science', degree: "Master's Degree" }
   async function pasteProfile(value) {
     await page.locator('#paste-profile').evaluate((input, value) => {
       const clipboardData = new DataTransfer()
@@ -92,6 +93,7 @@ try {
   assert.equal(await page.inputValue('[name=firstName]'), '')
   await pasteProfile(personal)
   assert.equal(await page.inputValue('[name=location]'), personal.city)
+  assert.equal(await page.inputValue('[name=name]'), 'Pat Lee Jr.')
   assert.equal(await page.inputValue('[name=gender]'), 'Non-binary')
   for (const [key, value] of Object.entries(personal)) {
     if (key !== 'city') assert.equal(await page.inputValue(`[name=${key}]`), value)
@@ -183,7 +185,10 @@ try {
   const link = page.locator('a[href="https://awiser.one"]')
   assert.equal(await link.textContent(), 'Use the Full Functional Software BestMe to Find the Best Job Today!')
   assert.equal(await link.locator('strong').textContent(), 'Best Job Today')
-  assert.equal(await link.evaluate(el => getComputedStyle(el).fontSize), '16px')
+  const styles = await page.addStyleTag({ path: file('style.css') })
+  assert.equal(await link.evaluate(el => getComputedStyle(el).fontSize), '17px')
+  assert.equal(await link.locator('strong').evaluate(el => getComputedStyle(el).fontWeight), '800')
+  await styles.evaluate(node => node.remove())
   assert.equal(await page.textContent('[data-label=export]'), '保存职位以导入 BestMe')
   assert.equal(await page.inputValue('#title'), 'Engineer')
   await checkCopy(greenhouse)

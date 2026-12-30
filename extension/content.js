@@ -32,6 +32,10 @@ async function applicationDocument(tabId, url, src) {
 async function fillApplication(expectedUrl, fields, answers, advance = false, messages, remembered) {
   if (location.href !== expectedUrl || location.protocol !== 'https:') return null
   const automatic = !!remembered
+  // Many forms ask only for a full name. Compose it from the saved legal name.
+  if (!answers.name && answers.firstName && answers.lastName) {
+    answers = { ...answers, name: [answers.firstName, answers.lastName, answers.suffix].filter(Boolean).join(' ') }
+  }
   if (automatic && globalThis.bestMeFlow) return 0
   if (!automatic) globalThis.bestMeFlow?.()
   const touched = remembered || new WeakSet()
@@ -68,6 +72,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
   const groupSelector = 'fieldset, [role=radiogroup], [role=group], .application-question, [data-automation-id^="formField-"]'
   const labelled = node => node?.getAttribute('aria-labelledby')?.split(/\s+/)
     .map(id => labelText(document.getElementById(id))).filter(Boolean).join(' ')
+  const dropdowns = new Set(['school', 'degree', 'major', 'location', 'state', 'suffix', 'residency', 'age18', 'gender', 'veteran', 'authorized', 'sponsorship'])
   const binary = {
     authorized: {
       Yes: ['i am authorized to work in the united states', 'i am legally authorized to work in the united states'],
@@ -83,9 +88,35 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     }
   }
 
+  const flat = text => normalize(text).replace(/['\u2018\u2019.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const degrees = {
+    'High School': ['high school diploma', 'high school diploma or ged', 'high school diploma or equivalent', 'high school or equivalent'],
+    "Associate's Degree": ['associates', 'associate', 'associate degree'],
+    "Bachelor's Degree": ['bachelors', 'bachelor', 'bachelor degree'],
+    "Master's Degree": ['masters', 'master', 'master degree'],
+    'Master of Business Administration (M.B.A.)': ['master of business administration', 'mba'],
+    'Juris Doctor (J.D.)': ['juris doctor', 'jd'],
+    'Doctor of Medicine (M.D.)': ['doctor of medicine', 'md'],
+    'Doctor of Philosophy (Ph.D.)': ['doctor of philosophy', 'phd', 'doctorate', 'doctorate degree', 'doctoral degree']
+  }
+  const declined = ['decline to self identify', 'i decline to self identify', 'decline to answer', 'i dont wish to answer',
+    'i do not wish to answer', 'i dont want to answer', 'i do not want to answer', 'prefer not to say', 'i prefer not to say',
+    'prefer not to answer', 'i prefer not to answer']
+  const protectedVeteran = /^i identify as one or more of the classifications of (a )?protected veterans?( listed (above|below))?$/
+
   function matchesAnswer(key, answer, text) {
     const value = normalize(text)
     if (value === normalize(answer)) return true
+    if (['school', 'major', 'degree'].includes(key)) {
+      const name = flat(text).replace(/^the /, '')
+      return !!name && (name === flat(answer).replace(/^the /, '') || (key === 'degree' && !!degrees[answer]?.includes(name)))
+    }
+    if (key === 'location') {
+      const [city, region] = text.split(',').map(flat)
+      return !!answers.state && city === flat(answer) && region === flat(answers.state)
+    }
+    if (['gender', 'veteran'].includes(key) && answer === 'I decline to answer') return declined.includes(flat(text))
+    if (key === 'veteran' && answer === 'I am a protected veteran') return protectedVeteran.test(flat(text))
     if (key === 'suffix') return value.replace(/\.$/, '') === normalize(answer).replace(/\.$/, '')
     if (key === 'phoneCode') return value.match(/(?:^|\s)\((\+\d+)\)$/)?.[1] === answer
     if (key === 'residency') return canonical(text) === canonical(answer)
@@ -135,7 +166,8 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
         control.matches(':disabled, [readonly], [multiple], [list]') ||
         control.closest('[hidden], [inert], [aria-hidden=true], [aria-disabled=true]') ||
         !control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false
-    const rect = control.getBoundingClientRect()
+    // Searchable dropdowns keep a narrow input inside the visible control.
+    const rect = (control.matches('[role=combobox]') && control.closest('[class*=control]') || control).getBoundingClientRect()
     if (rect.width < 4 || rect.height < 4 || rect.right <= 0 || rect.left >= innerWidth ||
         rect.bottom + scrollY <= 0 || getComputedStyle(control).clipPath !== 'none') return false
     return !/password|passcode|secret|token|otp|one-time|username|cc-|captcha|honeypot|signature|attest|consent/i
@@ -197,6 +229,60 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
       break
     }
     if (button.getAttribute('aria-expanded') === 'true') button.click()
+  }
+
+  // Searchable dropdowns (React Select and similar), used by Greenhouse for School and Degree.
+  // The page has no focus while the popup is open, so send the focus events it would normally receive.
+  async function chooseCombobox(input, key, answer) {
+    const box = input.closest('[class*=control]') || input.parentElement
+    if (input.getAttribute('aria-expanded') === 'true' || !placeholder(box.innerText)) return
+    if (automatic && globalThis.bestMeChoosing) return
+    for (let i = 0; globalThis.bestMeChoosing && i < 60; i++) await wait(100)
+    if (globalThis.bestMeChoosing || !active() || !input.isConnected) return
+    globalThis.bestMeChoosing = true
+    touched.add(input)
+    const type = value => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    const focus = (...types) => types.forEach(name => input.dispatchEvent(new FocusEvent(name, { bubbles: name.startsWith('focus') && name !== 'focus' })))
+    const search = ['school', 'major', 'location', 'state'].includes(key)
+    let chosen = false
+    try {
+      focus('focus', 'focusin')
+      await wait(50)
+      // Some versions open on mousedown, Greenhouse on the completed click.
+      for (const name of ['mousedown', 'mouseup', 'click']) {
+        if (name === 'click' && input.getAttribute('aria-expanded') === 'true') break
+        box.dispatchEvent(new MouseEvent(name, { bubbles: true, cancelable: true, button: 0 }))
+        await wait(20)
+      }
+      if (search) type(key === 'location' && answers.state ? `${answer}, ${answers.state}` : answer)
+      // Search results load from the site. A short fixed list settles sooner.
+      for (let i = 0; i < 50 && !chosen; i++) {
+        await wait(100)
+        if (!active() || !input.isConnected) return
+        const list = document.getElementById(input.getAttribute('aria-controls') || input.getAttribute('aria-owns') || '')
+        if (!list?.matches('[role=listbox]')) {
+          if (i > 15 && input.getAttribute('aria-expanded') !== 'true') break
+          continue
+        }
+        const matches = [...list.querySelectorAll('[role=option]:not([aria-disabled=true])')]
+          .filter(option => matchesAnswer(key, answer, option.innerText))
+        // Location services can list the same place twice; different labels are ambiguous.
+        if (new Set(matches.map(option => normalize(option.innerText))).size > 1) break
+        if (matches.length) {
+          matches[0].click()
+          chosen = true
+          await wait(100)
+          if (!placeholder(box.innerText) || input.value) count++
+        }
+      }
+    } finally {
+      if (!chosen && input.isConnected && input.value) type('')
+      focus('blur', 'focusout')
+      globalThis.bestMeChoosing = false
+    }
   }
 
   function applications() {
@@ -263,7 +349,10 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
         fillRadio(control, form, key, answer)
         continue
       }
-      if (!select && control.matches('[role=combobox], [aria-autocomplete], [aria-haspopup]')) continue
+      if (!select && control.matches('[role=combobox], [aria-autocomplete], [aria-haspopup]')) {
+        if (control.matches('[role=combobox]') && dropdowns.has(key)) await chooseCombobox(control, key, answer)
+        continue
+      }
       let value = answer
       if (select) {
         const matches = [...control.options].filter(option =>
@@ -276,7 +365,8 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
       const prototype = select ? HTMLSelectElement.prototype : HTMLInputElement.prototype
       Object.getOwnPropertyDescriptor(prototype, 'value').set.call(control, value)
       for (const type of ['input', 'change']) control.dispatchEvent(new Event(type, { bubbles: true }))
-      if (control.value === value) count++
+      // Phone inputs often reformat the number as soon as it is entered.
+      if (control.value === value || (key === 'phone' && control.value.replace(/\D/g, '').endsWith(value.replace(/\D/g, '')))) count++
     }
   }
   if (!advance) {

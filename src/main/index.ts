@@ -192,6 +192,7 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
     return store.saveResume(value.resume, value.resumeId)
   })
   handle('importResume', () => importResume())
+  handle('analyzeImport', text => workflow.analyzeImport(z.string().trim().min(1).max(80_000).parse(text)))
   handle('previewResume', input => resumePdf(resumeSchema.parse(input), prefs.get().paperSize, true))
   handle('exportResume', input => exportResume(resumeSchema.parse(input), prefs.get().paperSize))
   handle('exportWord', input => exportWord(resumeSchema.parse(input), prefs.get().paperSize))

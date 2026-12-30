@@ -36,6 +36,7 @@
 .resume-screen .resume-field.preview-template select { width: auto; }
 .resume-screen .resume-review summary { font-size: calc(1rem - 1px); font-weight: 700; }
 .resume-screen p.import-notice { font-size: calc(1rem - 2px); }
+.ai-import { align-self: center; font-weight: 400; }
 .template-scroll { overflow-y: scroll; overscroll-behavior: contain; padding: 5px 10px; scrollbar-color: #809989 transparent; }
 .template-scroll button.template-card {
   width: 100%;

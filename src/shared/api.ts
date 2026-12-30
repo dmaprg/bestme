@@ -4,6 +4,7 @@ import type { MatchResult } from '../core/matching'
 import type { ResumeReview } from '../main/ai/review'
 import type { PdfTemplate, Resume, ResumeVersion } from '../core/resume'
 import type { Revision, RevisionChange } from '../core/resumeRevision'
+import type { ImportAnalysis } from '../core/resumeImport'
 import type { AiStatus, SavedSearch, SearchInput, Settings, SettingsInput } from '../core/settings'
 import type { ArchiveEntry } from '../main/database'
 import type { BraveSearchStatus } from '../main/preferences'
@@ -37,6 +38,7 @@ export interface BestMeApi {
   savePdfTemplate(template: PdfTemplate): Promise<PdfTemplate[]>
   saveResume(input: { resumeId?: string; resume: Resume }): Promise<ResumeVersion>
   importResume(): Promise<Resume | null>
+  analyzeImport(text: string): Promise<ImportAnalysis>
   exportResume(resume: Resume): Promise<boolean>
   previewResume(resume: Resume): Promise<Uint8Array>
   exportWord(resume: Resume): Promise<boolean>
@@ -69,7 +71,7 @@ export interface BestMeApi {
 
 export const methods = [
   'getSettings', 'saveSettings', 'copyProfile', 'readJobClipboard', 'checkAi', 'openCopilotLogin', 'checkBraveSearch',
-  'listResumes', 'saveResume', 'importResume', 'previewResume', 'exportResume', 'exportWord', 'renameResumeVersion', 'deleteResumeVersion',
+  'listResumes', 'saveResume', 'importResume', 'analyzeImport', 'previewResume', 'exportResume', 'exportWord', 'renameResumeVersion', 'deleteResumeVersion',
   'listPdfTemplates', 'importPdfTemplate', 'savePdfTemplate', 'listPhotos', 'savePhotos',
   'draftMatch', 'saveMatch', 'matchHistory', 'openMatch', 'deleteMatches',
   'suggestResume', 'reviseResume', 'suggestSkills', 'importJob', 'verifyPosting', 'match', 'findLearning', 'listSources', 'saveSources', 'listSearches',

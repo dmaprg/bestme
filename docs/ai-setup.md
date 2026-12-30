@@ -53,6 +53,12 @@ photo, contact fields, employer or school fields. Choose optimization goals in
 **Settings → Resume Elements**. Check the proposed text against the original;
 applying selected changes updates the draft, not a saved version.
 
+**AI-assisted import** (checkbox next to the import buttons, on by default) uses
+the same manual permission. It sends the resume text with email, phone and links
+replaced by placeholders. The name is replaced too when it matches the email or
+LinkedIn address; otherwise it is included so the AI can identify it. The reply
+must quote the resume and use valid line numbers, or BestMe keeps the local result.
+
 Manual matching includes an AI review. **Settings → Match analysis language**
 controls the feedback and follow-up questions independently of the interface.
 It defaults to the interface language until saved. Existing history is not translated.

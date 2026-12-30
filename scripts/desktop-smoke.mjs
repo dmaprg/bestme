@@ -31,6 +31,14 @@ const server = createServer(async (req, res) => {
     assert(field)
     response = { changes: [{ index: field.index, text: 'Writing software.' }] }
   }
+  if (input.lines) {
+    const text = input.lines.join('\n')
+    assert(!/555-0123|Jane\.Ma|JaneMa|JANE MA/.test(text), 'Import analysis must hide contact details.')
+    assert.match(text, /L1: \[NAME\]/)
+    response = { name: '', title: 'Build Engineer', location: 'Seattle WA', summary: [], skills: ['Python'], education: [], other: [],
+      experience: [{ role: 'Engineer - DevOps', company: text.includes('Baxter') ? 'Baxter' : 'Invented', location: 'Bellevue, WA',
+        startDate: 'Aug 2023', endDate: 'Present', highlights: [[6, 7]] }] }
+  }
   if (input.title === 'Platform Engineer' && !input.evidence) response = { skills: ['Python', 'PostgreSQL', 'Jenkins', 'python'] }
   if (input.title === 'Platform Engineer' && input.evidence) response = { summary: 'Seeking a platform engineering role.' }
   if (input.confirmations) {
@@ -408,6 +416,23 @@ try {
   assert.equal(imported.education[0]?.major, 'Computer Science', JSON.stringify(imported.education))
   assert.equal(imported.education[0]?.location, 'Seattle, WA')
   assert.match(imported.other, /Built monitoring tools\./)
+  const pasted = 'JANE MA\nBuild Engineer\nSeattle WA | (206) 555-0123 | Jane.Ma@example.org | www.linkedin.com/in/JaneMa\nExperience\n' +
+    'Engineer - DevOps | Baxter Bellevue, WA | Aug 2023 - Present\nBuilt tools\nFor teams.\nSkills\nPython'
+  for (const text of [pasted, pasted.replace('Baxter', 'Acme')]) {
+    const accept = dialog => void dialog.accept()
+    page.on('dialog', accept)
+    await page.getByRole('button', { name: 'Paste resume text' }).click()
+    await page.getByLabel('Plain text to import').fill(text)
+    await page.getByRole('button', { name: 'Start new draft from text' }).click()
+    await page.getByText(text === pasted ? /Fields checked by AI/ : /local rules were applied.*not in the resume/).waitFor({ timeout: 5000 })
+    page.off('dialog', accept)
+    assert.equal(await page.getByLabel('Full name').inputValue(), 'JANE MA')
+    assert.equal(await page.locator('.resume-editor').getByLabel('Location').inputValue(), 'Seattle WA')
+    await page.locator('.resume-steps').getByRole('button', { name: /Experience/ }).click()
+    assert.equal(await page.locator('.resume-editor').getByLabel('Company').inputValue(), text === pasted ? 'Baxter' : 'Acme')
+    if (text === pasted) assert.equal(await page.locator('.resume-editor').getByLabel('Highlights').inputValue(), 'Built tools For teams.')
+    await page.locator('.resume-steps').getByRole('button', { name: /Profile/ }).click()
+  }
   const beforeTitle = await page.getByLabel('Resume title or headline').inputValue()
   await page.getByRole('button', { name: 'Import PDF template' }).click()
   const naming = page.getByRole('dialog', { name: 'Template name' })
@@ -614,11 +639,13 @@ try {
     }
   }
   const personalProfile = { firstName: 'Pat', lastName: 'Lee', email: 'pat@example.org', phone: '(360) 555-0100', phoneCode: '+1',
-    city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example' }
-  for (const [key, label] of Object.entries({ firstName: 'First name', lastName: 'Last name', email: 'Email', phone: 'Phone',
+    city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example',
+    preferredName: 'Patty', school: 'Example University', major: 'Computer Science', degree: "Bachelor's Degree" }
+  for (const [key, label] of Object.entries({ firstName: 'Legal first name', lastName: 'Legal last name', preferredName: 'Preferred first name', school: 'School', major: 'Major', email: 'Email', phone: 'Phone',
     city: 'City', state: 'State / Province', linkedin: 'LinkedIn profile URL' })) {
     await page.getByLabel(label, { exact: true }).fill(key === 'phone' ? '3605550100' : personalProfile[key])
   }
+  await page.getByRole('combobox', { name: 'Degree' }).selectOption(personalProfile.degree)
   await page.getByRole('button', { name: 'Copy profile for extension' }).click()
   const copiedProfile = await desktop.evaluate(({ clipboard }) => clipboard.readText())
   assert(copiedProfile.startsWith('BestMe-Profile: '))
@@ -650,7 +677,7 @@ try {
     const gaps = bounds.slice(1).map((rect, i) => rect.left - bounds[i].right)
     return { width: panel.clientWidth, rows: rows.size, widths, spare, lines, sponsorship: line.getClientRects().length, gap, gaps, copyOffset }
   })
-  assert(layout.rows <= (layout.width >= 970 ? 3 : 4), JSON.stringify(layout))
+  assert(layout.rows <= (layout.width >= 970 ? 4 : 5), JSON.stringify(layout))
   assert(layout.spare.every(px => px >= 0), JSON.stringify(layout))
   assert.equal(layout.lines, 1, JSON.stringify(layout))
   assert.equal(layout.sponsorship, 1, JSON.stringify(layout))
@@ -669,16 +696,16 @@ try {
   const leaveSettings = page.getByRole('button', { name: 'Market insights', exact: true })
   await leaveSettings.click()
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
-  assert.equal(await page.getByLabel('First name').inputValue(), 'Pat')
+  assert.equal(await page.getByLabel('Legal first name').inputValue(), 'Pat')
   await leaveSettings.click()
   await page.getByRole('dialog').getByRole('button', { name: 'Save settings' }).click()
   await page.getByRole('heading', { name: 'Market insights', level: 1 }).waitFor()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByLabel('First name').fill('Discarded')
+  await page.getByLabel('Legal first name').fill('Discarded')
   await leaveSettings.click()
   await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  assert.equal(await page.getByLabel('First name').inputValue(), 'Pat')
+  assert.equal(await page.getByLabel('Legal first name').inputValue(), 'Pat')
   assert.equal(await page.evaluate(() => window.aiRefreshes), 0)
   const provider = page.getByLabel('Active provider')
   await provider.selectOption('copilot')

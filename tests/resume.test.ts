@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { emptyResume, galleryTemplates, parseResumeText, previewField, previewLink, renderResumeHtml, renderResumePreview, resumeSchema, resumeTemplates, usesPortrait, withProfile } from '../src/core/resume'
 import { parseRevision, revisionFields, type Revision } from '../src/core/resumeRevision'
+import { applyImport, maskedLines } from '../src/core/resumeImport'
 
 it('imports a headline and leading relocation field with a full US number and the document LinkedIn URL', () => {
   const title = 'DevOps/SRE/Build & Release/SCM Engineer | Automation, Dev Tooling & Distributed Systems Architect'
@@ -21,6 +22,83 @@ it('separates wrapped or flattened technical highlights and location columns fro
     .toMatchObject({ company: 'Example, LLC', location: 'Seattle, Washington, USA' })
 })
 
+it('does not mistake a surname that is also a state code for the location', () => {
+  const title = 'DevOps/SRE/Build & Release/SCM Engineer | Automation, Dev Tooling & Distributed Systems Architect'
+  const contact = 'Seattle WA (Open to relocation) | Phone: (206) 555-0123 | Email: Jane.Ma@example.org | LinkedIn: www.linkedin.com/in/JaneMa'
+  const expected = { name: 'JANE MA', title, location: 'Seattle WA (Open to relocation)', summary: 'Builds automation.' }
+  for (const header of [['JANE MA', title, contact], [title, contact, 'JANE MA']]) {
+    expect(parseResumeText([...header, 'Professional Summary: Builds automation.'].join('\n'))).toMatchObject(expected)
+  }
+  const unrelated = contact.replace('Jane.Ma', 'me').replace('JaneMa', 'x1')
+  expect(parseResumeText(`JANE MA\n${unrelated}`)).toMatchObject({ name: 'JANE MA', location: expected.location })
+})
+
+it('keeps dashes in titles, splits an unpunctuated city, and leaves wrapped prose with the previous job', () => {
+  const resume = parseResumeText(`Work Experience
+Senior Software Engineer - DevOps | Baxter Bellevue, WA | Aug 2023 – Present
+Team Mentoring: Led the architectural evolution of the CI/CD Automation platform; mentored engineers on Design,
+Implementation and Tech details.
+Senior Software Release Engineer / Configuration Manager | Acxiom | Nantong | Nov 2010 - Oct 2015
+• Released software.
+Acme Corp
+Build Engineer Sept. 2008 - 10/2010
+• Built tools.`)
+  expect(resume.experience).toEqual([
+    { role: 'Senior Software Engineer - DevOps', company: 'Baxter', location: 'Bellevue, WA', startDate: 'Aug 2023', endDate: 'Present',
+      highlights: ['Team Mentoring: Led the architectural evolution of the CI/CD Automation platform; mentored engineers on Design, Implementation and Tech details.'] },
+    { role: 'Senior Software Release Engineer / Configuration Manager', company: 'Acxiom', location: 'Nantong',
+      startDate: 'Nov 2010', endDate: 'Oct 2015', highlights: ['Released software.'] },
+    { role: 'Build Engineer', company: 'Acme Corp', location: '', startDate: 'Sept. 2008', endDate: '10/2010', highlights: ['Built tools.'] }
+  ])
+  const heading = (text: string) => parseResumeText(`Experience\n${text}\n2020 – 2021\n• Built tools.`).experience[0]
+  expect(heading('Engineer | Acme San Diego, CA')).toMatchObject({ company: 'Acme', location: 'San Diego, CA' })
+  expect(heading('Engineer | Acme Seattle, WA, USA')).toMatchObject({ company: 'Acme', location: 'Seattle, WA, USA' })
+  expect(heading('Acme | Data Analyst | Austin, TX')).toMatchObject({ role: 'Data Analyst', company: 'Acme', location: 'Austin, TX' })
+})
+
+it('separates DOCX paragraphs into jobs even though every line is followed by a blank', () => {
+  const resume = parseResumeText(['Experience', 'Acme', 'Engineer', '2020 – 2022', 'Built tools for teams.',
+    'Example', 'Developer', '2018 – 2019', 'Wrote tests.'].join('\n\n'))
+  expect(resume.experience.map(({ highlights }) => highlights)).toEqual([['Built tools for teams.'], ['Wrote tests.']])
+})
+
+it('keeps skill names without their descriptions and expands labelled skill lists', () => {
+  const { skills } = parseResumeText(`Technical Skills
+Agile Development Adaptive: Well-trained and good practices. Knowing the core of it.
+Monitoring: Monitor anything deeply and freely
+Languages: Python, Go, SQL.
+AWS (EC2, S3, EKS), Node.js`)
+  expect(skills).toEqual(['Agile Development Adaptive', 'Monitoring', 'Python', 'Go', 'SQL', 'AWS (EC2, S3, EKS)', 'Node.js'])
+})
+
+it('masks contact details for AI import and accepts only text and line ranges from the resume', () => {
+  const source = `JANE MA
+Build Engineer
+Seattle WA | (206) 555-0123 | Jane.Ma@example.org | www.linkedin.com/in/JaneMa
+Experience
+Engineer - DevOps | Baxter Bellevue, WA | Aug 2023 – Present
+• Built tools
+for teams.
+Awards
+Innovation award for the internal release platform`
+  const lines = maskedLines(source)
+  expect(lines[0]).toBe('L1: [NAME]')
+  expect(lines[2]).toBe('L3: Seattle WA | [PHONE] | [EMAIL] | [LINK]')
+  expect(maskedLines('SAM LEE\nwriter@example.org')[0]).toBe('L1: SAM LEE')
+  const job = { role: 'Engineer - DevOps', company: 'Baxter', location: 'Bellevue WA', startDate: 'Aug 2023', endDate: 'Present', highlights: [[6, 7]] }
+  const output = { name: '', title: 'Build Engineer', location: 'Seattle WA', summary: [], skills: [], experience: [job], education: [], other: [] }
+  const { resume, unassigned } = applyImport(source, output)
+  expect(resume).toMatchObject({ name: 'JANE MA', phone: '(206) 555-0123', email: 'Jane.Ma@example.org', linkedin: 'www.linkedin.com/in/JaneMa',
+    experience: [{ ...job, highlights: ['Built tools for teams.'] }], sourceText: source })
+  expect(unassigned).toBe(1)
+  expect(applyImport(source, { ...output, other: [[8, 8], [9, 9]] })).toMatchObject({ unassigned: 0,
+    resume: { other: 'Awards\nInnovation award for the internal release platform' } })
+  for (const invalid of [
+    { ...output, experience: [{ ...job, company: 'Baxter International' }] }, { ...output, experience: [] },
+    { ...output, other: [[7, 8]] }, { ...output, other: [[9, 12]] }, { ...output, skills: ['[NAME]x'] }
+  ]) expect(() => applyImport(source, invalid)).toThrow()
+})
+
 it('keeps AI revisions scoped to prose and to the correct employment entry', () => {
   const job = { role: '', startDate: '', endDate: '', location: '', company: 'Private', highlights: ['Built', 'tools'] }
   const resume = { ...emptyResume(), email: 'private@example.org', sourceText: 'Private', experience: [job, { ...job }] }
@@ -36,6 +114,8 @@ it('rejects unsupported changes to metrics, indices and repeated edit targets', 
   ] }
   const valid = { index: 0, text: 'Managed 3 teams.' }
   expect(parseRevision(request, { changes: [valid] })).toEqual([valid])
+  const wordy: Revision = { ...request, fields: [{ label: 'Skills', text: 'Kubernetes: ran 3 clusters' }] }
+  expect(parseRevision(wordy, { changes: [{ index: 0, text: 'Kubernetes' }] })).toHaveLength(1)
   for (const changes of [[valid, valid], [{ index: 2, text: 'Other' }], [{ index: 0, text: 'Managed 30 teams' }]]) {
     expect(() => parseRevision(request, { changes })).toThrow()
   }

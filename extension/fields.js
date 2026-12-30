@@ -1,8 +1,9 @@
-// Only exact, known application questions are eligible. No value is derived from another.
+// Only exact, known application questions are eligible. Only the full name is composed, from the saved legal name.
 // Automatic scripts may be injected again when enabling on already open tabs.
 var fields = {
-  firstName: ['First name', '名', 'Given name', 'Legal first name', 'First name (legal)', 'Given name(s)'],
-  lastName: ['Last name', '姓', 'Family name', 'Surname', 'Legal last name'],
+  firstName: ['Legal first name', '法定名', 'First name', '名', 'Given name', 'First name (legal)', 'Given name(s)'],
+  lastName: ['Legal last name', '法定姓', 'Last name', '姓', 'Family name', 'Surname', 'Last name (legal)', 'Family name(s)'],
+  preferredName: ['Preferred first name', '常用名', 'Preferred name', 'Preferred given name', 'First name (preferred)'],
   name: ['Full name', '姓名', 'Name'],
   email: ['Email', '电子邮箱', 'Email address', '邮箱'],
   phone: ['Phone', '电话', 'Phone number', 'Mobile phone', 'Mobile phone number', '手机号码'],
@@ -16,6 +17,9 @@ var fields = {
   linkedin: ['LinkedIn URL', '领英链接', 'LinkedIn profile', 'LinkedIn profile URL', 'LinkedIn'],
   github: ['GitHub URL', 'GitHub 链接', 'GitHub profile', 'GitHub'],
   website: ['Website', '个人网站', 'Portfolio URL', 'Personal website', 'Other website'],
+  school: ['School', '学校', 'School name', 'University', 'College or university', 'School or university', 'College/University', 'University name', 'Institution'],
+  degree: ['Degree', '学位', 'Degree type', 'Degree level', 'Highest degree', 'Highest degree obtained', 'Highest level of education', 'Highest level of education completed', 'Education level'],
+  major: ['Major / Discipline', '专业', 'Major', 'Discipline', 'Field of study', 'Area of study'],
   suffix: ['Name suffix', '姓名后缀', 'Suffix', 'Legal name suffix'],
   residency: ['U.S. residency status', '美国居留身份', 'Residency status', 'US residency status', 'Citizenship status', 'U.S. citizenship status'],
   age18: ['Are you at least 18 years old', '您是否已满18岁', 'Are you 18 years of age or older',
@@ -37,6 +41,8 @@ var fields = {
 
 var yesNo = ['Yes', 'No']
 var answerChoices = {
+  degree: ['High School', "Associate's Degree", "Bachelor's Degree", "Master's Degree", 'Master of Business Administration (M.B.A.)',
+    'Juris Doctor (J.D.)', 'Doctor of Medicine (M.D.)', 'Doctor of Philosophy (Ph.D.)', "Engineer's Degree", 'Other'],
   suffix: ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'],
   residency: ['U.S. Citizen', 'Permanent Resident', 'Other'],
   age18: yesNo,

@@ -9,6 +9,7 @@ import { ResumePreview } from './ResumePreview'
 import { mergeSkills, Skills } from './Skills'
 import { languages, useLanguage } from '../../i18n'
 import { revisionFields, type Revision, type RevisionChange } from '../../../../core/resumeRevision'
+import type { ImportAnalysis } from '../../../../core/resumeImport'
 
 type ResumeApi = {
   listPhotos(): Promise<string[]>
@@ -18,6 +19,7 @@ type ResumeApi = {
   savePdfTemplate(template: PdfTemplate): Promise<PdfTemplate[]>
   saveResume(input: { resumeId?: string; resume: Resume }): Promise<ResumeVersion>
   importResume(): Promise<Resume | null>
+  analyzeImport(text: string): Promise<ImportAnalysis>
   exportResume(resume: Resume): Promise<boolean>
   previewResume(resume: Resume): Promise<Uint8Array>
   exportWord(resume: Resume): Promise<boolean>
@@ -31,8 +33,11 @@ type ResumeApi = {
 
 const steps = ['Profile', 'Experience', 'Education', 'Preview'] as const
 type Step = typeof steps[number]
-type Feedback = { message: string; error?: boolean }
+type Feedback = { message: string; detail?: string; imported?: boolean; error?: boolean }
 const importedNotice = 'File imported. Review the fields and check the extracted text for anything that did not map.'
+const aiImportKey = 'bestme.aiImport'
+const remoteMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
+  .replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '')
 const grammarLabel = 'AI Grammar Check & Repair'
 
 const blankExperience = (): Resume['experience'][number] => ({
@@ -147,6 +152,9 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
   const [showPaste, setShowPaste] = useState(false)
   const [pastedText, setPastedText] = useState('')
   const [suggestion, setSuggestion] = useState('')
+  const [aiImport, setAiImport] = useState(() => {
+    try { return window.localStorage.getItem(aiImportKey) !== 'off' } catch { return true }
+  })
   const [review, setReview] = useState<{
     draft: Resume; request: Revision; changes: RevisionChange[]
   }>()
@@ -217,7 +225,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
     try {
       await operation()
     } catch (error) {
-      setFeedback({ message: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': Error: /, '') : `Could not ${label.toLowerCase()}.`, error: true })
+      setFeedback({ message: error instanceof Error ? remoteMessage(error) : `Could not ${label.toLowerCase()}.`, error: true })
     } finally {
       setBusy(undefined)
     }
@@ -240,20 +248,40 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
       }
       if (!imported || !canReplaceDraft()) return
       replaceDraft(imported)
-      if (imported.sourceText) {
-        setFeedback({ message: importedNotice })
-      } else {
+      if (imported.sourceText) await analyzeDraft(imported.sourceText)
+      else {
         setShowPaste(true)
         setFeedback({ message: 'No selectable text was found. Paste text from OCR or enter the resume manually.' })
       }
     })
   }
 
+  // The local result is already on screen, so a failed or declined analysis never blocks the import.
+  async function analyzeDraft(source: string) {
+    if (!aiImport) {
+      setFeedback({ message: importedNotice, imported: true })
+      return
+    }
+    setBusy('AI is checking the imported fields')
+    try {
+      const { resume, unassigned } = await api.analyzeImport(source)
+      setDraft(resume)
+      setFeedback({ message: importedNotice, imported: true,
+        detail: `${t('Fields checked by AI.')}${unassigned ? ` ${t('Lines not assigned to a field')}: ${unassigned}.` : ''}` })
+    } catch (error) {
+      setFeedback({ message: importedNotice, imported: true,
+        detail: `${t('AI check not used; local rules were applied.')} ${t(remoteMessage(error))}` })
+    }
+  }
+
   function importText() {
     if (!pastedText.trim() || !canReplaceDraft()) return
-    replaceDraft(parseResumeText(pastedText))
-    setPastedText('')
-    setFeedback({ message: 'Text mapped to a new draft. Review each section before saving.' })
+    const resume = parseResumeText(pastedText)
+    void runAction('Import resume', async () => {
+      replaceDraft(resume)
+      setPastedText('')
+      await analyzeDraft(resume.sourceText!)
+    })
   }
 
   async function saveVersion() {
@@ -418,6 +446,10 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
         <button type="button" disabled={disabled} onClick={() => { if (canReplaceDraft()) replaceDraft(emptyResume()) }}>{t('New resume')}</button>
         <button type="button" disabled={disabled} onClick={() => void importFile()}>{t('Import PDF or DOCX')}</button>
         <button type="button" disabled={disabled} aria-expanded={showPaste} onClick={() => setShowPaste(!showPaste)}>{t('Paste resume text')}</button>
+        <label className="check ai-import"><input type="checkbox" checked={aiImport} disabled={disabled} onChange={event => {
+          setAiImport(event.target.checked)
+          try { window.localStorage.setItem(aiImportKey, event.target.checked ? 'on' : 'off') } catch { /* Keep session preference. */ }
+        }} />{t('AI-assisted import (email, phone and links are hidden from AI)')}</label>
       </div>
       <label className="resume-field">
         <span>{t('Saved resume versions')}</span>
@@ -455,8 +487,8 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
         </label>
       </details>}
       {busy && <p role="status">{t(busy)}…</p>}
-      {feedback && <p className={feedback.message === importedNotice ? 'import-notice' : undefined}
-        role={feedback.error ? 'alert' : 'status'}>{t(feedback.message)}</p>}
+      {feedback && <p className={feedback.imported ? 'import-notice' : undefined}
+        role={feedback.error ? 'alert' : 'status'}>{t(feedback.message)} {feedback.detail}</p>}
     </section>
 
     <section className="panel stack" aria-label="Resume editor">

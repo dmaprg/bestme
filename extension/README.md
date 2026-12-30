@@ -1,6 +1,8 @@
 # BestMe · Chrome / Edge (Manifest V3)
 
-**1.3.4**：更新后请刷新所有招聘页面。在 Stripe 等招聘路径上，若只有一个可见的 Greenhouse 申请框，弹窗会显示两个域名。点击「填写当前页」时，可只授权该 Greenhouse 域名；填写后扩展会尝试撤销本次新增的授权。拒绝后也可点击域名链接，单独打开再填写。已同意自动填写并授权全部 HTTPS 网站时，扩展也会检查该申请框。Lever 的 Full name 需单独保存，不会用姓和名推断；地点建议、签名和提交仍需手动确认。
+**1.3.6**：可在 Greenhouse 等可搜索下拉框中选择 School、Degree、Discipline、Location (City)、Gender、Veteran status 等已保存的答案，手动和自动模式均支持。只选择与答案一致的唯一选项，找不到时留空。学校和城市会作为搜索词发送给该网站，与手动输入相同。未填写 Full name 时，用法定名、法定姓和后缀组合。新增 Preferred first name、School、Degree 和 Major；请更新 BestMe 桌面版，填写后重新复制个人资料并保存。
+
+**1.3.4**：更新后请刷新所有招聘页面。在 Stripe 等招聘路径上，若只有一个可见的 Greenhouse 申请框，弹窗会显示两个域名。点击「填写当前页」时，可只授权该 Greenhouse 域名；填写后扩展会尝试撤销本次新增的授权。拒绝后也可点击域名链接，单独打开再填写。已同意自动填写并授权全部 HTTPS 网站时，扩展也会检查该申请框。签名和提交仍需手动确认。
 
 **安装**：在 `chrome://extensions` 或 `edge://extensions` 开启开发者模式，选择“加载已解压的扩展程序”，选择本 `extension` 文件夹。无需构建。安装或更新后刷新已打开的职位页面。1.3.3 使用桌面版图标。弹窗和设置页共享语言选择：英语、中文、西班牙语、日语、阿拉伯语、法语、德语。
 
@@ -14,7 +16,7 @@
 
 **选文导出**：在下方列出的职位页选中表单外的职位描述（20–60,000 字符），打开扩展，核对或补充标题后点击「复制职位到剪贴板」。导出网址移除查询参数和片段；如职位编号在参数中，网址可能无法重新定位到原职位。
 
-**自动填写（1.3.3）**：默认关闭。升级保留答案，但不会把旧版 Greenhouse 和 Lever 授权自动扩展到其他网站。需在“申请表答案”勾选同意、保存并在浏览器中允许访问所有 HTTPS 网站。拒绝授权仍可点击填写。只在可识别的求职申请表中填写匹配的空白原生控件，包括 Greenhouse、Lever、Workday 和雇主官网；检查已打开页面和动态出现的字段。不会点击按钮或继续下一步。性别、退伍军人身份等均无默认值，不从姓名或简历推断。留空跳过。无法识别的控件、附件、声明、验证和最终提交均由用户操作。请逐项核对。
+**自动填写（1.3.3）**：默认关闭。升级保留答案，但不会把旧版 Greenhouse 和 Lever 授权自动扩展到其他网站。需在“申请表答案”勾选同意、保存并在浏览器中允许访问所有 HTTPS 网站。拒绝授权仍可点击填写。只在可识别的求职申请表中填写匹配的空白原生控件和可搜索下拉框，包括 Greenhouse、Lever、Workday 和雇主官网；检查已打开页面和动态出现的字段。不会点击按钮或继续下一步。性别、退伍军人身份等均无默认值，不从姓名或简历推断。留空跳过。无法识别的控件、附件、声明、验证和最终提交均由用户操作。请逐项核对。
 
 **隐私**：答案只保存在此浏览器的扩展本地存储，不同步，不额外加密。开启后所有受支持的雇主页面（含已打开页面）均可在提交前读取已填内容。取消勾选并保存可停用，或选择“删除答案”；均不会撤回已填入网站的内容。桌面应用和浏览器答案相互独立。
 
@@ -34,7 +36,9 @@
 
 **1.3.4**: On careers/apply paths such as Stripe, wait for the embedded form to load before opening BestMe. For one visible direct Greenhouse `/embed/job_app` frame with a numeric token, verify **both** origins and click **Fill current page**. If needed, approve access to that Greenhouse origin only. BestMe requests removal of this new grant after the fill; it does not enable automatic mode. If denied, open the linked frame separately and click Fill there. **Fill & continue** is unavailable for these embeds. Other frames still need to be opened separately.
 
-On Lever, save **Full name** separately from the imported first and last names. Check location suggestions manually; filling text does not confirm a selection. Signature fields and questions with different meanings (such as work authorization **for any employer** versus general authorization) are left for you. Review and submit yourself.
+**1.3.6** selects saved answers in searchable dropdowns such as Greenhouse School, Degree, Discipline, Location (City), Gender and Veteran status, in manual and automatic mode. Only one matching option is accepted; otherwise the field stays empty. School and city are sent to that site as search text, as if typed. When **Full name** is blank, it is composed from the legal first name, last name and suffix. Preferred first name, School, Degree and Major are new: update BestMe, fill them in Settings, then copy the profile again.
+
+On Lever, check location suggestions manually; filling text does not confirm a selection. Signature fields and questions with different meanings (such as work authorization **for any employer** versus general authorization) are left for you. Review and submit yourself.
 
 **1.3.2**：Lever 职位正文提取会排除申请按钮和独立的申请链接，保留正文中的普通链接文字。
 **1.3.2**: Lever extraction skips application controls and standalone Apply links while retaining ordinary link text in the description.
