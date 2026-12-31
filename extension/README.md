@@ -1,5 +1,9 @@
 # BestMe · Chrome / Edge (Manifest V3)
 
+**1.3.9**：支持没有名称的申请表，例如 Disney 等使用 Phenom 的招聘页，包括 State、Suffix 等非输入框下拉框。手动填写时，只要表单同时询问姓名和邮箱或电话即可识别。启用条款选项后，若“勾选以确认同意”的上方紧邻条款或隐私政策说明，也会勾选；涉及营销、短信或与第三方共享的选项仍由您处理。
+
+**1.3.9**: Unnamed application forms are recognized, such as Phenom career pages used by Disney, including State and Suffix dropdowns that are not inputs. A manual fill accepts any form that asks for a name plus an email or phone. With the terms option on, a "check the box to confirm your consent" checkbox directly below a terms or privacy statement is ticked too. Marketing, SMS and third-party sharing choices are still left to you.
+
 **1.3.8**：填写后，尚未保存答案的问题会直接显示在弹窗中，回答一次并点击「保存并填写」即可。新增种族和残疾状况。
 - 选择美国公民或永久居民时，用它回答留空的美国工作授权（是）和签证担保（否）。“为任何雇主工作”仅在已授权且不需要担保时填“是”；需要担保时留给您。是否西班牙裔由所选种族得出。
 - 手动填写时，未设置计划工作国家则按居住国家勾选。页面写明职位在美国时才直接使用美国答案；明确在其他国家时留空；未写明时按美国填写。凡属推定的，弹窗都会提示核对。自动模式不做这些推定。

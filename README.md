@@ -12,9 +12,9 @@ BestMe 是一个本机优先的桌面简历和求职工作台，覆盖美国和�
    - 单击右侧模板应用版式，双击放大预览，按 Esc 退出。到 **Settings → Resume Elements → Resume photo** 上传最多三张共用照片，选中一张后可点击 **Remove photo** 删除。在简历的 **4. Preview** 中单击缩略图直接切换照片，无需重排页面。带照片的模板在预览、PDF 和 Word 中使用所选照片，不会把示例照片写入简历。照片不发送给 AI。删除共用照片不会修改已保存的简历版本。
    - **Templates → Import PDF template** 从不超过 25 MB 的 PDF 首页文字层估算分栏、标题对齐和字号、字体类别及强调色。不是逐像素复制；扫描件需先做 OCR。默认名称为不含扩展名的文件名，可在保存前或放大预览后重命名。应用仅保存名称与版式参数，不存入原文或照片；卡片显示虚构履历，单击将版式用于当前简历。导出支持 PDF 和 Word。
    - 填写职位标题后，可用 **Suggest a summary draft** 和 **Suggest Skills** 生成摘要与常见技能。技能会合并去重，请删除不符合实际的建议。空格或 Enter 确认标签，Shift+空格输入词间空格，点击 × 删除。支持粘贴用逗号、分号或换行分隔的列表。
-   - 在 **Settings → Resume Elements → Paper size** 选择 Letter（默认）、A4、ISO B5、A5 或 Legal 并保存。**4. Preview** 按导出 PDF 的实际分页显示，拖动底部横条或聚焦后按上下键调整高度。双击已有文字编辑对应字段，点击外部或按 Ctrl+Enter 应用，Esc 取消。更改会同步到草稿并重新分页；新增条目仍在前三步操作，保存版本需点击保存。**Export PDF** 导出可选取文字的 PDF，**Export Word** 导出相同纸张尺寸的可编辑 DOCX；Word 的字体和分页可能不同。
+   - 在 **Settings → Resume Elements → Paper size** 选择 Letter（默认）、A4、ISO B5、A5 或 Legal，在 **Paper layout** 选择页边距并保存：Normal（默认，四边 25.4 mm）、Moderate、Compact（1.3.0 之前的边距）或 Narrow。两项同时用于预览、PDF 和 Word。**4. Preview** 按导出 PDF 的实际分页显示，拖动底部横条或聚焦后按上下键调整高度，点击 **Enlarge** 在大窗口中查看和编辑。双击已有文字编辑对应字段，点击外部或按 Ctrl+Enter 应用，Esc 取消。更改会同步到草稿并重新分页；新增条目仍在前三步操作，保存版本需点击保存。**Export PDF** 导出可选取文字的 PDF，**Export Word** 导出相同纸张尺寸的可编辑 DOCX；Word 的字体和分页可能不同。
    - 导入时会尝试合并摘要和经历条目中明显的句内断行，不自动改写事实。请在 **Review extracted text** 对照原文检查。
-   - 导入在本地提取简历里的地点、完整电话和 LinkedIn，不用设置中的个人资料替换。PDF 和 Word 的默认文件名包含姓名和简历标题，文件名中的非法字符会替换为 `_`。
+   - 导入在本地提取简历里的地点、完整电话和 LinkedIn，不用设置中的个人资料替换。PDF 和 Word 的默认文件名包含姓名、简历标题和模板名称，文件名中的非法字符会替换为 `_`。
    - 勾选 **AI-assisted import** 后，本地结果会再交给 AI 按含义核对字段分类（需已选择模型；云端服务需开启手动 AI 授权）。邮箱、电话和链接先替换为占位符；姓名能与邮箱或 LinkedIn 对应时也会隐藏，否则会随文本发送以便识别。AI 只返回原文片段和行号，出现原文没有的内容、重复分配或遗漏整个章节时，整份结果作废并保留本地结果。提示中的未归类行数请对照原文处理。技能只保留名称，说明文字仅留在 **Review extracted text** 中，不随版本保存。技能除来自 Skills／Tech Stack 段落外，还会加入正文和工作经历中实际提到的技术名称，请删除不想展示的项目。
    - 在匹配结果的 **Not evidenced** 下点击 **Improve with learning and practice** 打开 **Learn to Improve**。AI 按职位类型挑选可学习的技能，并把长句拆成可分别搜索的子技能；工作资格、地点、通勤等要求不列入。勾选后查找学习资源或真人培训。链接先由程序打开核实，再由 AI 评选，最多显示三条；未经评估的结果和自行搜索链接会单独注明。
    - 在 **Saved resume versions** 选择版本后可改名或删除。删除最后一个版本会移除这份已保存的简历，不删除导入来源文件。确认框会列出一同删除的关联搜索及待匹配任务；如需保留，请取消并先将搜索改为使用其他版本。
@@ -22,7 +22,7 @@ BestMe 是一个本机优先的桌面简历和求职工作台，覆盖美国和�
    - 启动时工作台随机显示一句中文鼓励语。选择 **File → About** 查看应用图标、当前版本和加粗的本次启动寄语。
 2. 在 **Settings** 选择或保存 AI 配置，测试连接后选择模型。支持本地 Ollama／OpenAI 兼容端点、自带密钥的 OpenAI 兼容／Anthropic API，以及具有 CLI 访问权限的 GitHub Copilot 账号。见 [AI 配置和 Copilot 登录](docs/ai-setup.md)。
    - **Settings → Profile** 可保存姓名、后缀、邮箱、电话和区号、地址、LinkedIn 和可选申请答案。点击 **Copy profile for extension**，到[扩展](extension/README.md)的 **Application answers** 粘贴、核对并保存。同时附上最新已保存简历中的当前公司、职位、学校、专业和最高学历。所填答案也会复制到系统剪贴板，不自动同步。打开 Workday 等雇主网站的 HTTPS 申请页，核对域名后点击 **Fill current page** 或 **Fill & continue**。后者仅尝试当前页面内明确的下一步，换页或暂停后需手动继续，最终由你核对并提交。
-3. 在 **Match a role** 输入企业官网的单条职位 URL，点击 **Import job**。程序自动选择公开招聘 API、结构化数据或 HTML 解析；符合条件的动态页面会尝试隔离渲染。LinkedIn、Indeed 和 Glassdoor 链接会在 BestMe 内置浏览器窗口中打开；其他网站导入失败时可点击 **Open in BestMe browser**。如需登录或人机验证，请自行完成，程序不会绕过；职位可读取后自动导入，也可点击 **Import this page**（可先选中正文）。登录状态仅保存在本机，可用 **Clear sign-in data** 清除。请遵守各网站的使用条款。检查职位名称和正文后选 **Evaluate match**。**Edit** 创建手动副本，不修改原职位。也可粘贴描述，或在[浏览器扩展](extension/README.md)中复制职位，在匹配页按 Ctrl+V（macOS 使用 ⌘V）。扩展可手动填写已识别的申请表，授权后也可在更多 HTTPS 招聘页面自动填写。请核对答案、补充未识别项并手动提交。
+3. 在 **Match a role** 输入企业官网的单条职位 URL，点击 **Import job**。程序自动选择公开招聘 API、结构化数据或 HTML 解析；符合条件的动态页面会尝试隔离渲染。LinkedIn、Indeed 和 Glassdoor 链接，以及其他方式无法读取的职位页，会由 BestMe 内置浏览器在后台读取，不显示窗口。网站要求登录或人机验证时，程序不会绕过，会提示您点击 **Open in BestMe browser** 自行完成，之后自动导入；也可在该窗口点击 **Import this page**（可先选中正文）。网址框下方的网站按钮可提前登录；Edge 或 Chrome 中的登录状态不能共用。登录状态仅保存在本机，可用 **Clear sign-in data** 清除。请遵守各网站的使用条款。检查职位名称和正文后选 **Evaluate match**。**Edit** 创建手动副本，不修改原职位。也可粘贴描述，或在[浏览器扩展](extension/README.md)中复制职位，在匹配页按 Ctrl+V（macOS 使用 ⌘V）。扩展可手动填写已识别的申请表，授权后也可在更多 HTTPS 招聘页面自动填写。请核对答案、补充未识别项并手动提交。
    - 地址栏不随职位变化时，可在[扩展](extension/README.md)中点击 **Extract & copy current job**，再在 **Match a role** 或 **Job Monitor → Official posting check** 点击 **Paste job**。复制不是官网验证，核对后再评估或检查。
    - 手动匹配自动请求 AI 深度评估，按 **Match analysis language** 提供画像对照、硬性门槛和 ATS 诊断、五项加权匹配度、优先修改建议及待确认问题。匹配度不是通过率。补充真实经历后，单击 **Generate resume** 按 **Generated Resume language** 独立生成草稿，不改变原分数或简历。点击 **Open in Resumes**，若匹配未保存会先询问是否保存，再将草稿和已保存的联系信息填入编辑器；可先保存旧稿为新版本、放弃或取消。新草稿需另行保存。旧版纯文本草稿将按文本解析，请检查字段。证据匹配按支持和未证实分组，冲突证据单独标注。勾选历史匹配记录，单击 **Delete** 并确认即可批量删除，不影响简历或职位监控。
    - 切换页面保留当前分析。单击 **Save match** 才会把分析、回答和现有草稿保存在本机历史匹配中；退出前请保存。**New match** 清空输入及结果，未保存时会先询问。超过 10 条可按保存日期筛选。
@@ -50,7 +50,7 @@ npm run smoke
 
 `npm run build` 运行类型检查和测试，再打包主进程、preload 和界面。`npm run smoke` 启动实际 Electron、使用独立临时数据目录及本地假模型，验证匹配、PDF 导入导出和重启持久化。可用 `BESTME_EXECUTABLE` 指向编译后的 BestMe 可执行文件再运行测试。
 
-- Windows 新版本交付：确认当前分支已同步，检查并仅暂存本次改动，然后执行 `npm run release:win -- "变更说明" "其他变更"`。自动递增补丁号（例如 1.2.0 → 1.2.1），将同一 UTC 时间写入应用与 `docs/releases/`（About 以本地时间显示），打包、验证后提交并推送一次。失败时检查已有版本和 Git 状态，接续未完成步骤，不要重复升版。
+- Windows 新版本交付：确认当前分支已同步，检查并仅暂存本次改动，然后执行 `npm run release:win -- "变更说明" "其他变更"`。自动递增补丁号（例如 1.2.0 → 1.2.1），将同一 UTC 时间写入应用与 `docs/releases/`（About 以本地时间显示），打包、验证后提交并推送一次。如需指定版本或标签，加上 `--set-version=1.4.0 --tag=tag_v1.4.0`，标签会随提交一起推送。失败时检查已有版本和 Git 状态，接续未完成步骤，不要重复升版。
   - 本机打包前会关闭本仓库 `release` 下正在运行的 BestMe 发行版，包括托盘进程。请提前保存草稿。打包后自动创建或更新桌面 `BestMe.lnk` 快捷方式，指向快速启动版。CI 不操作进程和桌面。
 - Windows x64：只重建当前版本用 `npm run package:win`，固定输出到 `release/CurrentVersion/`，不再按版本创建目录。`BestMe.exe` 是便携版；`win-unpacked/BestMe.exe` 可快速启动，须保留整个目录。运行 `node scripts/windows-portable-smoke.mjs` 可验证独立启动。普通构建和 CI 不升版、不推送。
 - Windows NSIS 安装包：明确需要安装包时执行 `npm run package:win:installer`。
