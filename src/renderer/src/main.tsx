@@ -22,7 +22,7 @@ declare global {
 
 const navigation = [
   { id: 'resume', label: 'Resumes', glyph: '▤', kicker: '01 / BUILD', description: 'Build your story', title: 'Resume studio', subtitle: 'Create a resume from scratch or refine what you already have.' },
-  { id: 'match', label: 'Match a role', glyph: '◎', kicker: '02 / IMPROVE', description: 'Know where you stand', title: 'Role matching', subtitle: 'Compare your resume with a real posting and see the evidence behind the score.' },
+  { id: 'match', label: 'Match a role', glyph: '◎', kicker: '02 / IMPROVE', description: 'Know where you stand', title: 'Role matching', subtitle: 'Match your resume with a real job, extend your ability and capacity to gain your best job' },
   { id: 'learn', label: 'Learn to Improve', glyph: '✶', kicker: '03 / LEARN', description: 'Close the gaps', title: 'Learn to Improve', subtitle: 'Turn missing requirements into learning, practice and live training.' },
   { id: 'search', label: 'Job Monitor', glyph: '⌕', kicker: '04 / DISCOVER', description: 'Find your next move', title: 'Job Monitor', subtitle: 'Set a search, keep a record of what you find, and hear about the roles that fit.' },
   { id: 'insights', label: 'Market insights', glyph: '▥', kicker: '05 / UNDERSTAND', description: 'Read the signals', title: 'Market insights', subtitle: 'Explore hiring, posted pay, and skills across the jobs BestMe has observed.' },
@@ -171,7 +171,7 @@ function App() {
               onClick={() => setTemplatesVisible(!templatesVisible)}>{t(templatesVisible ? 'Hide Templates' : 'Show Templates')}</button>
           </div>}
         </div>
-        {page === 'resume' ? <p className="studio-greeting"><strong>{greeting}</strong></p> : <p>{t(view.subtitle)}</p>}
+        {page === 'resume' ? <p className="studio-greeting"><strong>{greeting}</strong></p> : <p>{page === 'match' ? <strong>{t(view.subtitle)}</strong> : t(view.subtitle)}</p>}
       </header>
       <ResumeScreen api={api} active={page === 'resume'} templatesVisible={page === 'resume' && templatesVisible}
         incoming={incoming} clearIncoming={() => setIncoming(undefined)} />

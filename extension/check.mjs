@@ -175,7 +175,7 @@ try {
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
       configurable: true, value: { writeText: async text => { window.copied = text } }
     }))
-    await page.click('.primary')
+    await page.click('#export .primary')
     await page.waitForSelector('#hint[data-label=copied]')
     const copied = await page.evaluate(() => window.copied)
     assert(copied.startsWith('BestMe-Job: '))
@@ -430,8 +430,88 @@ try {
   assert.match(await page.textContent('#fill-unmatched'), /authorized.*sponsorship/)
   assert.match(await page.textContent('#fill-needs'), /Current or previous job title/)
   await fillCountry(country('', ''), {})
-  assert.deepEqual((await read()).slice(1, 3), ['', ''])
-  assert.match(await page.textContent('#fill-needs'), /Country where you plan to work/)
+  assert.deepEqual((await read()).slice(1, 3), ['Yes', 'No'])
+  assert.match(await page.textContent('#fill-review'), /Country where you plan to work/)
+  await page.fill('#needs-fields [name=company]', 'Example Inc.')
+  await page.click('#fill-needs button')
+  await page.waitForFunction(() => document.querySelector('#employer').value === 'Example Inc.')
+  assert.equal(await page.evaluate(() => window.data.profile.answers.company), 'Example Inc.')
+  assert.equal(await page.evaluate(() => window.data.profile.answers.firstName), 'Pat')
+
+  // Career sites such as Eightfold: no form element, dropdowns that are not inputs, unlinked labels.
+  const choice = (id, label, options, tag = 'div') => `<div><label>${label}</label><div>${tag === 'div'
+    ? `<div id="${id}" role="combobox" tabindex="0" aria-expanded="false" aria-haspopup="listbox">Select</div>`
+    : `<input id="${id}" role="combobox" readonly aria-expanded="false" aria-haspopup="listbox" placeholder="Select">`}</div></div>
+    <script>document.getElementById('${id}').onclick = event => {
+      const control = event.currentTarget
+      control.ariaExpanded = 'true'
+      const list = document.createElement('div')
+      list.setAttribute('role', 'listbox')
+      for (const text of ${JSON.stringify(options)}) {
+        const option = document.createElement('div')
+        option.setAttribute('role', 'option')
+        option.textContent = text
+        option.onclick = () => { control.matches('input') ? control.value = text : control.textContent = text; control.ariaExpanded = 'false'; list.remove() }
+        list.append(option)
+      }
+      document.body.append(list)
+    }</script>`
+  const career = place => `<input role="combobox" aria-label="Search for location"><div class="position-location">${place}</div>
+    <form id="job-alert"><label>Email<input id="alert"></label></form>
+    <div><label for="mail">Email*</label><input id="mail"></div><div><label for="given">First Name*</label><input id="given"></div>
+    ${choice('work', 'Are you legally authorized to work in the country where this position is located?*', ['Yes', 'No'])}
+    ${choice('support', 'Will you require employer support to obtain or maintain authorization to work in that country? e.g. (work permit)*', ['Yes', 'No'], 'input')}
+    ${choice('sex', 'What is your gender?*', ['Male', 'Female', 'Non-Binary', 'Decline to answer'])}
+    <div><i id="agree" role="checkbox" aria-checked="false" onclick="this.ariaChecked='true'">x</i>
+      <span>By selecting the checkbox, you agree to our <a href="/terms">Terms and Conditions</a> and <a href="/privacy">Applicant Privacy Policy</a>.</span></div>
+    <div><input type="checkbox" id="news"><span>I agree to marketing messages under the privacy policy</span></div>
+    <div><input type="checkbox" id="certify"><span>I certify this is true and agree to the terms</span></div>`
+  const chosen = () => page.evaluate(() => [document.querySelector('#work').innerText, document.querySelector('#support').value, document.querySelector('#sex').innerText])
+  async function fillCareer(place, acceptTerms) {
+    html = career(place)
+    await page.goto('https://jobs.nvidia.com/careers/job?pid=893398806259')
+    await ui('popup', { profile: data.profile, acceptTerms })
+    await page.click('#fill')
+    await page.waitForSelector('#fill-result[data-label=filled]')
+    assert.equal(await page.inputValue('#mail'), personal.email)
+    assert.equal(await page.inputValue('#alert'), '')
+    assert.equal(await page.isChecked('#news'), false)
+    assert.equal(await page.isChecked('#certify'), false)
+  }
+  await fillCareer('US, CA, Santa Clara', true)
+  assert.deepEqual(await chosen(), ['Yes', 'No', 'Non-Binary'])
+  assert.equal(await page.getAttribute('#agree', 'aria-checked'), 'true')
+  assert.equal(await page.isVisible('#fill-review'), false)
+  await fillCareer('India, Bengaluru', false)
+  assert.deepEqual(await chosen(), ['Select', '', 'Non-Binary'])
+  assert.equal(await page.getAttribute('#agree', 'aria-checked'), 'false')
+  assert.equal(await page.isVisible('#fill-terms'), true)
+  await fillCareer('Berlin, DE', false)
+  assert.deepEqual(await chosen(), ['Yes', 'No', 'Non-Binary'])
+  assert.match(await page.textContent('#fill-review'), /authorized.*sponsorship/)
+
+  const cards = `<form id="application-form"><label>Email<input></label>
+    <li class="application-question"><div class="application-label">Are you legally authorized to work for any employer in the United States?*</div>
+      <label><input type="radio" name="any" id="any">Yes</label><label><input type="radio" name="any">No</label></li>
+    <li class="application-question"><div class="application-label">Will you now or will you in the future require employment visa sponsorship?*</div>
+      <label><input type="radio" name="later">Yes</label><label><input type="radio" name="later" id="later">No</label></li>
+    <label>Are you Hispanic/Latino?<select id="hispanic"><option value="">Select</option><option>Yes</option><option>No</option></select></label>
+    <label>Race<select id="race"><option value="">Select</option><option>White (Not Hispanic or Latino)</option><option>Asian (Not Hispanic or Latino)</option></select></label>
+    <label>Disability status<select id="disability"><option value="">Select</option><option>Yes, I have a disability, or have had one in the past</option>
+      <option>No, I do not have a disability and have not had one in the past</option></select></label></form>`
+  const about = { race: 'Asian (Not Hispanic or Latino)', disability: 'No, I do not have a disability and have not had one in the past' }
+  await fillCards({ ...about, authorized: '', sponsorship: '' })
+  assert.deepEqual(await page.evaluate(() => [any.checked, later.checked, hispanic.value, race.value, disability.value]), [true, true, 'No', about.race, about.disability])
+  await fillCards({ residency: '', authorized: 'Yes', sponsorship: 'Yes' })
+  assert.deepEqual(await page.evaluate(() => [any.checked, later.checked, race.value]), [false, false, ''])
+  assert.match(await page.textContent('#fill-needs'), /Race/)
+  async function fillCards(extra) {
+    html = cards
+    await page.goto(apply)
+    await ui('popup', { profile: { answers: { ...data.profile.answers, ...extra } } })
+    await page.click('#fill')
+    await page.waitForSelector('#fill-result[data-label=filled]')
+  }
   async function flow(extra) {
     html = `<form id="application-form"><label>Email<input id="step-email" required></label>${extra}</form>`
     await page.goto(apply)

@@ -1,4 +1,4 @@
-import type { BoardSource, Job, LearningPlan, LearningRequest } from '../core/jobs'
+import type { BoardSource, ClipboardJob, Job, LearningGap, LearningPlan, LearningRequest, SkillSelection } from '../core/jobs'
 import type { GhostAssessment, MarketReport } from '../core/insights'
 import type { MatchResult } from '../core/matching'
 import type { ResumeReview } from '../main/ai/review'
@@ -22,6 +22,7 @@ export type MatchSession = {
   language?: string
 }
 export type HistoryRow = { id: string; savedAt: string; title: string; company: string; location: string; score: number | null }
+export type BrowserLabels = Record<'hint' | 'import' | 'back' | 'clear' | 'failed', string>
 export interface BestMeApi {
   getSettings(): Promise<Settings>
   copyProfile(profile: NonNullable<SettingsInput['personalProfile']>): Promise<void>
@@ -48,6 +49,7 @@ export interface BestMeApi {
   reviseResume(request: Revision): Promise<RevisionChange[]>
   suggestSkills(title: string, language: Resume['language']): Promise<string[]>
   importJob(url: string): Promise<Job>
+  browseJob(url: string, labels: BrowserLabels): Promise<{ job: ClipboardJob; page: string } | null>
   verifyPosting(input: VerificationInput): Promise<VerificationResult>
   match(input: MatchInput): Promise<MatchSession>
   draftMatch(id: string, answers: string[]): Promise<{ draft: string; generated: Resume }>
@@ -55,6 +57,7 @@ export interface BestMeApi {
   matchHistory(): Promise<HistoryRow[]>
   deleteMatches(ids: string[]): Promise<HistoryRow[]>
   openMatch(id: string): Promise<MatchSession>
+  selectSkills(input: { title: string; gaps: LearningGap[] }): Promise<SkillSelection>
   planLearning(request: LearningRequest): Promise<LearningPlan>
   listSources(): Promise<BoardSource[]>
   saveSources(sources: BoardSource[]): Promise<BoardSource[]>
@@ -74,7 +77,7 @@ export const methods = [
   'listResumes', 'saveResume', 'importResume', 'analyzeImport', 'previewResume', 'exportResume', 'exportWord', 'renameResumeVersion', 'deleteResumeVersion',
   'listPdfTemplates', 'importPdfTemplate', 'savePdfTemplate', 'listPhotos', 'savePhotos',
   'draftMatch', 'saveMatch', 'matchHistory', 'openMatch', 'deleteMatches',
-  'suggestResume', 'reviseResume', 'suggestSkills', 'importJob', 'verifyPosting', 'match', 'planLearning', 'listSources', 'saveSources', 'listSearches',
+  'suggestResume', 'reviseResume', 'suggestSkills', 'importJob', 'browseJob', 'verifyPosting', 'match', 'selectSkills', 'planLearning', 'listSources', 'saveSources', 'listSearches',
   'saveSearch', 'deleteSearch', 'runSearch', 'listArchive', 'getReports', 'refreshReport', 'getGhost', 'openExternal'
 ] as const satisfies readonly (keyof BestMeApi)[]
 export const channel = (name: keyof BestMeApi) => `bestme:${name}`

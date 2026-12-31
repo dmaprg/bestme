@@ -1,24 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLanguage } from '../../i18n'
-import type { LearningPlan, LearningRequest } from '../../../../core/jobs'
+import type { LearningGap, LearningPlan, LearningRequest, SkillSelection } from '../../../../core/jobs'
 import type { ManualMatchResult } from '../../../../shared/api'
 import type { BestMeApi } from '../../../../shared/api'
 import { safeUrl } from './learning'
 import './learn.css'
 
-export type LearningGoals = { id: string; title: string; items: { id: string; skill: string; quote: string }[] }
+export type LearningGoals = { id: string; title: string; gaps: LearningGap[] }
 type Mode = LearningRequest['mode']
 type State = 'loading' | { error: string } | LearningPlan
 
 export function learningGoals(result: ManualMatchResult, title: string): LearningGoals {
-  const goals = new Map<string, LearningGoals['items'][number]>()
+  const gaps = new Map<string, LearningGap>()
   for (const item of 'items' in result ? result.items : []) {
     if (item.status === 'met') continue
-    const skill = item.suggestion?.kind === 'learning' ? item.suggestion.skill : item.requirement
-    const key = skill.trim().toLowerCase()
-    if (key && !goals.has(key)) goals.set(key, { id: item.id, skill: skill.trim(), quote: item.jobEvidence.quote })
+    const requirement = item.requirement.trim()
+    const quote = item.jobEvidence.quote
+    if (requirement) gaps.set(`${requirement} ${quote}`.toLowerCase(), { requirement, quote, category: item.category })
   }
-  return { id: crypto.randomUUID(), title, items: [...goals.values()] }
+  return { id: crypto.randomUUID(), title, gaps: [...gaps.values()] }
 }
 
 function searchLinks(mode: Mode, skill: string, city: string) {
@@ -64,9 +64,12 @@ function Results({ state, mode, skill, city }: { state: State; mode: Mode; skill
 }
 
 export function LearnScreen({ api, active, goals, openMatch }: {
-  api: Pick<BestMeApi, 'planLearning' | 'getSettings'>; active: boolean; goals?: LearningGoals; openMatch: () => void
+  api: Pick<BestMeApi, 'planLearning' | 'selectSkills' | 'getSettings'>; active: boolean; goals?: LearningGoals; openMatch: () => void
 }) {
   const { t, language } = useLanguage()
+  const [selection, setSelection] = useState<SkillSelection>()
+  const items = (selection?.skills ?? []).map(({ name, index }) => ({ id: name, skill: name, quote: goals?.gaps[index]?.quote ?? '' }))
+  const [failure, setFailure] = useState('')
   const [selected, setSelected] = useState<string[]>([])
   const [states, setStates] = useState<Record<string, State>>({})
   const [busy, setBusy] = useState<Mode>()
@@ -75,10 +78,20 @@ export function LearnScreen({ api, active, goals, openMatch }: {
 
   useEffect(() => {
     run.current++
-    setSelected(goals?.items.map(item => item.id) ?? [])
+    setSelection(undefined)
+    setFailure('')
+    setSelected([])
     setStates({})
     setBusy(undefined)
-  }, [goals])
+    if (!goals?.gaps.length) return
+    let live = true
+    api.selectSkills({ title: goals.title, gaps: goals.gaps }).then(next => {
+      if (!live) return
+      setSelection(next)
+      setSelected(next.skills.map(skill => skill.name))
+    }, error => { if (live) setFailure(String(error)) })
+    return () => { live = false }
+  }, [api, goals])
   useEffect(() => {
     if (!active || city !== undefined) return
     api.getSettings().then(({ personalProfile: profile }) =>
@@ -87,7 +100,7 @@ export function LearnScreen({ api, active, goals, openMatch }: {
 
   async function search(mode: Mode) {
     const current = ++run.current
-    const queue = (goals?.items ?? []).filter(item => selected.includes(item.id))
+    const queue = items.filter(item => selected.includes(item.id))
     const update = (id: string, state: State) => {
       if (current === run.current) setStates(previous => ({ ...previous, [`${mode}:${id}`]: state }))
     }
@@ -96,7 +109,7 @@ export function LearnScreen({ api, active, goals, openMatch }: {
     async function worker() {
       for (let item = queue.shift(); item && current === run.current; item = queue.shift()) {
         try {
-          update(item.id, await api.planLearning({ requirement: item.skill, mode, language, city: mode === 'training' ? city?.trim() || undefined : undefined }))
+          update(item.id, await api.planLearning({ requirement: item.skill, context: item.quote || undefined, mode, language, city: mode === 'training' ? city?.trim() || undefined : undefined }))
         } catch (error) {
           update(item.id, { error: String(error instanceof Error ? error.message : error).replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '') })
         }
@@ -113,12 +126,16 @@ export function LearnScreen({ api, active, goals, openMatch }: {
   return <section className="panel stack learn-screen">
     <div>
       <h2>{t('Skills to improve')} · {goals.title}</h2>
-      <small>{t('These requirements were not evidenced in your resume. Clear any that you already have. Only the requirement text and training city are sent to AI and search.')}</small>
+      <small>{t('These requirements were not evidenced in your resume. Clear any that you already have. Only the job title, requirement text and training city are sent to AI and search.')}</small>
     </div>
-    {!goals.items.length ? <p>{t('This match has no unsupported requirements.')}</p> : <>
+    {selection && !selection.evaluated && <p>{t('AI was unavailable, so skills were chosen by local rules.')} {selection.note && t(selection.note)}</p>}
+    {!goals.gaps.length ? <p>{t('This match has no unsupported requirements.')}</p>
+      : failure ? <p className="error" role="alert">{failure}</p>
+      : !selection ? <p role="status" className="ai-progress">{t('AI is choosing the skills worth learning')}<span aria-hidden="true" /></p>
+      : !items.length ? <p>{t('None of the unsupported requirements is a skill you can study.')}</p> : <>
       <div className="actions">
-        <label className="check"><input type="checkbox" checked={selected.length === goals.items.length} disabled={!!busy}
-          onChange={event => setSelected(event.target.checked ? goals.items.map(item => item.id) : [])} />{t('Select all')}</label>
+        <label className="check"><input type="checkbox" checked={selected.length === items.length} disabled={!!busy}
+          onChange={event => setSelected(event.target.checked ? items.map(item => item.id) : [])} />{t('Select all')}</label>
         <button type="button" className="primary" disabled={!!busy || !selected.length} onClick={() => void search('resources')}>
           {t('Find Learning resources')}</button>
         <button type="button" className="primary" disabled={!!busy || !selected.length} onClick={() => void search('training')}>
@@ -126,7 +143,7 @@ export function LearnScreen({ api, active, goals, openMatch }: {
         <label className="learn-city">{t('City for in-person training (optional)')}
           <input value={city ?? ''} maxLength={100} placeholder={t('e.g. Toronto')} disabled={!!busy} onChange={event => setCity(event.target.value)} /></label>
       </div>
-      <ul className="learn-goals">{goals.items.map(item => <li key={item.id}>
+      <ul className="learn-goals">{items.map(item => <li key={item.id}>
         <label className="check"><input type="checkbox" checked={selected.includes(item.id)} disabled={!!busy}
           onChange={event => setSelected(event.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />
           <strong dir="auto">{item.skill}</strong></label>

@@ -19,6 +19,10 @@ const server = createServer(async (req, res) => {
   const request = JSON.parse(Buffer.concat(chunks).toString())
   assert(!JSON.stringify(request).includes('data:image/'), 'AI requests must not include resume photos.')
   const input = JSON.parse(request.messages[1].content)
+  if (input.gaps) {
+    assert(!JSON.stringify(input).includes('Example University'), 'Skill selection must not include the resume.')
+    return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ skills: [{ name: 'Rust', index: 0 }] }) } }] }))
+  }
   if (input.requirement) {
     assert(!JSON.stringify(input).includes('Example University'), 'Learning searches must not include the resume.')
     return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(input.candidates
@@ -508,19 +512,53 @@ try {
       await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
     }
     if (label === 'Match a role') {
-      await desktop.evaluate(({ app }) => app.setPath('home', app.getPath('userData')))
+      await desktop.evaluate(({ app, session }) => {
+        app.setPath('home', app.getPath('userData'))
+        const site = session.fromPartition('persist:job-browser')
+        site.protocol.handle('https', request => {
+          const { hostname } = new URL(request.url)
+          const body = hostname === 'www.linkedin.com'
+            ? `<h1 class="top-card-layout__title">Site engineer</h1><a class="topcard__org-name-link">Sample Works</a><span class="topcard__flavor--bullet">Seattle, WA</span>
+              <div class="description__text"><div class="show-more-less-html__markup"><p>Requirements</p><p>Kubernetes required.</p></div></div>`
+            : hostname === 'careers.example.com' ? '<h1>Shift lead</h1><main>Runs the evening shift for a small team.</main>'
+              : '<h1>Additional verification required</h1>'
+          return new Response(`<!doctype html><title>Job</title>${body}`, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+        })
+      })
+      const closeBrowser = async () => {
+        for (let i = 0; i < 40; i++) {
+          if (await desktop.evaluate(({ BrowserWindow }) => {
+            const child = BrowserWindow.getAllWindows().find(win => win.getParentWindow())
+            child?.close()
+            return !!child
+          })) return
+          await new Promise(resolve => setTimeout(resolve, 100))
+        }
+        throw new Error('The job browser did not open.')
+      }
       await page.getByLabel('Job posting URL').fill('https://www.indeed.com/viewjob?jk=123abc&from=email&tk=tracking')
       await page.getByRole('button', { name: 'Import job', exact: true }).click()
-      await page.getByText(/Indeed requires manual import/).waitFor()
+      await closeBrowser()
+      await page.getByText(/No job was imported/).waitFor()
       assert.equal(await page.getByRole('link', { name: 'Open original' }).getAttribute('href'), 'https://www.indeed.com/viewjob?jk=123abc')
       await page.getByLabel('Job posting URL').fill('https://www.glassdoor.com/Overview/Working-at-Example.htm')
       await page.getByRole('button', { name: 'Import job', exact: true }).click()
       await page.getByText(/company overview, not a job/).waitFor()
       await page.getByLabel('Job posting URL').fill('https://www.linkedin.com/jobs/view/123?trackingId=example')
       await page.getByRole('button', { name: 'Import job', exact: true }).click()
-      await page.getByText(/cannot import from LinkedIn/).waitFor()
-      assert.equal(await page.getByRole('link', { name: 'Open original' }).getAttribute('href'), 'https://www.linkedin.com/jobs/view/123/')
-      await page.getByRole('button', { name: 'Paste job description' }).click()
+      await page.locator('.posting-title', { hasText: 'Site engineer' }).waitFor({ timeout: 15000 })
+      await page.getByText('Sample Works · Seattle, WA').waitFor()
+      assert.equal(await page.getByLabel('Job posting URL').inputValue(), 'https://www.linkedin.com/jobs/view/123/')
+      assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1)
+      // An unfamiliar page is imported only after an explicit click in the browser window.
+      const opened = page.evaluate(() => window.bestme.browseJob('https://careers.example.com/roles/7',
+        { hint: 'Hint', import: 'Import this page', back: 'Back', clear: 'Clear', failed: 'Failed' }))
+      await new Promise(resolve => setTimeout(resolve, 3500))
+      const bar = desktop.windows().find(win => win.url().startsWith('data:'))
+      await bar.locator('a[href="bestme:import"]').click()
+      assert.deepEqual(await opened, { page: 'https://careers.example.com/roles/7',
+        job: { title: 'Shift lead', description: 'Runs the evening shift for a small team.', url: 'https://careers.example.com/roles/7' } })
+      await page.getByLabel('Job source').selectOption('paste')
       await page.getByLabel('Job description', { exact: true }).fill('Requirements\nKubernetes required.')
       await page.getByRole('button', { name: 'Evaluate match' }).click()
       await page.locator('.match-form').getByText('AI Evaluating').waitFor({ timeout: 3000 })
@@ -677,18 +715,24 @@ try {
     }
   }
   const personalProfile = { firstName: 'Pat', lastName: 'Lee', email: 'pat@example.org', phone: '(360) 555-0100', phoneCode: '+1',
-    city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example', workCountry: 'United States',
-    company: 'Example Inc.', jobTitle: 'Engineer', preferredName: 'Patty', school: 'Example University', major: 'Computer Science', degree: "Bachelor's Degree" }
-  for (const [key, label] of Object.entries({ firstName: 'Legal first name', lastName: 'Legal last name', preferredName: 'Preferred first name', school: 'School', major: 'Major', company: 'Current or previous employer', jobTitle: 'Current or previous job title', email: 'Email', phone: 'Phone',
+    city: 'Seattle', state: 'Washington', linkedin: 'https://www.linkedin.com/in/example', preferredName: 'Patty',
+    race: 'Asian (Not Hispanic or Latino)', disability: 'I do not want to answer' }
+  for (const [key, label] of Object.entries({ firstName: 'Legal first name', lastName: 'Legal last name', preferredName: 'Preferred first name', email: 'Email', phone: 'Phone',
     city: 'City', state: 'State / Province', linkedin: 'LinkedIn profile URL' })) {
     await page.getByLabel(label, { exact: true }).fill(key === 'phone' ? '3605550100' : personalProfile[key])
   }
-  await page.getByRole('combobox', { name: 'Degree' }).selectOption(personalProfile.degree)
-  await page.getByRole('combobox', { name: 'Planned work country' }).selectOption(personalProfile.workCountry)
+  await page.getByRole('combobox', { name: 'Race' }).selectOption(personalProfile.race)
+  await page.getByRole('combobox', { name: 'Disability status' }).selectOption(personalProfile.disability)
+  assert.equal(await page.locator('.profile-fields').getByText(/employer|School|Major|Degree|work country/).count(), 0)
   await page.getByRole('button', { name: 'Copy profile for extension' }).click()
   const copiedProfile = await desktop.evaluate(({ clipboard }) => clipboard.readText())
   assert(copiedProfile.startsWith('BestMe-Profile: '))
-  assert.deepEqual(JSON.parse(copiedProfile.slice('BestMe-Profile: '.length)), personalProfile)
+  const { company, jobTitle, school, major, degree, ...copied } = JSON.parse(copiedProfile.slice('BestMe-Profile: '.length))
+  assert.deepEqual(copied, personalProfile)
+  const newest = await page.evaluate(async () => [...await window.bestme.listResumes()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.version - a.version)[0].resume)
+  assert.equal(company || '', newest.experience[0]?.company ?? '')
+  assert.equal(jobTitle || '', newest.experience[0]?.role ?? '')
+  assert.equal(!!school, newest.education.some(entry => entry.school))
   const layout = await page.locator('.profile-fields').evaluate(panel => {
     const inputs = [...panel.querySelectorAll('input, select')]
     const widths = Object.fromEntries(inputs.map(input => [input.closest('label').dataset.field || input.type, input.clientWidth]))
@@ -749,10 +793,10 @@ try {
   const wide = await profileRows()
   assert.deepEqual(wide.slice(0, 3), [
     ['firstName', 'lastName', 'preferredName', 'street', 'city', 'county', 'state', 'postalCode'],
-    ['email', 'phone', 'phone', 'suffix', 'residency', 'age18', 'gender', 'veteran'],
-    ['authorized', 'sponsorship', 'linkedin']
+    ['email', 'phone', 'phone', 'suffix', 'residency', 'age18', 'gender', 'race'],
+    ['authorized', 'sponsorship', 'veteran', 'disability', 'linkedin']
   ])
-  assert.equal(wide.length, 4)
+  assert.equal(wide.length, 3)
   if (process.env.BESTME_SHOTS) await page.locator('.profile-panel').screenshot({ path: process.env.BESTME_SHOTS + '-wide.png' })
   await desktop.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(...size), normalSize)
   await page.waitForFunction(() => innerWidth < 1400, null, { timeout: 5000 })

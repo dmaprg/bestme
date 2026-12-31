@@ -63,12 +63,12 @@ it('separates DOCX paragraphs into jobs even though every line is followed by a 
   expect(resume.experience.map(({ highlights }) => highlights)).toEqual([['Built tools for teams.'], ['Wrote tests.']])
 })
 
-it('fills only blank application answers from a resume and maps the highest degree', () => {
+it('takes application answers from a resume and maps the highest degree', () => {
   const resume = { experience: [{ role: 'Engineer', company: 'Acme' }], education: [
     { degree: 'B.S.', major: 'Physics', school: 'First College' }, { degree: 'M.S.', major: 'Computer Science', school: 'Second University' }] }
-  expect(answersFromResume({ company: 'Kept Inc.', major: '' }, resume)).toEqual({
-    company: 'Kept Inc.', jobTitle: 'Engineer', school: 'Second University', major: 'Computer Science', degree: "Master's Degree" })
-  expect(answersFromResume({}, { experience: [], education: [] })).toEqual({})
+  expect(answersFromResume(resume)).toEqual({
+    company: 'Acme', jobTitle: 'Engineer', school: 'Second University', major: 'Computer Science', degree: "Master's Degree" })
+  expect(answersFromResume({ experience: [], education: [] })).toEqual({})
 })
 
 it('collects concise skills from the tech stack and from the jobs without repeating covered ones', () => {

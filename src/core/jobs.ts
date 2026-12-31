@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const clipboardJob = z.object({
+export const clipboardJob = z.object({
   title: z.string().trim().min(1).max(250), description: z.string().trim().min(20).max(60_000),
   url: z.string().max(2048).refine(value => {
     const url = URL.parse(value)
@@ -130,7 +130,9 @@ export function jobSearchLinks({ query, location, country }: { query: string; lo
 
 export type LearningKind = "documentation" | "course" | "tutorial" | "video" | "practice" | "article";
 export type LearningPrice = "free" | "paid" | "unknown";
-export type LearningRequest = { requirement: string; mode: "resources" | "training"; city?: string; language: string };
+export type LearningGap = { requirement: string; quote: string; category: string };
+export type SkillSelection = { skills: { name: string; index: number }[]; evaluated: boolean; note?: string };
+export type LearningRequest = { requirement: string; context?: string; mode: "resources" | "training"; city?: string; language: string };
 export type LearningPlan = { topic: string; resources: LearningResource[]; evaluated: boolean; note?: string };
 export type LearningResource = {
   title: string;

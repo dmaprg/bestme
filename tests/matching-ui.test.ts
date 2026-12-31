@@ -27,7 +27,7 @@ describe('matching screen', () => {
     const match: MatchResult = { score: 60, ruleVersion: 'weighted-evidence-v1', items: [supported, missing, conflict] }
     const api: ComponentProps<typeof MatchingScreen>['api'] = {
       getSettings: vi.fn(), readJobClipboard: vi.fn(),
-      listResumes: vi.fn().mockResolvedValue([]), importJob: vi.fn(),
+      listResumes: vi.fn().mockResolvedValue([]), importJob: vi.fn(), browseJob: vi.fn(),
       openMatch: vi.fn(), draftMatch: vi.fn(), saveMatch: vi.fn(), matchHistory: vi.fn(), deleteMatches: vi.fn(),
       match: vi.fn().mockResolvedValue(match)
     }
@@ -45,8 +45,8 @@ describe('matching screen', () => {
     expect(html).toContain('Presentation')
     expect(html).toContain('Not evidenced')
     expect(html.match(/Improve with learning and practice/g)).toHaveLength(1)
-    expect(learningGoals({ ...match, items: [...match.items, { ...missing, id: 'requirement-4' }] }, 'Engineer').items).toEqual([
-      { id: 'requirement-2', skill: 'Rust', quote: 'Rust preferred' }, { id: 'requirement-3', skill: 'Rust preferred', quote: 'Five years preferred' }
+    expect(learningGoals({ ...match, items: [...match.items, { ...missing, id: 'requirement-4' }] }, 'Engineer').gaps).toEqual([
+      { requirement: 'Rust preferred', quote: 'Rust preferred', category: 'skill' }, { requirement: 'Rust preferred', quote: 'Five years preferred', category: 'skill' }
     ])
   })
 

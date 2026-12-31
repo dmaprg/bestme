@@ -73,8 +73,8 @@ function extractPosting(expectedUrl) {
     }
     return lines.map(line => line.value).join('\n')
   }
-  const bodySelector = '[data-automation-id="jobPostingDescription"],.job__description,.job-description,.jobDescription,#jobDescriptionText,#job-description,[itemprop="description"],.jobs-description__content,.jobs-description-content__text,[data-test="jobDescriptionContent"],.careers-listing-details__body,#RoleDetails .dangerousHtmlContent'
-  const titleSelector = '[data-automation-id="jobPostingHeader"],.posting-headline h2,.app-title,.job__title h1,.job-title,.jobs-unified-top-card__job-title,.job-details-jobs-unified-top-card__job-title,[itemprop="title"]'
+  const bodySelector = '[data-automation-id="jobPostingDescription"],.job__description,.job-description,.jobDescription,#jobDescriptionText,#job-description,[itemprop="description"],.jobs-description__content,.jobs-description-content__text,#job-details,.description__text .show-more-less-html__markup,[class*="JobDetails_jobDescription"],[data-test="jobDescriptionContent"],.careers-listing-details__body,#RoleDetails .dangerousHtmlContent'
+  const titleSelector = '[data-automation-id="jobPostingHeader"],.posting-headline h2,.app-title,.job__title h1,.job-title,.jobs-unified-top-card__job-title,.job-details-jobs-unified-top-card__job-title,.top-card-layout__title,[data-test="job-title"],[data-testid="jobsearch-JobInfoHeader-title"],[itemprop="title"]'
   const jobs = []
   function scan(doc) {
     // Cookie and privacy banners are dialogs too, but not posting containers.
@@ -103,9 +103,9 @@ function extractPosting(expectedUrl) {
     const title = titles.length === 1 ? titles[0].innerText.trim() : ''
     const description = bodies.map(text).join('\n').trim()
     if (description.length >= 20 && description.length <= 60000 && title && title.length <= 250) {
-      const company = first('[itemprop=hiringOrganization],.job-company,.company-name')?.slice(0, 150)
+      const company = first('[itemprop=hiringOrganization],.job-company,.company-name,.topcard__org-name-link,.job-details-jobs-unified-top-card__company-name,[data-testid=inlineHeader-companyName]')?.slice(0, 150)
         || (source.hostname === 'careers.walmart.com' ? 'Walmart' : source.hostname === 'stripe.com' ? 'Stripe' : '')
-      const location = first('[data-automation-id=locations],.posting-categories .location,.job__location,.job-location')?.slice(0, 150)
+      const location = first('[data-automation-id=locations],.posting-categories .location,.job__location,.job-location,.topcard__flavor--bullet,[data-testid=inlineHeader-companyLocation]')?.slice(0, 150)
       jobs.push({ title, description, url, ...(company && { company }), ...(location && { location }) })
     } else if (!bodies.length && !dialogs.length && !doc.querySelector('input[type=password]')) {
       const postings = []

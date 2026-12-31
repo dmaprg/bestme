@@ -3,7 +3,7 @@ import type { Job } from '../src/core/jobs'
 import { assessGhost, buildReport, type JobObservation } from '../src/core/insights'
 import { advertisedPay, observedSkills } from '../src/core/market-data'
 import { searchVideos, verifiedInPerson } from '../src/main/jobs/learning-extra'
-import { covers, planLearning } from '../src/main/jobs/learning-plan'
+import { covers, planLearning, selectSkills } from '../src/main/jobs/learning-plan'
 import { PublicFetchError, type PublicFetch } from '../src/main/jobs/http'
 
 const job: Job = {
@@ -105,6 +105,41 @@ describe('learning verification', () => {
     expect(shown[1]).toEqual(['Helm charts course'])
     const offline = await planLearning(request, { requirement, mode: 'resources', language: 'en' }, undefined, async () => { throw new Error('AI offline') })
     expect(offline).toMatchObject({ evaluated: false, resources: [], note: 'AI offline' })
+  })
+
+  it('asks again when no proposed page can be used and accepts keyless search results only after opening them', async () => {
+    const opened: string[] = []
+    const request: PublicFetch = async (input, options) => {
+      const url = new URL(input)
+      if (options?.allowed && !await options.allowed(url)) throw new Error('blocked')
+      if (url.pathname === '/robots.txt') throw new PublicFetchError('Source returned HTTP 404', 404)
+      opened.push(url.href)
+      const reply = (text: string, type = 'text/html') => ({ url, status: 200, text, headers: { get: () => type } })
+      if (url.pathname === '/api/search') return reply(JSON.stringify({ results: [
+        { title: 'Service mesh overview', url: 'https://learn.microsoft.com/en-us/azure/mesh' }, { title: 'Unrelated', url: 'https://learn.microsoft.com/en-us/other' }] }), 'application/json')
+      if (url.href === 'https://learn.example.org/second') return reply('<h1>Service mesh handbook</h1>')
+      throw new PublicFetchError('Source returned HTTP 404', 404)
+    }
+    const generate = vi.fn(async (_system: string, payload: unknown) => {
+      const input = payload as { failed?: string[]; candidates?: unknown[] }
+      if (input.candidates) return { picks: [{ index: 0, reason: 'Clear.' }] }
+      return { topic: 'service mesh', pages: [{ url: `https://learn.example.org/${input.failed ? 'second' : 'first'}` }] }
+    })
+    const plan = await planLearning(request, { requirement: 'service mesh', mode: 'resources', language: 'en' }, undefined, generate)
+    expect(plan.resources.map(item => item.url)).toEqual(['https://learn.example.org/second'])
+    expect(opened).toContain('https://learn.microsoft.com/en-us/azure/mesh')
+    expect(opened).not.toContain('https://learn.microsoft.com/en-us/other')
+  })
+
+  it('keeps only skills named by the requirements, splits long ones and falls back to local rules', async () => {
+    const gap = (requirement: string, category = 'skill') => ({ requirement, quote: requirement, category })
+    const gaps = [gap('Deep experience with distributed systems, Kafka and service meshes'), gap('US based applicants only', 'other'),
+      gap('Sound judgment in protecting sensitive data and taking ownership of final engineering decisions')]
+    const chosen = await selectSkills({ title: 'Engineer', gaps }, async () => ({ skills: [
+      { name: 'Distributed systems', index: 0 }, { name: 'Kafka', index: 0 }, { name: 'kafka', index: 0 }, { name: 'Service mesh', index: 0 }, { name: 'Haskell', index: 0 }] }))
+    expect(chosen).toEqual({ evaluated: true, skills: [{ name: 'Distributed systems', index: 0 }, { name: 'kafka', index: 0 }, { name: 'Service mesh', index: 0 }] })
+    expect(await selectSkills({ title: 'Engineer', gaps }, async () => { throw new Error('offline') }))
+      .toEqual({ evaluated: false, note: 'offline', skills: [{ name: 'Kafka', index: 0 }] })
   })
 
   it('matches topics by their meaningful words', () => {

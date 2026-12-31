@@ -11,8 +11,15 @@
 <button id="fill" type="button" data-label="fill" disabled></button>
 <button id="continue" type="button" data-label="advance" disabled></button>
 <p data-label="advanceHint"></p>
+<label class="terms"><input type="checkbox" id="accept-terms"> <span data-label="acceptTerms"></span></label>
 <p id="fill-result" role="status" data-label="manual"></p>
-<p id="fill-needs" class="attention" hidden></p>
+<form id="fill-needs" class="attention" hidden>
+  <p data-label="needs"></p>
+  <div id="needs-fields"></div>
+  <button class="primary" data-label="saveFill"></button>
+</form>
+<p id="fill-terms" class="attention" data-label="termsFound" hidden></p>
+<p id="fill-review" class="attention" hidden></p>
 <p id="fill-unmatched" class="attention" hidden></p>
 <hr>
 <h1 data-label="export"></h1>

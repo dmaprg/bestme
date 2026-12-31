@@ -40,21 +40,20 @@ button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
 .profile-fields [data-field=state] { width: 136px; }
 .profile-fields [data-field=postalCode] { width: 88px; }
 .profile-phone { display: grid; width: calc(14ch + 98px); grid-template-columns: 65px 1fr; gap: 7px; font-size: 13px; align-items: end; }
-.profile-fields :is([data-field=state], [data-field=postalCode], [data-field=suffix], [data-field=residency], [data-field=age18], [data-field=gender], [data-field=veteran]), .profile-phone {
+.profile-fields :is([data-field=state], [data-field=postalCode], [data-field=suffix], [data-field=residency], [data-field=age18], [data-field=gender], [data-field=race]), .profile-phone {
   flex-grow: 1;
 }
 .profile-fields [data-field=suffix] { width: calc(5ch + 38px); }
 .profile-fields [data-field=residency] { width: 164px; }
 .profile-fields [data-field=age18] { width: 128px; }
 .profile-fields [data-field=gender] { width: 106px; }
+.profile-fields [data-field=race] { width: 150px; }
 .profile-fields [data-field=veteran] { width: 219px; }
+.profile-fields [data-field=disability] { flex: 1 1 130px; max-width: 420px; }
 .profile-fields [data-field=authorized] { width: calc(177px + 3ch); }
 .profile-fields [data-field=sponsorship] { width: calc(152px + 2ch); }
 .profile-fields [data-field=linkedin] { flex: 1 1 170px; max-width: calc(clamp(205px, 21%, 280px) + 3ch); margin-inline-start: 1ch; }
 .panel .profile-heading h2 { margin: 0; }
-.profile-extra { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 10px 7px; }
-.profile-extra { align-items: end; }
-.profile-extra label { flex: 1 1 140px; }
 .profile-heading button:not(.nav-item, .secondary) { font-size: 12px; padding-inline: 7px; color: white; background: #075bc4; border-color: #075bc4; }
 
 .settings-steps {

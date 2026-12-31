@@ -12,6 +12,8 @@ header { display: flex; align-items: center; justify-content: space-between; col
 header strong { display: flex; align-items: center; gap: 8px; }
 #language { width: auto; margin: 0; }
 #site { direction: ltr; }
+.attention p { color: inherit; margin: 0 0 8px; }
+.terms { font-size: .9rem; }
 #version { font-weight: 400; font-size: .8rem; }
 .attention { color: #7a4b00; background: #fff6df; border-radius: 7px; padding: 7px 10px; overflow-wrap: anywhere; }
 h1 { font-size: 1.45rem; margin-bottom: 0; }

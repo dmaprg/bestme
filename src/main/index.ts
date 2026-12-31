@@ -7,13 +7,14 @@ import { jobSchema, manualJobSchema, parseClipboardJob, type Job } from '../core
 import { pdfTemplateSchema, resumeSchema, resumeTemplates } from '../core/resume'
 import { revisionSchema } from '../core/resumeRevision'
 import { extractTemplate } from './resume/pdfTemplate'
-import { personalProfileSchema, searchInputSchema, settingsInputSchema } from '../core/settings'
+import { answersFromResume, personalProfileSchema, searchInputSchema, settingsInputSchema } from '../core/settings'
 import { channel, type BestMeApi, type MatchSession } from '../shared/api'
 import { AiService } from './ai'
 import { openCopilotLogin } from './ai/copilot'
 import { Store } from './database'
 import { defaultSources, sourceSchema } from './jobs'
 import { importPublicJob } from './jobs/discovery'
+import { browsePosting } from './jobs/browser'
 import { renderPosting } from './jobs/render'
 import { fetchPublic } from './jobs/http'
 import { verifyPosting } from './jobs/verification'
@@ -133,7 +134,8 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   handle('getSettings', () => prefs.get())
   handle('copyProfile', async input => {
     const profile = personalProfileSchema.parse(input)
-    const text = 'BestMe-Profile: ' + JSON.stringify(profile)
+    const latest = [...store.listResumes()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.version - a.version)[0]
+    const text = 'BestMe-Profile: ' + JSON.stringify({ ...profile, ...(latest && answersFromResume(latest.resume)) })
     await clipboard.writeText(text)
     if (await clipboard.readText() !== text) throw new Error('Could not copy profile.')
   })
@@ -204,6 +206,9 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   handle('verifyPosting', input => verifyPosting(fetchPublic, input, store.sources(defaultSources), prefs.key('search')))
   handle('importJob', url => importPublicJob(fetchPublic, z.string().trim().min(1).max(2048).parse(url),
     false, undefined, renderPosting))
+  handle('browseJob', (url, labels) => browsePosting(window!, z.string().trim().min(1).max(2048).parse(url), z.object({
+    hint: z.string().max(400), import: z.string().max(100), back: z.string().max(100), clear: z.string().max(100), failed: z.string().max(400)
+  }).parse(labels)))
   let currentMatch: MatchSession | undefined
   function activeMatch(id: string, answers: string[]) {
     if (!currentMatch || currentMatch.id !== identifier.parse(id)) throw new Error('Reopen the match before continuing.')
@@ -255,8 +260,14 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
       answers: 'review' in result && result.review ? result.review.questions.map(() => '') : [] }
     return currentMatch
   })
+  handle('selectSkills', input => workflow.selectSkills(z.object({
+    title: z.string().trim().max(500), gaps: z.array(z.object({
+      requirement: z.string().trim().min(1).max(4000), quote: z.string().max(8000), category: z.string().max(50)
+    })).min(1).max(200)
+  }).parse(input)))
   handle('planLearning', input => workflow.planLearning(z.object({
     requirement: z.string().trim().min(1).transform(text => text.slice(0, 300)), mode: z.enum(['resources', 'training']),
+    context: z.string().trim().transform(text => text.slice(0, 600)).optional(),
     city: z.string().trim().max(100).optional(), language: resumeSchema.shape.language
   }).parse(input)))
   handle('listSources', () => store.sources(defaultSources))

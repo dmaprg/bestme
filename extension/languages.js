@@ -4,6 +4,24 @@ const languages = { en: 'English', zh: '中文', es: 'Español', ja: '日本語'
 // Spanish, Japanese, Arabic, French, German (English and Chinese are in ui.js and fields.js).
 const translations = {
   language: ['Idioma', '言語', 'اللغة', 'Langue', 'Sprache'],
+  needs: ['Esta página pide respuestas que no has guardado. Respóndelas aquí una vez; las vacías se omiten.', 'このページには未保存の質問があります。ここで一度だけ回答してください。空欄はスキップします。', 'تطلب هذه الصفحة إجابات غير محفوظة. أجب هنا مرة واحدة، وتُتخطى الفارغة.', 'Cette page demande des réponses non enregistrées. Répondez ici une fois ; les vides sont ignorées.', 'Diese Seite fragt nach nicht gespeicherten Antworten. Hier einmal beantworten; leere werden übersprungen.'],
+  saveFill: ['Guardar y rellenar', '保存して入力', 'حفظ وملء', 'Enregistrer et remplir', 'Speichern und ausfüllen'],
+  verify: ['Rellenado suponiendo un empleo en tu país. Comprueba: {fields}.', 'お住まいの国の求人として入力しました。確認してください：{fields}。', 'مُلئت على أساس وظيفة في بلدك. تحقق من: {fields}.', 'Rempli pour un poste dans votre pays. Vérifiez : {fields}.', 'Für eine Stelle in Ihrem Land ausgefüllt. Bitte prüfen: {fields}.'],
+  acceptTerms: ['Al rellenar, aceptar también los términos y la política de privacidad del sitio', '入力時に、このサイトの利用規約とプライバシーポリシーにも同意する', 'عند الملء، وافق أيضًا على شروط الموقع وسياسة الخصوصية', 'Au remplissage, accepter aussi les conditions et la politique de confidentialité du site', 'Beim Ausfüllen auch Bedingungen und Datenschutzerklärung der Website akzeptieren'],
+  termsFound: ['Hay una casilla de términos o privacidad. Activa la opción de arriba para que BestMe la acepte o márcala en la página.', '規約またはプライバシーのチェック欄があります。上の設定をオンにするか、ページ上でチェックしてください。', 'توجد خانة للشروط أو الخصوصية. فعّل الخيار أعلاه ليقبلها BestMe أو حددها في الصفحة.', 'Cette page contient une case conditions ou confidentialité. Activez l’option ci-dessus ou cochez-la sur la page.', 'Die Seite enthält ein Kästchen zu Bedingungen oder Datenschutz. Option oben aktivieren oder selbst ankreuzen.'],
+  race: ['Raza / etnia', '人種・民族', 'العرق / الإثنية', 'Origine ethnique', 'Ethnische Zugehörigkeit'],
+  disability: ['Discapacidad', '障害の有無', 'حالة الإعاقة', 'Situation de handicap', 'Behinderung'],
+  'Hispanic or Latino': ['Hispano o latino', 'ヒスパニックまたはラテン系', 'من أصل إسباني أو لاتيني', 'Hispanique ou latino', 'Hispanisch oder Latino'],
+  'White (Not Hispanic or Latino)': ['Blanco (no hispano ni latino)', '白人（ヒスパニック・ラテン系を除く）', 'أبيض (ليس إسبانيًا أو لاتينيًا)', 'Blanc (non hispanique ni latino)', 'Weiß (nicht hispanisch oder Latino)'],
+  'Black or African American (Not Hispanic or Latino)': ['Negro o afroamericano (no hispano ni latino)', '黒人またはアフリカ系アメリカ人（ヒスパニック・ラテン系を除く）', 'أسود أو أمريكي من أصل أفريقي (ليس إسبانيًا أو لاتينيًا)', 'Noir ou afro-américain (non hispanique ni latino)', 'Schwarz oder afroamerikanisch (nicht hispanisch oder Latino)'],
+  'Native Hawaiian or Other Pacific Islander (Not Hispanic or Latino)': ['Nativo de Hawái u otra isla del Pacífico (no hispano ni latino)', 'ハワイ先住民または太平洋諸島系（ヒスパニック・ラテン系を除く）', 'من سكان هاواي الأصليين أو جزر المحيط الهادئ (ليس إسبانيًا أو لاتينيًا)', 'Hawaïen ou autre insulaire du Pacifique (non hispanique ni latino)', 'Hawaiianisch oder pazifische Inseln (nicht hispanisch oder Latino)'],
+  'Asian (Not Hispanic or Latino)': ['Asiático (no hispano ni latino)', 'アジア系（ヒスパニック・ラテン系を除く）', 'آسيوي (ليس إسبانيًا أو لاتينيًا)', 'Asiatique (non hispanique ni latino)', 'Asiatisch (nicht hispanisch oder Latino)'],
+  'American Indian or Alaska Native (Not Hispanic or Latino)': ['Indígena americano o nativo de Alaska (no hispano ni latino)', 'アメリカ先住民またはアラスカ先住民（ヒスパニック・ラテン系を除く）', 'من الهنود الأمريكيين أو سكان ألاسكا الأصليين (ليس إسبانيًا أو لاتينيًا)', 'Amérindien ou autochtone d’Alaska (non hispanique ni latino)', 'Indigen (Amerika oder Alaska, nicht hispanisch oder Latino)'],
+  'Two or More Races (Not Hispanic or Latino)': ['Dos o más razas (no hispano ni latino)', '2 つ以上の人種（ヒスパニック・ラテン系を除く）', 'عرقان أو أكثر (ليس إسبانيًا أو لاتينيًا)', 'Deux origines ou plus (non hispanique ni latino)', 'Zwei oder mehr (nicht hispanisch oder Latino)'],
+  'Decline to self-identify': ['Prefiero no indicarlo', '回答しない', 'أفضل عدم التحديد', 'Je préfère ne pas l’indiquer', 'Keine Angabe'],
+  'Yes, I have a disability, or have had one in the past': ['Sí, tengo o he tenido una discapacidad', 'はい、障害がある、または過去にあった', 'نعم، لدي إعاقة أو كانت لدي سابقًا', 'Oui, j’ai ou j’ai eu un handicap', 'Ja, ich habe oder hatte eine Behinderung'],
+  'No, I do not have a disability and have not had one in the past': ['No, no tengo ni he tenido una discapacidad', 'いいえ、現在も過去も障害はない', 'لا، ليست لدي إعاقة ولم تكن لدي سابقًا', 'Non, je n’ai pas et n’ai jamais eu de handicap', 'Nein, ich habe und hatte keine Behinderung'],
+  'I do not want to answer': ['No quiero responder', '回答したくない', 'لا أريد الإجابة', 'Je ne souhaite pas répondre', 'Ich möchte nicht antworten'],
   settings: ['Respuestas de solicitud', '応募フォームの回答', 'إجابات طلب التوظيف', 'Réponses de candidature', 'Bewerbungsantworten'],
   paste: ['Pega tu perfil de BestMe (Ctrl+V / ⌘V)', 'BestMe プロフィールを貼り付け（Ctrl+V / ⌘V）', 'ألصق ملف BestMe هنا (Ctrl+V / ⌘V)', 'Collez votre profil BestMe ici (Ctrl+V / ⌘V)', 'BestMe-Profil hier einfügen (Strg+V / ⌘V)'],
   imported: ['Perfil importado. Revisa y guarda.', '取り込みました。確認して保存してください。', 'تم الاستيراد. راجع الحقول واحفظها.', 'Profil importé. Vérifiez et enregistrez.', 'Profil importiert. Prüfen und speichern.'],
@@ -39,11 +57,11 @@ const translations = {
     'Ausfüllen nicht möglich. HTTPS-Bewerbungsseite direkt öffnen und erneut versuchen.'
   ],
   privacy: [
-    'Todo es opcional. Se guarda en este navegador sin cifrado de BestMe. Separa el teléfono del prefijo. Deja en blanco para omitir. No se deducen respuestas.',
-    '全項目が任意です。このブラウザーにのみ保存し、BestMe では暗号化しません。電話番号と国番号は別々に入力してください。空欄はスキップし、回答の推測はしません。',
-    'كل الإجابات اختيارية ومحفوظة محليًا في المتصفح دون تشفير من BestMe. أدخل الهاتف ورمز البلد بشكل منفصل. تُتخطى الحقول الفارغة ولا تُستنتج إجابات.',
-    'Tout est facultatif et conservé dans ce navigateur sans chiffrement par BestMe. Séparez numéro et indicatif. Les champs vides sont ignorés. Aucune réponse déduite.',
-    'Alle Angaben sind freiwillig, lokal im Browser gespeichert und nicht durch BestMe verschlüsselt. Telefonnummer und Ländervorwahl getrennt eingeben. Leere Felder werden übersprungen, nichts wird abgeleitet.'
+    'Todo es opcional. Se guarda en este navegador sin cifrado de BestMe. Separa el teléfono del prefijo. Deja en blanco para omitir. La ciudadanía o residencia permanente en EE. UU. también responde las preguntas de permiso de trabajo vacías. Revisa todo.',
+    '全項目が任意です。このブラウザーにのみ保存し、BestMe では暗号化しません。電話番号と国番号は別々に入力してください。空欄はスキップします。米国市民または永住者を選ぶと、空欄の就労許可の質問にも回答します。すべて確認してください。',
+    'كل الإجابات اختيارية ومحفوظة محليًا في المتصفح دون تشفير من BestMe. أدخل الهاتف ورمز البلد بشكل منفصل. تُتخطى الحقول الفارغة. تُستخدم الجنسية أو الإقامة الدائمة الأمريكية للإجابة عن أسئلة تصريح العمل الفارغة. راجع كل الإجابات.',
+    'Tout est facultatif et conservé dans ce navigateur sans chiffrement par BestMe. Séparez numéro et indicatif. Les champs vides sont ignorés. La citoyenneté ou résidence permanente américaine répond aussi aux questions d’autorisation de travail laissées vides. Vérifiez tout.',
+    'Alle Angaben sind freiwillig, lokal im Browser gespeichert und nicht durch BestMe verschlüsselt. Telefonnummer und Ländervorwahl getrennt eingeben. Leere Felder werden übersprungen. US-Staatsbürgerschaft oder Daueraufenthalt beantwortet auch leere Fragen zur Arbeitserlaubnis. Bitte alles prüfen.'
   ],
   consent: [
     'Permitir acceso a todos los sitios HTTPS para rellenar automáticamente campos vacíos compatibles en solicitudes de empleo reconocidas, incluso en pestañas abiertas. Los sitios pueden leerlos de inmediato. Revisaré y enviaré personalmente.',
@@ -114,7 +132,6 @@ const translations = {
   workCountry: ['País donde planeas trabajar', '勤務予定の国', 'البلد الذي تنوي العمل فيه', 'Pays où vous prévoyez de travailler', 'Geplantes Arbeitsland'],
   'United States': ['Estados Unidos', 'アメリカ合衆国', 'الولايات المتحدة', 'États-Unis', 'Vereinigte Staaten'],
   Canada: ['Canadá', 'カナダ', 'كندا', 'Canada', 'Kanada'],
-  needs: ['Sin respuesta guardada: {fields}. Añádela en Respuestas de solicitud, guarda y rellena de nuevo.', '未保存の回答：{fields}。応募フォームの回答に追加・保存し、もう一度入力してください。', 'لا توجد إجابة محفوظة: {fields}. أضفها في إجابات الطلب واحفظ ثم أعد الملء.', 'Réponse non enregistrée : {fields}. Ajoutez-la dans les réponses de candidature, enregistrez puis relancez.', 'Keine gespeicherte Antwort: {fields}. In den Bewerbungsantworten ergänzen, speichern und erneut ausfüllen.'],
   unmatched: ['Elige o revisa tú mismo, sin opción exacta: {fields}.', '完全に一致する選択肢がありません。ご自身で選択・確認してください：{fields}。', 'اختر أو راجع بنفسك، لا يوجد خيار مطابق: {fields}.', 'À choisir ou vérifier vous-même, aucune option exacte : {fields}.', 'Selbst wählen oder prüfen, keine genaue Option: {fields}.'],
   linkedin: ['URL de LinkedIn', 'LinkedIn の URL', 'رابط LinkedIn', 'URL LinkedIn', 'LinkedIn-URL'],
   github: ['URL de GitHub', 'GitHub の URL', 'رابط GitHub', 'URL GitHub', 'GitHub-URL'],

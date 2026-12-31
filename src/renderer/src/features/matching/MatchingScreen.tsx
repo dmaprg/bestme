@@ -10,7 +10,7 @@ import { learningGoals, type LearningGoals } from './LearnScreen'
 import './matching.css'
 
 type Props = {
-  api: Pick<BestMeApi, 'getSettings' | 'readJobClipboard' | 'listResumes' | 'importJob' | 'match' | 'saveMatch' | 'draftMatch' | 'openMatch' | 'matchHistory' | 'deleteMatches'>
+  api: Pick<BestMeApi, 'getSettings' | 'readJobClipboard' | 'listResumes' | 'importJob' | 'browseJob' | 'match' | 'saveMatch' | 'draftMatch' | 'openMatch' | 'matchHistory' | 'deleteMatches'>
   onTransfer?: (resume: Resume) => void
   onImprove?: (goals: LearningGoals) => void
   active?: boolean
@@ -301,7 +301,17 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
     } finally { setOperation(undefined) }
   }
 
-  const importPosting = async () => {
+  // Some sites require a sign-in or a human check, which only the user can complete.
+  async function browse(link: string): Promise<Job | null> {
+    const opened = await api.browseJob(link, {
+      hint: t('Sign in or complete checks yourself if asked. The job is imported when it is readable.'),
+      import: t('Import this page'), back: t('Back'), clear: t('Clear sign-in data'), failed: t('This page could not be loaded.')
+    })
+    return opened && { ...opened.job, id: crypto.randomUUID(), source: 'manual', company: opened.job.company || 'Unknown',
+      location: opened.job.location || '', url: manualSource(opened.page)?.link ?? opened.job.url }
+  }
+
+  const importPosting = async (inBrowser = !!manual) => {
     setImportError('')
     const link = safeUrl(url.trim())
     if (!link) {
@@ -309,21 +319,21 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
       return
     }
     const requestContext = context.current
+    if (manual?.overview) {
+      setImportError(t('This is a company overview, not a job. Choose a specific role on the employer’s careers site.'))
+      return
+    }
     setImporting(true)
     setResult(undefined)
     setSession(undefined)
     setJob(undefined)
     try {
-      if (manual) {
-        setImportError(manual.overview
-          ? t('This is a company overview, not a job. Choose a specific role on the employer’s careers site.')
-          : manual.site === 'Indeed'
-            ? t('Indeed requires manual import in BestMe. Use the employer’s public job URL or open the posting and paste its description.')
-            : t('BestMe cannot import from {site} directly. Use the employer’s job URL or open the posting and paste the description.').replace('{site}', manual.site))
-        return
-      }
-      const imported = await api.importJob(link)
-      if (requestContext === context.current) setJob(imported)
+      const imported = inBrowser ? await browse(manual?.link ?? link) : await api.importJob(link)
+      if (requestContext !== context.current) return
+      if (imported) {
+        setJob(imported)
+        if (inBrowser) setUrl(imported.url)
+      } else setImportError(t('No job was imported. Open it again, or paste the description.'))
     } catch (error) {
       if (requestContext === context.current) {
         setImportError(message(error, t("Could not import that posting.")))
@@ -411,7 +421,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
     }} noValidate>
       <div className="actions">
         <h2>{t("Resume match")}</h2>
-        <small>{t('Compare your resume with a Job Description and Calculate a detailed Matching Score with the Evidence behind the score.')}</small>
+        <small>{t('Compare your resume with a Job Description and Calculate a detailed Matching Score with the Evidence')}</small>
         {matching && <span role="status" className="ai-progress">{t('AI Evaluating')}<span aria-hidden="true" /></span>}
       </div>
       <div className="actions">
@@ -480,6 +490,8 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
         </div>
         {importError && <div className="actions">
           <p className="error" role="alert">{importError}</p>
+          {!manual?.overview && safeUrl(url.trim()) && <button type="button" className="primary" disabled={busy}
+            onClick={() => void importPosting(true)}>{t('Open in BestMe browser')}</button>}
           <button type="button" disabled={busy} onClick={() => setMode('paste')}>{t("Paste job description")}</button>
         </div>}
         {job && editing && <JobEditor job={job} cancel={() => setEditing(false)} onSave={copy => {
@@ -542,11 +554,10 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
       {t('Only the evidence check is available.')} {aiError(result.reviewError)}</p>}
     {result && 'evidenceError' in result && <p className="error" role="alert">
       {t('Evidence check unavailable.')} {aiError(result.evidenceError)}</p>}
-    {result && 'items' in result && <section className="panel stack evidence-report" aria-label={t("Match results")}>
+    {result && 'items' in result && <section className="panel stack evidence-report" aria-label={t('Evidence Score')}>
       <div className="matching-heading">
         <div>
-          <h2>{t("Match results")}</h2>
-          {(result.review || result.reviewError) && <small>{t("Evidence score (separate from AI review)")}</small>}
+          <h2>{t('Evidence Score')}</h2>
           <p className="matching-meta">{t("Scoring rule:")} {result.ruleVersion}. {t('Required criteria carry more weight.')}</p>
         </div>
         {result.items.length > 0 && <strong className="matching-score" aria-label={t('Match score {score} out of 100').replace('{score}', String(result.score))}>
