@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const notes = process.argv.slice(2).map(line => line.trim()).filter(Boolean)
+const args = process.argv.slice(2).map(line => line.trim()).filter(Boolean)
+const option = name => args.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3)
+const notes = args.filter(arg => !/^--(?:set-version|tag)=/.test(arg))
 if (notes.includes('--side-by-side')) throw new Error('Remove --side-by-side. Windows builds now use release\\CurrentVersion.')
 if (!notes.length) throw new Error('Pass release notes after npm run release:win --')
 const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' })
@@ -17,7 +19,10 @@ if (git('rev-parse', 'HEAD') !== git('rev-parse', '@{upstream}')) {
 }
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
 const [major, minor, patch] = pkg.version.split('.').map(Number)
-const next = `${major}.${minor}.${patch + 1}`
+const next = option('set-version') ?? `${major}.${minor}.${patch + 1}`
+const tag = option('tag')
+if (!/^\d+\.\d+\.\d+$/.test(next) || next.localeCompare(pkg.version, 'en', { numeric: true }) <= 0) throw new Error(`Invalid next version: ${next}`)
+if (tag && (!/^[\w.-]+$/.test(tag) || git('tag', '--list', tag))) throw new Error(`Invalid or existing tag: ${tag}`)
 const output = resolve('release', 'CurrentVersion')
 const file = `docs/releases/v${next}.md`
 if (existsSync(file)) throw new Error(`Release notes already exist: ${file}`)
@@ -36,4 +41,5 @@ run('git', ['add', '--', 'package.json', 'package-lock.json', file])
 run('git', ['diff', '--cached', '--check'])
 run('git', ['commit', '-m', `Release BestMe ${next}`, '-m', notes.join('\n'),
   '-m', 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>'])
-run('git', ['push'])
+if (tag) run('git', ['tag', '-a', tag, '-m', `BestMe ${next}`])
+run('git', tag ? ['push', '--atomic', 'origin', 'HEAD', tag] : ['push'])

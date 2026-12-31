@@ -499,6 +499,37 @@ try {
     <label>Race<select id="race"><option value="">Select</option><option>White (Not Hispanic or Latino)</option><option>Asian (Not Hispanic or Latino)</option></select></label>
     <label>Disability status<select id="disability"><option value="">Select</option><option>Yes, I have a disability, or have had one in the past</option>
       <option>No, I do not have a disability and have not had one in the past</option></select></label></form>`
+  // Phenom-style page: nothing names the form an application, and dropdowns are spans.
+  const span = (id, label, options) => `<span id="${id}" role="combobox" tabindex="0" aria-label="${label}" aria-expanded="false" aria-haspopup="listbox">Please select</span>
+    <script>document.getElementById('${id}').onclick = event => {
+      const control = event.currentTarget
+      control.ariaExpanded = 'true'
+      const list = document.createElement('ul')
+      list.setAttribute('role', 'listbox')
+      for (const text of ${JSON.stringify(options)}) {
+        const option = document.createElement('li')
+        option.setAttribute('role', 'option')
+        option.textContent = text
+        option.onclick = () => { control.textContent = text; control.ariaExpanded = 'false'; list.remove() }
+        list.append(option)
+      }
+      document.body.append(list)
+    }</script>`
+  html = `<form><h2>Upload Resume</h2><input type="file"><label>First Name*<input id="given"></label><label>Last Name*<input id="family"></label>
+    ${span('region', 'State', ['Oregon', 'Washington'])}${span('ending', 'Suffix', ['Jr', 'Sr'])}<label>Email*<input id="mail"></label>
+    <div><p>Information you share is processed under our Privacy Policy and Terms of Use.</p>
+      <div><div><input type="checkbox" id="agree"></div><label for="agree"><span>Please check the box to confirm your consent.</span></label></div></div>
+    <div><p>We may share data with partners under the Privacy Policy.</p>
+      <div><div><input type="checkbox" id="partners"></div><label for="partners">Please check the box to confirm your consent.</label></div></div>
+    <button type="submit">Next</button></form><form id="contact-us"><label>Name<input id="who"></label><label>Email<input id="whose"></label></form>`
+  await page.goto('https://join.employer.example/global/en/hvhapply?jobSeqNo=1')
+  await ui('popup', { profile: data.profile, acceptTerms: true })
+  await page.click('#fill')
+  await page.waitForSelector('#fill-result[data-label=filled]')
+  assert.deepEqual(await page.evaluate(() => ['given', 'family', 'mail', 'who', 'whose'].map(id => document.getElementById(id).value)), ['Pat', 'Lee', personal.email, '', ''])
+  assert.deepEqual(await page.evaluate(() => [region.innerText, ending.innerText, agree.checked, partners.checked]), ['Washington', 'Jr', true, false])
+  assert.equal(await page.evaluate(() => window.submitted), false)
+
   const about = { race: 'Asian (Not Hispanic or Latino)', disability: 'No, I do not have a disability and have not had one in the past' }
   await fillCards({ ...about, authorized: '', sponsorship: '' })
   assert.deepEqual(await page.evaluate(() => [any.checked, later.checked, hispanic.value, race.value, disability.value]), [true, true, 'No', about.race, about.disability])

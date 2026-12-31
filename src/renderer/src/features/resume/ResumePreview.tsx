@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { PDFDocumentLoadingTask, RenderTask } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { previewField, previewLink, usesPortrait, type Resume } from '../../../../core/resume'
 import { useLanguage } from '../../i18n'
 
-export function ResumePreview({ resume, print, onChange }: {
+export function ResumePreview({ resume, print, onChange, enlarged, onClose }: {
+  enlarged: boolean; onClose: () => void
   resume: Resume; print: (resume: Resume) => Promise<Uint8Array>; onChange: (resume: Resume) => void
 }) {
   const { t } = useLanguage()
+  const frame = useRef<HTMLDialogElement>(null)
+  const inlineHeight = useRef('')
   const panel = useRef<HTMLDivElement>(null)
   const pages = useRef<HTMLDivElement>(null)
   const drag = useRef<{ offset: number; frame: number } | null>(null)
@@ -18,6 +21,21 @@ export function ResumePreview({ resume, print, onChange }: {
   const photo = useRef(resume.photo)
   const scroll = useRef(0)
   const layout = JSON.stringify({ ...resume, sourceText: undefined, photo: usesPortrait(resume.template) && !!(resume.name.trim() || resume.photo) })
+
+  // One element serves as the inline preview and as the enlarged window, so pages stay rendered.
+  useLayoutEffect(() => {
+    const dialog = frame.current!
+    const box = panel.current!
+    if (enlarged) {
+      inlineHeight.current = box.style.height
+      box.style.height = ''
+      dialog.removeAttribute('open')
+      dialog.showModal()
+    } else if (!dialog.open) {
+      box.style.height = inlineHeight.current
+      dialog.setAttribute('open', '')
+    }
+  }, [enlarged])
 
   function showPhoto(image: HTMLImageElement) {
     image.hidden = !photo.current
@@ -134,11 +152,18 @@ export function ResumePreview({ resume, print, onChange }: {
     element.style.height = `${Math.max(240, height)}px`
     const bounds = element.getBoundingClientRect()
     if (element.offsetHeight > previous && bounds.top > 8) {
-      window.scrollBy(0, Math.min(bounds.top - 8, Math.max(0, bounds.bottom + 56 - window.innerHeight)))
+      (enlarged ? frame.current! : window).scrollBy(0, Math.min(bounds.top - 8, Math.max(0, bounds.bottom + 56 - window.innerHeight)))
     }
   }
 
-  return <div className="preview-frame">
+  const scrolled = () => enlarged ? frame.current!.scrollTop : window.scrollY
+
+  return <dialog ref={frame} className="preview-frame" aria-label={enlarged ? t('Resume template preview') : undefined}
+    onClose={onClose} onCancel={event => { if (editing) event.preventDefault() }}>
+    {enlarged && <div className="zoom-controls">
+      <strong>{t('Resume template preview')}</strong>
+      <button type="button" onClick={() => frame.current!.close()}>{t('Close')}</button>
+    </div>}
     <small>{t('Double-click text to edit. Click outside to apply, Esc to cancel.')} {t('Go to previous steps for Full Edit and AI Modification')}</small>
     <div ref={panel} className="resume-preview" role="region" aria-label={t('Resume template preview')} tabIndex={0}>
       {loading && <p role="status">{t('Loading…')}</p>}
@@ -175,7 +200,7 @@ export function ResumePreview({ resume, print, onChange }: {
     <button type="button" className="preview-grip" aria-label={t('Resize preview')} title={t('Resize preview')}
       onPointerDown={event => {
         event.currentTarget.setPointerCapture(event.pointerId)
-        drag.current = { offset: event.pageY - panel.current!.offsetHeight, frame: 0 }
+        drag.current = { offset: event.clientY + scrolled() - panel.current!.offsetHeight, frame: 0 }
       }}
       onPointerMove={event => {
         if (!drag.current) return
@@ -183,9 +208,9 @@ export function ResumePreview({ resume, print, onChange }: {
         const y = event.clientY
         function follow() {
           if (!drag.current) return
-          const top = window.scrollY
+          const top = scrolled()
           resize(y + top - drag.current.offset)
-          if (window.scrollY > top && y >= window.innerHeight - 60) {
+          if (scrolled() > top && y >= window.innerHeight - 60) {
             drag.current.frame = requestAnimationFrame(follow)
           }
         }
@@ -197,5 +222,5 @@ export function ResumePreview({ resume, print, onChange }: {
         event.preventDefault()
         resize(panel.current!.offsetHeight + (event.key === 'ArrowDown' ? 48 : -48))
       }}>═</button>
-  </div>
+  </dialog>
 }

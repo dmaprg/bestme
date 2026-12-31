@@ -10,7 +10,18 @@ describe('native Word layouts', () => {
     const zip = await JSZip.loadAsync(await renderResumeWord({ ...emptyResume(), template: 'atlas', name: 'Test' }, 'B5'))
     const $ = load(await zip.file('word/document.xml')!.async('string'), { xml: true })
     expect($('w\\:pgSz').attr()).toMatchObject({ 'w:w': '9978', 'w:h': '14173' })
-    expect($('w\\:tblW').first().attr('w:w')).toBe('8050')
+    expect($('w\\:tblW').first().attr('w:w')).toBe('7098')
+    const narrow = await JSZip.loadAsync(await renderResumeWord({ ...emptyResume(), template: 'atlas', name: 'Test' }, 'Letter', 'Narrow'))
+    expect(load(await narrow.file('word/document.xml')!.async('string'), { xml: true })('w\\:pgMar').attr()).toMatchObject({ 'w:top': '720', 'w:left': '720' })
+  })
+  it('lets a long column start below the header instead of moving the whole table row to the next page', async () => {
+    const job = { role: 'Engineer', company: 'Acme', location: '', startDate: '2020', endDate: '2021', highlights: ['Built tools.'] }
+    for (const template of ['atlas', 'harbor', 'grove', 'mosaic', 'ember'] as const) {
+      const zip = await JSZip.loadAsync(await renderResumeWord({ ...emptyResume(), template, name: 'Test', summary: 'Summary', skills: ['SQL'], experience: [job, job] }))
+      const $ = load(await zip.file('word/document.xml')!.async('string'), { xml: true })
+      const first = $('w\\:tc').toArray().map(cell => $(cell).find('w\\:p').first().find('w\\:keepNext').not('[w\\:val="false"]').length)
+      expect(first.every(count => count === 0), template).toBe(true)
+    }
   })
   it('embeds the original user JPEG only for portrait layouts', async () => {
     const jpeg = readFileSync('resources/templates/folio.jpg')

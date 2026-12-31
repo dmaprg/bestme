@@ -10,7 +10,4 @@
 .learn-results li { display: grid; gap: 1px; }
 .learn-results ol li { display: list-item; }
 
-.ai-progress { color: #075bc4; font-weight: 600; margin: 0; }
-.ai-progress span::after { content: '.....'; display: inline-block; overflow: hidden; vertical-align: bottom; width: 0; animation: ai-dots 1.5s steps(6, end) infinite; }
-@keyframes ai-dots { to { width: 1.6em; } }
-@media (prefers-reduced-motion: reduce) { .ai-progress span::after { width: auto; animation: none; } }
+.ai-progress { color: #0b5a34; font-weight: 600; margin: 0; }

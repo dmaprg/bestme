@@ -194,9 +194,16 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   })
   handle('importResume', () => importResume())
   handle('analyzeImport', text => workflow.analyzeImport(z.string().trim().min(1).max(80_000).parse(text)))
-  handle('previewResume', input => resumePdf(resumeSchema.parse(input), prefs.get().paperSize, true))
-  handle('exportResume', input => exportResume(resumeSchema.parse(input), prefs.get().paperSize))
-  handle('exportWord', input => exportWord(resumeSchema.parse(input), prefs.get().paperSize))
+  handle('previewResume', input => resumePdf(resumeSchema.parse(input), prefs.get().paperSize, true, prefs.get().pageLayout))
+  const importedTemplate = (id?: string) => id ? listTemplates().find(item => item.layout.id === id)?.label : undefined
+  handle('exportResume', input => {
+    const resume = resumeSchema.parse(input)
+    return exportResume(resume, prefs.get().paperSize, prefs.get().pageLayout, importedTemplate(resume.pdfLayout?.id))
+  })
+  handle('exportWord', input => {
+    const resume = resumeSchema.parse(input)
+    return exportWord(resume, prefs.get().paperSize, prefs.get().pageLayout, importedTemplate(resume.pdfLayout?.id))
+  })
   handle('renameResumeVersion', (id, name) => store.renameResumeVersion(identifier.parse(id), z.string().trim().min(1).max(100).parse(name)))
   handle('deleteResumeVersion', (id, searches) => store.deleteResumeVersion(identifier.parse(id), z.array(identifier).optional().parse(searches)))
   handle('suggestResume', input => workflow.suggest(resumeSchema.parse(input)))
@@ -206,9 +213,9 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   handle('verifyPosting', input => verifyPosting(fetchPublic, input, store.sources(defaultSources), prefs.key('search')))
   handle('importJob', url => importPublicJob(fetchPublic, z.string().trim().min(1).max(2048).parse(url),
     false, undefined, renderPosting))
-  handle('browseJob', (url, labels) => browsePosting(window!, z.string().trim().min(1).max(2048).parse(url), z.object({
+  handle('browseJob', (url, labels, mode) => browsePosting(window!, z.string().trim().min(1).max(2048).parse(url), z.object({
     hint: z.string().max(400), import: z.string().max(100), back: z.string().max(100), clear: z.string().max(100), failed: z.string().max(400)
-  }).parse(labels)))
+  }).parse(labels), z.enum(['hidden', 'visible', 'signin']).parse(mode)))
   let currentMatch: MatchSession | undefined
   function activeMatch(id: string, answers: string[]) {
     if (!currentMatch || currentMatch.id !== identifier.parse(id)) throw new Error('Reopen the match before continuing.')

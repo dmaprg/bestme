@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { mentionedTechnologies } from './market-data'
-import { formatPhone, paperDimensions, regions, resumeLanguageSchema, type PaperSize, type PersonalProfile } from './settings'
+import { formatPhone, pageMargins, paperDimensions, regions, resumeLanguageSchema, type PageLayout, type PaperSize, type PersonalProfile } from './settings'
 
 export const resumeTemplates = [
   { id: 'atlas', label: 'Atlas' },
@@ -713,7 +713,7 @@ export function renderResumePreview(resume: Resume, sample?: string): string {
 }
 
 /** Self-contained, escaped HTML for selectable-text PDF output. */
-export function renderResumeHtml(resume: Resume, paper: PaperSize = 'Letter', interactive = false): string {
+export function renderResumeHtml(resume: Resume, paper: PaperSize = 'Letter', interactive = false, layout: PageLayout = 'Normal'): string {
   const { documentTitle, markup } = resumeMarkup(resume, undefined, interactive ? [] : undefined)
   const size = paper === 'Letter' ? paper : paperDimensions[paper].map(mm => `${mm}mm`).join(' ')
   return `<!doctype html>
@@ -723,7 +723,7 @@ export function renderResumeHtml(resume: Resume, paper: PaperSize = 'Letter', in
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
 <title>${documentTitle}</title>
-<style>@page { size: ${size}; margin: 15mm 17mm; }</style>
+<style>@page { size: ${size}; margin: ${pageMargins[layout].map(mm => `${mm}mm`).join(' ')}; }</style>
 ${layoutStyles(resume)}
 ${interactive ? '<style>a { color: inherit; text-decoration: none; }</style>' : ''}
 </head>

@@ -178,7 +178,12 @@
   cursor: pointer;
 }
 
-.preview-frame { min-width: 0; }
+.preview-frame { min-width: 0; color: inherit; }
+.preview-frame:not(:modal) { position: static; width: auto; max-width: none; margin: 0; padding: 0; border: 0; background: none; }
+.preview-frame:modal { width: min(94vw, 1080px); max-height: 96vh; padding: 0 12px 12px; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: #edf1ec; }
+.preview-frame::backdrop { background: #112a2466; }
+.preview-frame .zoom-controls { margin-inline: -12px; z-index: 2; }
+.resume-screen .preview-frame:modal .resume-preview { height: calc(96vh - 130px); }
 .resume-preview canvas { display: block; width: 100%; background: white; box-shadow: 0 1px 5px #27374833; }
 .resume-preview .preview-sheet { position: relative; container-type: inline-size; }
 .resume-preview .preview-sheet + div { text-align: center; padding: 6px; font-size: 12px; }

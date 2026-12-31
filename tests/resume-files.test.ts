@@ -67,8 +67,11 @@ describe('resume files', () => {
     dialogs.save.mockResolvedValue({ canceled: true })
     await exportResume({ ...emptyResume(), name: 'Lee', title: 'SRE/DevOps | QA: Engineer' })
     expect(dialogs.save).toHaveBeenCalledWith(expect.objectContaining({
-      defaultPath: 'BestMe - Lee - SRE_DevOps _ QA_ Engineer.pdf'
+      defaultPath: 'BestMe - Lee - SRE_DevOps _ QA_ Engineer-Classic.pdf'
     }))
+    const pdfLayout = { id: '7d4b1f3e-3f0b-4c1e-9a53-3f2f4d0c1a11', base: 'classic' as const, align: 'left' as const, serif: false, accent: '112233', nameSize: 24 }
+    await exportWord({ ...emptyResume(), pdfLayout }, 'Letter', 'Normal', 'My: layout')
+    expect(dialogs.save).toHaveBeenLastCalledWith(expect.objectContaining({ defaultPath: 'BestMe - Resume-My_ layout.docx' }))
   })
 
   it('saves editable DOCX through the Word chooser and reads it back without printing', async () => {
@@ -79,7 +82,7 @@ describe('resume files', () => {
       template: 'modern', skills: ['编辑', '研究'], sourceText: 'private import notes'
     })).resolves.toBe(true)
     expect(dialogs.save).toHaveBeenCalledWith({
-      title: 'Export resume as Word', defaultPath: 'BestMe - 林晓宁 - Writer_ R&D.docx',
+      title: 'Export resume as Word', defaultPath: 'BestMe - 林晓宁 - Writer_ R&D-Modern.docx',
       filters: [{ name: 'Word document', extensions: ['docx'] }]
     })
     expect(printer.create).not.toHaveBeenCalled()

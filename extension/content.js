@@ -58,7 +58,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
   const canonical = text => normalize(text).replace(/[\s*✱∗＊:?：？.。]+$/, '').replace(/\s*\((required|optional)\)$/, '')
     .replace(/\bu\.?s\.?a?\.?(?=\s|$)/g, 'united states').replace(/,/g, '')
   const derived = {
-    country: ['Country', 'Country of residence', 'Please select the country where you currently reside', 'What country do you currently reside in',
+    country: ['Country', 'Country / Region', 'Country/Region', 'Country of residence', 'Please select the country where you currently reside', 'What country do you currently reside in',
       'In which country do you currently reside', 'Country where you currently reside'],
     cityState: ['If located in the US, in what city and state do you reside', 'In what city and state do you reside', 'City and state', 'City, State'],
     hispanic: ['Are you Hispanic/Latino', 'Are you Hispanic or Latino', 'Hispanic/Latino', 'Hispanic or Latino', 'Are you Hispanic or Latino/a']
@@ -92,6 +92,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
   const review = new Set()
   let terms = false
   let loose
+  const known = new Set()
   const unmatched = new Set()
   let stopped = false
   const startedAt = Date.now()
@@ -395,14 +396,26 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     return ''
   }
 
+  // "Check the box to confirm your consent" says nothing itself, so use the statement right above it.
+  function statementAbove(box) {
+    for (let node = box, depth = 0; node && depth < 6; node = node.parentElement, depth++) {
+      const text = labelText(node.previousElementSibling)?.trim()
+      if (text && /\b(terms|privacy)\b/i.test(text)) return text.length < 800 ? text : ''
+      if (text && depth > 2) return ''
+    }
+    return ''
+  }
+
   // Only a plain agreement to site terms or privacy, and only after the applicant enabled it in the popup.
   function acceptTerms(form) {
     for (const box of form.querySelectorAll('input[type=checkbox], [role=checkbox]:not(input)')) {
       if (form === loose && box.closest('form, [role=form]')) continue
       const label = box.labels?.[0]
-      const text = `${box.getAttribute('aria-label') || ''} ${labelled(box) || ''} ${labelText(label) || nearbyText(box)}`
-      if (!/\b(agree|accept|acknowledge)\b/i.test(text) || !/\b(terms|privacy)\b/i.test(text) ||
-          /certif|attest|true and|accurate|marketing|newsletter|promotion|sms|text message|whatsapp|background check|arbitrat|signature|contact(ed)? |future|retain|share|talent (network|community)/i.test(text)) continue
+      let text = `${box.getAttribute('aria-label') || ''} ${labelled(box) || ''} ${labelText(label) || nearbyText(box)}`
+      const bare = /^(please )?(check|tick|select) (the|this) box to (confirm|give|provide) (your )?consent\W*$/i.test(text.trim())
+      if (bare) text += ' ' + statementAbove(box)
+      if (!(bare || /\b(agree|accept|acknowledge)\b/i.test(text)) || !/\b(terms|privacy)\b/i.test(text) ||
+          /certif|attest|true and|accurate|marketing|newsletter|promotion|sms|text message|whatsapp|background check|arbitrat|signature|contact(ed)? |future|retain|shar(e|ing) .{0,60}\b(with|to)\b|talent (network|community)/i.test(text)) continue
       if (box.checked || box.ariaChecked === 'true' || box.matches(':disabled, [aria-disabled=true]') ||
           ![box, label].some(node => node?.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) continue
       if (!messages?.acceptTerms) { terms = true; continue }
@@ -505,7 +518,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
       if (!page.closest('form, [role=form]') && !page.querySelector('form, [role=form]')) forms.push(page)
     }
     const path = location.pathname
-    const applyPath = /\/(?:apply|job[-_]application|applications?)(?:\/|$)/i.test(path)
+    const applyPath = /\/(?:[\w-]*apply|job[-_]application|applications?)(?:\/|$)/i.test(path)
     const jobPath = /\/(?:jobs?|careers?|recruiting|positions?)(?:\/|$)/i.test(path)
     const greenhouse = /^(boards|job-boards(?:\.eu)?)\.greenhouse\.io$/.test(location.hostname) &&
       /\/jobs\/\d+\/?$|^\/embed\/job_app\/?$/.test(path)
@@ -526,6 +539,13 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
       const application = /applic(ation|ant)|apply|candidate/i.test(identity)
       const context = applyPath || greenhouse || lever || form.closest(workdayPage) || /job application|apply for this job/i.test(document.title)
       if (!automatic && (explicit || application || applicant || ((context || jobPath) && forms.length === 1))) return true
+      // The applicant chose Fill, so an unnamed form asking for a name and contact details is enough.
+      if (!automatic) {
+        const asked = new Set([...form.querySelectorAll('input, select, [role=combobox]')].filter(eligible).map(question))
+        if ((asked.has('firstName') || asked.has('name')) && (asked.has('email') || asked.has('phone'))) return true
+        // Keep a form recognized earlier in this run after its fields were filled.
+        if (known.has(form)) return true
+      }
       if (explicit || ((application || applicant) && (context || jobPath))) return true
       if (!context && !jobPath && !applicant) return false
       const keys = new Set([...form.querySelectorAll('input')].filter(eligible).map(question))
@@ -612,7 +632,10 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     // Answering one question can reveal another, such as race after ethnicity.
     for (let pass = 0, before = -1; pass < 3 && count !== before; pass++) {
       before = count
-      for (const form of applications()) await fill(form)
+      for (const form of applications()) {
+        known.add(form)
+        await fill(form)
+      }
       if (count !== before && !automatic) await wait(150)
     }
     if (!automatic) applications().forEach(acceptTerms)

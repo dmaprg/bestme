@@ -2,11 +2,12 @@ import { useLanguage } from '../../i18n'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { jobPrefix, manualJobSchema, parseClipboardJob, type ClipboardJob, type Job } from '../../../../core/jobs'
 import type { MatchItem } from '../../../../core/matching'
-import type { BestMeApi, HistoryRow, ManualMatchResult, MatchSession } from '../../../../shared/api'
+import type { BestMeApi, BrowseMode, HistoryRow, ManualMatchResult, MatchSession } from '../../../../shared/api'
 import { History } from './History'
 import { parseResumeText, withProfile, type Resume, type ResumeVersion } from '../../../../core/resume'
 import { safeUrl } from './learning'
 import { learningGoals, type LearningGoals } from './LearnScreen'
+import { ProgressDots } from './ProgressDots'
 import './matching.css'
 
 type Props = {
@@ -18,6 +19,10 @@ type Props = {
   initialMatch?: ManualMatchResult
   initialResumeVersionId?: string
 }
+
+const signInPages = [
+  ['LinkedIn', 'https://www.linkedin.com/login'], ['Indeed', 'https://secure.indeed.com/auth'], ['Glassdoor', 'https://www.glassdoor.com/profile/login_input.htm']
+] as const
 
 const statusLabels = {
   met: 'Supported',
@@ -46,11 +51,12 @@ function manualSource(value: string) {
   }
   if (/(^|\.)linkedin\.com$/i.test(url.hostname)) {
     const id = /^\/jobs\/view\/(?:[^/]*-)?(\d+)\/?$/i.exec(url.pathname)?.[1]
+      ?? (url.pathname.startsWith('/jobs/') ? /^\d+$/.exec(url.searchParams.get('currentJobId') ?? '')?.[0] : undefined)
     return { site: 'LinkedIn', link: id ? `https://www.linkedin.com/jobs/view/${id}/` : link }
   }
-  const key = url.searchParams.get('jk')
-  if (!/^(?:www\.|ca\.)?indeed\.(?:com|ca)$/i.test(url.hostname) || url.pathname !== '/viewjob'
-    || !key || !/^[a-z0-9_-]{1,64}$/i.test(key)) return
+  // Indeed's home and search pages keep the open job in vjk.
+  const key = url.searchParams.get('jk') ?? url.searchParams.get('vjk')
+  if (!/^(?:(?:www|[a-z]{2})\.)?indeed\.(?:com|ca)$/i.test(url.hostname) || !key || !/^[a-z0-9_-]{1,64}$/i.test(key)) return
   return { site: 'Indeed', link: `https://${url.hostname}/viewjob?jk=${key}` }
 }
 
@@ -302,16 +308,21 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
   }
 
   // Some sites require a sign-in or a human check, which only the user can complete.
-  async function browse(link: string): Promise<Job | null> {
-    const opened = await api.browseJob(link, {
-      hint: t('Sign in or complete checks yourself if asked. The job is imported when it is readable.'),
-      import: t('Import this page'), back: t('Back'), clear: t('Clear sign-in data'), failed: t('This page could not be loaded.')
-    })
-    return opened && { ...opened.job, id: crypto.randomUUID(), source: 'manual', company: opened.job.company || 'Unknown',
-      location: opened.job.location || '', url: manualSource(opened.page)?.link ?? opened.job.url }
+  const browse = (link: string, mode: BrowseMode) => api.browseJob(link, {
+    hint: t(mode === 'signin' ? 'Sign in here once, then click Done. BestMe keeps the sign-in on this device.'
+      : 'Sign in or complete checks yourself if asked. The job is imported when it is readable.'),
+    import: t(mode === 'signin' ? 'Done' : 'Import this page'), back: t('Back'), clear: t('Clear sign-in data'), failed: t('This page could not be loaded.')
+  }, mode)
+
+  async function signIn(link: string) {
+    setImporting(true)
+    setImportError('')
+    try { await browse(link, 'signin') }
+    catch (error) { setImportError(message(error, t('This page could not be loaded.'))) }
+    finally { setImporting(false) }
   }
 
-  const importPosting = async (inBrowser = !!manual) => {
+  const importPosting = async (visible = false) => {
     setImportError('')
     const link = safeUrl(url.trim())
     if (!link) {
@@ -328,12 +339,28 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
     setSession(undefined)
     setJob(undefined)
     try {
-      const imported = inBrowser ? await browse(manual?.link ?? link) : await api.importJob(link)
+      let failure = ''
+      if (!visible && !manual) {
+        try {
+          const imported = await api.importJob(link)
+          if (requestContext === context.current) setJob(imported)
+          return
+        } catch (error) {
+          failure = message(error, t('Could not import that posting.'))
+          if (failure.includes('not a homepage or board')) throw error
+        }
+      }
+      // Pages that build their content with scripts are read in BestMe's browser instead.
+      const opened = await browse(manual?.link ?? link, visible ? 'visible' : 'hidden')
       if (requestContext !== context.current) return
-      if (imported) {
-        setJob(imported)
-        if (inBrowser) setUrl(imported.url)
-      } else setImportError(t('No job was imported. Open it again, or paste the description.'))
+      if ('job' in opened) {
+        const address = manualSource(opened.page)?.link ?? opened.job.url
+        setJob({ ...opened.job, id: crypto.randomUUID(), source: 'manual', company: opened.job.company || 'Unknown',
+          location: opened.job.location || '', url: address })
+        setUrl(address)
+      } else setImportError(opened.reason === 'signin'
+        ? t('This site shows the job only after a sign-in or a human check. Click “Open in BestMe browser” and complete it once; the job is then imported.')
+        : opened.reason === 'unreadable' && failure || t('No job was imported. Open it again, or paste the description.'))
     } catch (error) {
       if (requestContext === context.current) {
         setImportError(message(error, t("Could not import that posting.")))
@@ -422,7 +449,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
       <div className="actions">
         <h2>{t("Resume match")}</h2>
         <small>{t('Compare your resume with a Job Description and Calculate a detailed Matching Score with the Evidence')}</small>
-        {matching && <span role="status" className="ai-progress">{t('AI Evaluating')}<span aria-hidden="true" /></span>}
+        {matching && <span role="status" className="ai-progress">{t('AI Evaluating')}<ProgressDots /></span>}
       </div>
       <div className="actions">
         <button type="button" disabled={busy} onClick={() => beforeReplace(() => reset())}>{t('New match')}</button>
@@ -488,6 +515,9 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
           {original && <a href={original} target="_blank" rel="noopener noreferrer">{t('Open original')}</a>}
           {evaluate}
         </div>
+        <small className="site-sign-in">{t('Optional: sign in to a job site in BestMe before importing. Sign-ins in Edge or Chrome cannot be used.')}
+          {signInPages.map(([site, link]) => <button key={site} type="button" className="secondary" disabled={busy} onClick={() => void signIn(link)}>{site}</button>)}
+        </small>
         {importError && <div className="actions">
           <p className="error" role="alert">{importError}</p>
           {!manual?.overview && safeUrl(url.trim()) && <button type="button" className="primary" disabled={busy}

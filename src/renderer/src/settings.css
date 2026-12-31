@@ -12,6 +12,7 @@ button.photo-choice[aria-pressed=true]:not(.nav-item) { border-color: #32835d; }
 .actions.photo-library { align-items: end; gap: 5px; }
 .photo-controls { display: grid; gap: 4px; }
 .photo-controls button:not(.nav-item) { padding-inline: 6px; }
+.resume-elements .paper-options { gap: 8px; }
 .resume-elements .optimization-options { flex: 1 1 320px; gap: 4px; }
 .optimization-options .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
 .settings-steps, .settings-notes .hint, .settings-notes .check, .provider-note { font-size: smaller; }

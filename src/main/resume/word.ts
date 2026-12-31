@@ -4,10 +4,10 @@ import {
   type IParagraphOptions, type IRunPropertiesOptions, type ITableCellOptions
 } from 'docx'
 import { otherLabels, resumeLabels, usesPortrait, type Resume } from '../../core/resume'
-import { paperDimensions, type PaperSize } from '../../core/settings'
+import { pageMargins, paperDimensions, type PageLayout, type PaperSize } from '../../core/settings'
 
 // Word uses twips for page geometry, half-points for type and eighth-points for rules.
-const margin = { top: 850, bottom: 850, left: 964, right: 964 }
+const twips = (mm: number) => Math.round(mm * 1440 / 25.4)
 const ink = '172033'
 const muted = '46536B'
 const white = 'FFFFFF'
@@ -139,7 +139,7 @@ function header(resume: Resume, theme: Theme, width: number): Table[] {
   function line(value: string, style: IRunPropertiesOptions) {
     if (value) lines.push(new Paragraph({
       alignment: theme.align, spacing: { before: lines.length ? 70 : 0, line: 250 },
-      keepNext: true, children: runs(value, style)
+      children: runs(value, style)
     }))
   }
   line(clean(resume.name), { size: 48, bold: true, ...theme.name })
@@ -208,6 +208,8 @@ function body(resume: Resume, theme: Theme, width: number): (Paragraph | Table)[
   const main: Paragraph[] = []
   const aside: Paragraph[] = []
   const rows: Table[] = []
+  // Word applies "keep with next" to a whole table row, which moved a long body to the next page.
+  const keep = !split && t !== 'ember'
   let chapter = 0
   sections.forEach((lines, index) => {
     if (!lines.length) return
@@ -218,7 +220,7 @@ function body(resume: Resume, theme: Theme, width: number): (Paragraph | Table)[
     const inset = t === 'linen' ? 270 : left || fill ? 220 : 0
     const prefix = t === 'index' ? ` ${String(++chapter).padStart(2, '0')} ` : t === 'pulse' ? ' + ' : ''
     const title = new Paragraph({
-      heading: HeadingLevel.HEADING_1, keepNext: true, alignment: t === 'linen' ? center : undefined,
+      heading: HeadingLevel.HEADING_1, keepNext: keep || (!!split && (side ? aside : main).length > 0), alignment: t === 'linen' ? center : undefined,
       spacing: { before: 210, after: 90, line: 280 }, indent: { left: inset, right: inset },
       shading: t === 'ledger' ? { fill: 'EDF0F3' } : fill,
       border: {
@@ -242,7 +244,7 @@ function body(resume: Resume, theme: Theme, width: number): (Paragraph | Table)[
       return new Paragraph({
         widowControl: true, wordWrap: true,
         heading: kind === 'title' ? HeadingLevel.HEADING_2 : undefined,
-        keepNext: (kind === 'title' || kind === 'meta') && !!lines[i + 1] && !lines[i + 1].first,
+        keepNext: (keep || !!split) && (kind === 'title' || kind === 'meta') && !!lines[i + 1] && !lines[i + 1].first,
         spacing: { before: first && i ? 180 : 0, after: 20, line: theme.chip && kind === 'skills' ? 370 : 290 },
         indent: { left: offset + (bullet ? 270 : 0), hanging: bullet ? 270 : 0, right: inset },
         bullet: bullet ? { level: 0 } : undefined,
@@ -281,7 +283,9 @@ function body(resume: Resume, theme: Theme, width: number): (Paragraph | Table)[
   return [columns(t === 'grove' ? cells.reverse() : cells)]
 }
 
-export function renderResumeWord(resume: Resume, paper: PaperSize = 'Letter'): Promise<Buffer> {
+export function renderResumeWord(resume: Resume, paper: PaperSize = 'Letter', page: PageLayout = 'Normal'): Promise<Buffer> {
+  const [vertical, horizontal] = pageMargins[page].map(twips)
+  const margin = { top: vertical, bottom: vertical, left: horizontal, right: horizontal }
   const layout = resume.pdfLayout
   const theme: Theme = layout ? {
     serif: layout.serif, align: layout.align, name: { size: layout.nameSize * 2, color: layout.accent },
@@ -294,7 +298,7 @@ export function renderResumeWord(resume: Resume, paper: PaperSize = 'Letter'): P
     language: { value: { en: 'en-US', zh: 'zh-CN', es: 'es-ES', ja: 'ja-JP', ar: 'ar-SA', fr: 'fr-FR', de: 'de-DE' }[resume.language],
       eastAsia: resume.language === 'ja' ? 'ja-JP' : 'zh-CN' }
   }
-  const [pageWidth, pageHeight] = paperDimensions[paper].map(mm => Math.round(mm * 1440 / 25.4))
+  const [pageWidth, pageHeight] = paperDimensions[paper].map(twips)
   const width = pageWidth - margin.left - margin.right
   const children = [...header(resume, theme, width), ...body(resume, theme, width)]
   return Packer.toBuffer(new Document({

@@ -160,6 +160,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
   }>()
   const suggestionField = useRef<HTMLTextAreaElement>(null)
   const [photos, setPhotos] = useState<string[]>([])
+  const [enlarged, setEnlarged] = useState(false)
   const disabled = loading || !!busy
 
   useEffect(() => {
@@ -518,6 +519,7 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
               {templates.map(template => <option key={template.id} value={template.id}>{template.label}</option>)}
             </select>
           </label>
+          <button type="button" className="preview-enlarge" disabled={!hasContent} onClick={() => setEnlarged(true)}>{t('Enlarge')}</button>
         </div>}
         {step === 'Profile' && <>
           <div className="fields resume-fields">
@@ -578,7 +580,8 @@ export function ResumeScreen({ api, templatesVisible = true, active: visible = t
         {step === 'Education' && <TextArea label="Other" value={draft.other ?? ''} rows={5} onChange={other => update({ other })} />}
         {step === 'Preview' && <>
           {hasContent
-            ? <ResumePreview resume={draft} print={api.previewResume} onChange={update} />
+            ? <ResumePreview resume={draft} print={api.previewResume} onChange={update}
+              enlarged={enlarged} onClose={() => setEnlarged(false)} />
             : <p>{t('Add content to see a preview.')}</p>}
         </>}
       </fieldset>

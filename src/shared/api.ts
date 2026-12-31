@@ -22,6 +22,8 @@ export type MatchSession = {
   language?: string
 }
 export type HistoryRow = { id: string; savedAt: string; title: string; company: string; location: string; score: number | null }
+export type BrowseMode = 'hidden' | 'visible' | 'signin'
+export type BrowseResult = { job: ClipboardJob; page: string } | { reason: 'signin' | 'unreadable' | 'closed' }
 export type BrowserLabels = Record<'hint' | 'import' | 'back' | 'clear' | 'failed', string>
 export interface BestMeApi {
   getSettings(): Promise<Settings>
@@ -49,7 +51,7 @@ export interface BestMeApi {
   reviseResume(request: Revision): Promise<RevisionChange[]>
   suggestSkills(title: string, language: Resume['language']): Promise<string[]>
   importJob(url: string): Promise<Job>
-  browseJob(url: string, labels: BrowserLabels): Promise<{ job: ClipboardJob; page: string } | null>
+  browseJob(url: string, labels: BrowserLabels, mode: BrowseMode): Promise<BrowseResult>
   verifyPosting(input: VerificationInput): Promise<VerificationResult>
   match(input: MatchInput): Promise<MatchSession>
   draftMatch(id: string, answers: string[]): Promise<{ draft: string; generated: Resume }>

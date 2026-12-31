@@ -2,7 +2,7 @@ import { useLanguage, languages, type Language } from './i18n'
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   defaultAiEndpoints, defaultAiProfiles, formatPhone, linkedInPrefix, maxAiProfiles, newAiConfig, profileChoices, providers, usesAiKey,
-  optimizationFocus, paperDimensions, paperSizeSchema, regions, type PersonalProfile,
+  optimizationFocus, pageLayoutSchema, pageMargins, paperDimensions, paperSizeSchema, regions, type PersonalProfile,
   type AiProfile, type AiProfiles, type AiStatus, type Provider, type Settings, type SettingsInput
 } from '../../core/settings'
 import type { BestMeApi } from '../../shared/api'
@@ -198,7 +198,7 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
     try {
       const saved = await api.saveSettings({ aiProfiles, ai: config, keepRunning: settings.keepRunning,
         personalProfile: normalizedProfile(), resumeLanguage: settings.resumeLanguage, matchLanguage: settings.matchLanguage ?? language,
-        paperSize: settings.paperSize, optimization: settings.optimization,
+        paperSize: settings.paperSize, pageLayout: settings.pageLayout, optimization: settings.optimization,
         apiKeyUpdates, searchKey })
       setBaseline(saved)
       setSettings(saved); setProfiles(saved.aiProfiles ?? defaultAiProfiles(saved.ai))
@@ -306,6 +306,7 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
       <h2>{t('Resume Elements')}</h2>
       <div className="resume-elements">
         <div className="form-section"><PhotoLibrary api={api} /></div>
+        <div className="form-section paper-options">
         <label>{t('Paper size')}
           <select value={settings.paperSize ?? 'Letter'} onChange={event =>
             setSettings({ ...settings, paperSize: paperSizeSchema.parse(event.target.value) })}>
@@ -314,6 +315,16 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
             </option>)}
           </select>
         </label>
+        <label>{t('Paper layout')}
+          <select value={settings.pageLayout ?? 'Normal'} onChange={event =>
+            setSettings({ ...settings, pageLayout: pageLayoutSchema.parse(event.target.value) })}>
+            {pageLayoutSchema.options.map(layout => <option key={layout} value={layout}>
+              {t(layout)} · {[...new Set(pageMargins[layout])].join(' / ')} mm
+            </option>)}
+          </select>
+          <small>{t('Margins: top and bottom / sides')}</small>
+        </label>
+        </div>
         <div className="form-section optimization-options">
           <h3>{t('AI optimization')}</h3>
           <div className="actions">

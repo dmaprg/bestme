@@ -71,6 +71,12 @@ export type PaperSize = z.infer<typeof paperSizeSchema>
 export const paperDimensions: Record<PaperSize, [number, number]> = {
   Letter: [215.9, 279.4], A4: [210, 297], B5: [176, 250], A5: [148, 210], Legal: [215.9, 355.6]
 }
+// Top/bottom and side margins in millimetres. Compact is the layout used before 1.3.0.
+export const pageLayoutSchema = z.enum(['Normal', 'Moderate', 'Compact', 'Narrow'])
+export type PageLayout = z.infer<typeof pageLayoutSchema>
+export const pageMargins: Record<PageLayout, [number, number]> = {
+  Normal: [25.4, 25.4], Moderate: [25.4, 19], Compact: [15, 17], Narrow: [12.7, 12.7]
+}
 export const linkedInPrefix = 'https://www.linkedin.com/in/'
 export const profileChoices = {
   suffix: ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'],
@@ -139,6 +145,7 @@ export const settingsInputSchema = z.object({
   resumeLanguage: resumeLanguageSchema.optional(),
   matchLanguage: resumeLanguageSchema.optional(),
   paperSize: paperSizeSchema.optional(),
+  pageLayout: pageLayoutSchema.optional(),
   optimization: z.array(optimizationFocus).min(1).optional(),
   ai: aiConfigSchema,
   aiProfiles: aiProfilesSchema.optional(),

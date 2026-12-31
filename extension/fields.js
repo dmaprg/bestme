@@ -7,7 +7,7 @@ var fields = {
   name: ['Full name', '姓名', 'Name'],
   email: ['Email', '电子邮箱', 'Email address', '邮箱'],
   phone: ['Phone', '电话', 'Phone number', 'Mobile phone', 'Mobile phone number', '手机号码'],
-  phoneCode: ['Phone country code', '电话区号', 'Country phone code', 'Country calling code', 'Dial code', 'Phone code', 'Country dial code'],
+  phoneCode: ['Phone country code', '电话区号', 'Country phone code', 'Country calling code', 'Dial code', 'Phone code', 'Country dial code', 'Country code'],
   street: ['Street address', '街道地址', 'Street', 'Address line 1', 'Address 1', 'Street address line 1'],
   location: ['City', '城市', 'Current location', 'Location (city)', '所在城市', '现居地', 'City or town'],
   county: ['County', '县'],
