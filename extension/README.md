@@ -1,5 +1,9 @@
 # BestMe · Chrome / Edge (Manifest V3)
 
+**1.4.0**：可提取 Disney 等使用 Phenom 的职位页，以及版式不常见但内容明显是单个职位的页面。页面写明时，一并复制公司、地点、远程方式和工资。
+
+**1.4.0**: Extracts Phenom job pages such as Disney's, and unfamiliar layouts whose text clearly reads like a single job posting. Employer, location, remote work and pay are copied too when the page states them.
+
 **1.3.9**：支持没有名称的申请表，例如 Disney 等使用 Phenom 的招聘页，包括 State、Suffix 等非输入框下拉框。手动填写时，只要表单同时询问姓名和邮箱或电话即可识别。启用条款选项后，若“勾选以确认同意”的上方紧邻条款或隐私政策说明，也会勾选；涉及营销、短信或与第三方共享的选项仍由您处理。
 
 **1.3.9**: Unnamed application forms are recognized, such as Phenom career pages used by Disney, including State and Suffix dropdowns that are not inputs. A manual fill accepts any form that asks for a name plus an email or phone. With the terms option on, a "check the box to confirm your consent" checkbox directly below a terms or privacy statement is ticked too. Marketing, SMS and third-party sharing choices are still left to you.
@@ -78,7 +82,7 @@ Answers are stored in this browser profile's `chrome.storage.local`, not synced 
 
 Opening the toolbar popup grants temporary `activeTab` access. `scripting` reads selected text on the listed job pages, checks recruiting pages for an embedded application or fills an application on request. Automatic mode separately requests optional `https://*/*` access and dynamically registers a top-level script to recognize applications. It can also target a matching Greenhouse document using a frame probe without answers. The browser permission covers every HTTPS site; form recognition is a heuristic, not employer verification. Only enable it if comfortable with that risk. Disabling or deleting answers unregisters the script and releases site access. `storage` keeps settings local.
 
-**Clipboard format · 剪贴板格式** — `BestMe-Job: ` followed by JSON, `{ "title": "Engineer", "description": "Selected job text here.", "url": "https://job-boards.greenhouse.io/example/jobs/123" }`. Trimmed title 1–250, trimmed description 20–60,000 (UTF-16 code units). URL retains only HTTPS origin and pathname, excluding credentials, query and fragment. Links relying on query parameters for a job ID may not reopen the exact listing. No answers, company or location fields are exported.
+**Clipboard format · 剪贴板格式** — `BestMe-Job: ` followed by JSON, `{ "title": "Engineer", "description": "Selected job text here.", "url": "https://job-boards.greenhouse.io/example/jobs/123" }`. Trimmed title 1–250, trimmed description 20–60,000 (UTF-16 code units). URL retains only HTTPS origin and pathname, excluding credentials, query and fragment. Links relying on query parameters for a job ID may not reopen the exact listing. Optional `company`, `location`, `workMode` and `payText` are included when the page states them. No application answers are exported.
 
 ## Local checks · 本地测试
 

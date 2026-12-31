@@ -365,7 +365,7 @@ try {
   await previewPixels()
   if (process.env.BESTME_SHOTS) await page.screenshot({ path: process.env.BESTME_SHOTS + '-enlarged.png' })
   await preview.getByRole('button', { name: 'Close' }).click()
-  assert(await preview.evaluate(node => node.open && !node.matches(':modal')))
+  await page.waitForFunction(() => { const node = document.querySelector('dialog.preview-frame'); return node?.open && !node.matches(':modal') }, null, { timeout: 5000 })
   assert(Math.abs((await sheets.first().boundingBox()).width - inlineWidth) < 2)
   await page.locator('.resume-steps').getByRole('button', { name: /Profile/ }).click()
   assert.equal(await page.getByLabel('Full name').inputValue(), 'Enlarged Edit')
@@ -547,6 +547,11 @@ try {
           const body = hostname === 'www.linkedin.com'
             ? `<h1 class="top-card-layout__title">Site engineer</h1><a class="topcard__org-name-link">Sample Works</a><span class="topcard__flavor--bullet">Seattle, WA</span>
               <div class="description__text"><div class="show-more-less-html__markup"><p>Requirements</p><p>Kubernetes required.</p></div></div>`
+            : pathname.startsWith('/profile/') ? '<button onclick="window.open(&quot;https://auth.example.com/popup&quot;, &quot;login&quot;, &quot;width=500,height=500&quot;)">Continue with email</button>'
+            : pathname === '/popup' ? '<h1>One login</h1><script>setTimeout(() => window.close(), 1200)</script>'
+            : pathname.startsWith('/Job/') ? `<h1 id="search-title">2,991 jobs</h1><a data-test="job-title" id="job-title-42" href="/job-listing/pilot-JV_1.htm?jl=42">Pilot engineer</a><a data-test="job-title" id="job-title-43" href="/job-listing/other-JV_2.htm?jl=43">Other</a>
+              <header data-test="job-details-header"><h4>Sky Works</h4><h1 id="jd-job-title-42">Pilot engineer</h1><div data-test="location">Tacoma, WA</div><div data-test="detailSalary">$62K - $141K (Employer provided)</div></header>
+              <div class="JobDetails_jobDescription__x"><p><b>Key Responsibilities</b><br>Fly and maintain test drones.</p></div>`
             : pathname === '/roles/8' ? `<header><img alt="Our people"><h1></h1><nav>Search jobs</nav></header><h1>Release engineer</h1><div id="app"><section><h3>About the role</h3><p>${'You will own our release tooling. '.repeat(9)}</p>
               <h3>Responsibilities</h3><p>Run Jenkins and Kubernetes.</p><h3>Qualifications</h3><p>${'Experience with build systems. '.repeat(6)}</p></section></div><footer>Cookie settings</footer>`
             : hostname === 'careers.example.com' ? '<h1>Shift lead</h1><main>Runs the evening shift for a small team.</main>'
@@ -581,13 +586,61 @@ try {
       await new Promise(resolve => setTimeout(resolve, 700))
       assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(win => win.isVisible()).length), 1, 'Importing must not show another window.')
       await page.locator('.posting-title', { hasText: 'Site engineer' }).waitFor({ timeout: 15000 })
-      await page.getByText('Sample Works · Seattle, WA').waitFor()
+      const facts = page.locator('.posting-facts')
+      assert.equal(await facts.innerText(), 'Sample Works · Location: Seattle, WA · Salary range: NA')
+      assert.deepEqual(await facts.evaluate(node => [getComputedStyle(node).color, getComputedStyle(node).fontWeight, !node.closest('.match-form')]), ['rgb(0, 0, 0)', '700', true])
+      const sectionTitle = page.locator('.job-section-title')
+      assert.deepEqual(await sectionTitle.allInnerTexts(), ['Requirements'])
+      assert(await sectionTitle.evaluate(node => parseFloat(getComputedStyle(node).fontSize) > parseFloat(getComputedStyle(node.parentElement).fontSize)))
       assert.equal(await page.getByLabel('Job posting URL').inputValue(), 'https://www.linkedin.com/jobs/view/123/')
       assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1)
       await page.getByLabel('Job posting URL').fill('https://careers.example.com/roles/8')
       await page.getByRole('button', { name: 'Import job', exact: true }).click()
       await page.locator('.posting-title', { hasText: 'Release engineer' }).waitFor({ timeout: 40000 })
       assert.match(await page.locator('.matching-description').first().innerText(), /^About the role[\s\S]*Run Jenkins and Kubernetes/)
+      const importButton = page.getByRole('button', { name: 'Import job', exact: true })
+      const jobWindow = async test => {
+        for (let i = 0; i < 60; i++) {
+          const found = desktop.windows().find(win => test(win.url()))
+          if (found) return found
+          await new Promise(resolve => setTimeout(resolve, 100))
+        }
+        throw new Error('The expected job browser page did not open.')
+      }
+      await page.getByLabel('Job posting URL').fill('https://www.glassdoor.com/Job/devops-jobs-SRCH_KO0,6.htm')
+      await importButton.click()
+      await page.getByText(/list of jobs, not a single job/).waitFor()
+      await page.getByRole('button', { name: 'Open in BestMe browser' }).click()
+      await jobWindow(url => url.includes('/Job/'))
+      await new Promise(resolve => setTimeout(resolve, 2500))
+      await (await jobWindow(url => url.startsWith('data:'))).locator('a[href="bestme:import"]').click()
+      await page.locator('.posting-title', { hasText: 'Pilot engineer' }).waitFor({ timeout: 10000 })
+      assert.equal(await facts.innerText(), 'Sky Works · Location: Tacoma, WA · Salary range: $62K - $141K (Employer provided)')
+      assert.deepEqual(await sectionTitle.allInnerTexts(), ['Key Responsibilities'])
+      assert.equal(await page.getByLabel('Job posting URL').inputValue(), 'https://www.glassdoor.com/job-listing/pilot-JV_1.htm?jl=42')
+      // A sign-in popup opens in its own window and closes itself. Back must still work afterwards.
+      await desktop.evaluate(() => { globalThis.failures = []; process.on('uncaughtExceptionMonitor', error => globalThis.failures.push(String(error))) })
+      await page.getByRole('button', { name: 'Glassdoor', exact: true }).click()
+      const login = await jobWindow(url => url.includes('/profile/'))
+      await login.getByRole('button', { name: 'Continue with email' }).click()
+      await jobWindow(url => url.endsWith('/popup'))
+      await new Promise(resolve => setTimeout(resolve, 2200))
+      assert(!desktop.windows().some(win => win.url().endsWith('/popup')))
+      assert.equal(await login.getByRole('button', { name: 'Continue with email' }).count(), 1, 'The sign-in page must stay open.')
+      const signInBar = await jobWindow(url => url.startsWith('data:'))
+      // Playwright waits forever after a cancelled navigation, so send real mouse input instead.
+      const spots = []
+      for (const name of ['back', 'import']) spots.push(await signInBar.locator(`a[href="bestme:${name}"]`).boundingBox())
+      for (const box of spots) {
+        await desktop.evaluate(({ BrowserWindow }, { x, y }) => {
+          const { webContents } = BrowserWindow.getAllWindows().find(win => win.getParentWindow())
+          for (const type of ['mouseDown', 'mouseUp']) webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 })
+        }, { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) })
+        await new Promise(resolve => setTimeout(resolve, 800))
+      }
+      assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1, 'Done must close the sign-in window.')
+      await page.waitForFunction(() => [...document.querySelectorAll('button')].some(node => node.textContent === 'Import job'))
+      assert.deepEqual(await desktop.evaluate(() => globalThis.failures), [])
       // An unfamiliar page is imported only after an explicit click in the browser window.
       const opened = page.evaluate(() => window.bestme.browseJob('https://careers.example.com/roles/7',
         { hint: 'Hint', import: 'Import this page', back: 'Back', clear: 'Clear', failed: 'Failed' }, 'visible'))
@@ -601,8 +654,8 @@ try {
       await page.getByRole('button', { name: 'Evaluate match' }).click()
       const progress = page.locator('.match-form .ai-progress')
       await progress.waitFor({ timeout: 3000 })
-      assert.match(await progress.textContent(), /^AI Evaluating \.{1,10}$/)
-      assert.equal(await progress.evaluate(node => getComputedStyle(node).color), 'rgb(11, 90, 52)')
+      assert.match(await progress.textContent(), /^AI Evaluating (?:★{0,9}✩)?$/)
+      assert.equal(await progress.evaluate(node => getComputedStyle(node).color), 'rgb(0, 0, 128)')
       await page.locator('.matching-breakdown tfoot').getByText('79.1%', { exact: true }).waitFor()
       assert.equal(await page.locator('.matching-breakdown tbody tr').count(), 5)
       const sizes = await page.evaluate(() => ['.match-review h3 + p', '.matching-breakdown th', '.matching-breakdown td']
@@ -614,6 +667,17 @@ try {
       })))
       assert(gaps.length >= 10 && gaps.every(({ gap, lineHeight }) => gap > 0 && gap <= lineHeight), JSON.stringify(gaps))
       assert.equal(await page.locator('.evidence-group').count(), 2)
+      const panels = ['.job-details', '.match-review', '.match-answers', '.evidence-report', '.match-history']
+      if (process.env.BESTME_SHOTS) await page.screenshot({ path: process.env.BESTME_SHOTS + '-match.png', fullPage: true })
+      for (const selector of panels) {
+        const section = page.locator(selector)
+        const before = (await section.boundingBox()).height
+        await section.getByRole('button', { name: 'Collapse' }).click()
+        const small = (await section.boundingBox()).height
+        assert(small < 110 && small < before, `${selector}: ${before} -> ${small}`)
+        await section.getByRole('button', { name: 'Expand' }).click()
+        assert(Math.abs((await section.boundingBox()).height - before) < 2)
+      }
       const layout = await page.evaluate(() => {
         const style = selector => getComputedStyle(document.querySelector(selector))
         return {

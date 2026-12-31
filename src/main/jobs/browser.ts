@@ -8,48 +8,24 @@ export const browserPartition = 'persist:job-browser'
 const barHeight = 62
 const escape = (text: string) => text.replace(/[&<>"]/g, char => `&#${char.charCodeAt(0)};`)
 
-// The main text of an unfamiliar page. Strict accepts it only when it reads like one job posting.
-const pageHelpers = `
-  const visible = node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true })
-  const heading = () => ([...document.querySelectorAll('h1')].find(node => visible(node) && node.innerText.trim())?.innerText || document.title.split(' | ')[0]).trim().slice(0, 250)
-  function pageText(strict) {
-    if ([...document.querySelectorAll('input[type=password]')].some(visible)) return null
-    const areas = [...document.querySelectorAll('main, article, [role=main]')].filter(visible)
-    let root = areas.sort((a, b) => b.innerText.length - a.innerText.length)[0] || document.body
-    for (let next = root; next; next = [...root.children].find(node => node instanceof HTMLElement && visible(node) && node.innerText.length > root.innerText.length * .85)) root = next
-    let text = root.innerText
-    for (const extra of root.querySelectorAll('nav, footer, aside, form, header nav')) if (extra.innerText?.trim()) text = text.replace(extra.innerText, '')
-    text = text.replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 60000)
-    const signs = [/responsibilit|what you.{0,3}ll do|duties/i, /qualification|requirement|who you are|what you.{0,3}ll (need|bring)/i, /experience/i, /about (the|this) (role|job|position|team)|job (description|summary)|overview/i,
-      /salary|compensation|pay range|benefits/i, /职责|岗位/, /要求|资格/]
-    if (strict && (text.length < 400 || signs.filter(sign => sign.test(text)).length < 3)) return null
-    return { title: heading(), description: text, url: location.origin + location.pathname }
-  }`
-
-// An explicit import also accepts selected text.
-const readPage = `(() => {${pageHelpers}
-  const selected = readSelection(location.href, true)
-  if (selected) return { ...selected, title: selected.title || heading() }
-  const job = extractPosting(location.href)
-  if (job) return job
-  return pageText(false)
-})()`
+// An explicit import also accepts selected text, then the main text of an unfamiliar page.
+const readPage = 'readSelection(location.href, true) ?? extractPosting(location.href, 2)'
+const strictPage = 'extractPosting(location.href, 1)'
 
 // Whether the site is waiting for the user, checked only after no posting was found.
-const needsUser = `(() => {${pageHelpers}
-  return location.hostname.startsWith('secure.') || location.hostname.startsWith('login.') ||
-    location.pathname.split('/').some(part => /^(authwall|log-?in|sign-?in|uas|auth|checkpoint|challenge)$/i.test(part)) ||
-    [...document.querySelectorAll('input[type=password]')].some(visible) ||
-    /just a moment|verify (that )?you are (a )?human|additional verification|security (check|verification)|captcha|access denied/i.test(document.title + ' ' + document.body.innerText.slice(0, 600))
-})()`
-const strictPage = `(() => {${pageHelpers}
-  return pageText(true)
-})()`
+const needsUser = `location.hostname.startsWith('secure.') || location.hostname.startsWith('login.') ||
+  location.pathname.split('/').some(part => /^(authwall|log-?in|sign-?in|uas|auth|checkpoint|challenge)$/i.test(part)) ||
+  [...document.querySelectorAll('input[type=password]')].some(node => node.checkVisibility()) ||
+  /just a moment|verify (that )?you are (a )?human|additional verification|security (check|verification)|captcha|access denied/i.test(document.title + ' ' + document.body.innerText.slice(0, 600))`
+
+// In a Glassdoor result list the address stays the same, so use the link of the open job.
+const openJobLink = `document.getElementById('job-title-' + (document.querySelector('h1[id^="jd-job-title-"]')?.id.slice(13) ?? ''))?.href ?? ''`
 
 /**
  * Opens one posting, chosen by the user, in BestMe's own browser profile.
  * hidden: no window; reports when the site wants a sign-in or a human check instead of working around it.
  * visible: the user completes those steps and the job is read once it is shown, or on request.
+ * choose: for a list of jobs. The user opens one and imports it on request.
  * signin: only lets the user sign in ahead of time. Nothing is read.
  */
 export function browsePosting(parent: BrowserWindow, input: string, labels: BrowserLabels, mode: BrowseMode): Promise<BrowseResult> {
@@ -85,7 +61,7 @@ export function browsePosting(parent: BrowserWindow, input: string, labels: Brow
 
   let failed = false
   const drawBar = () => {
-    if (hidden || frame.isDestroyed()) return
+    if (hidden || frame.isDestroyed() || page.isDestroyed()) return
     const site = /^https?:/.test(page.getURL()) ? new URL(page.getURL()).origin : start.origin
     void frame.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -101,9 +77,25 @@ b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowr
 <a class="main" href="bestme:import">${escape(labels.import)}</a>
 <a href="bestme:clear">${escape(labels.clear)}</a>`)).catch(() => undefined)
   }
-  page.setWindowOpenHandler(({ url }) => {
-    if (!hidden && /^https?:/i.test(url)) void page.loadURL(url).catch(() => undefined)
+  page.setWindowOpenHandler(({ url, disposition }) => {
+    if (hidden || !/^(?:https?:|about:blank)/i.test(url)) return { action: 'deny' }
+    // Sign-in services report back to the page that opened them and then close themselves, so they need a window of their own.
+    if (disposition === 'new-window') {
+      return { action: 'allow', overrideBrowserWindowOptions: { parent: frame, title: 'BestMe', webPreferences: {
+        session: store, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false
+      } } }
+    }
+    void page.loadURL(url).catch(() => undefined)
     return { action: 'deny' }
+  })
+  page.on('did-create-window', popup => {
+    popup.removeMenu()
+    popup.center()
+    popup.on('page-title-updated', event => event.preventDefault())
+    // The popup has no address bar, so its title shows which site is asking for the sign-in.
+    popup.webContents.on('did-navigate', (_event, url) => popup.setTitle(URL.parse(url)?.origin ?? 'BestMe'))
+    popup.webContents.on('will-navigate', event => { if (!/^https?:/i.test(event.url)) event.preventDefault() })
+    popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   })
   page.on('will-navigate', event => { if (!/^https?:/i.test(event.url)) event.preventDefault() })
   let arrived = Date.now()
@@ -157,16 +149,20 @@ b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowr
           previous = job.data.description
           return
         }
-        finish({ job: job.data, page: page.getURL() })
+        const link = await read(openJobLink)
+        const own = typeof link === 'string' && URL.parse(link)?.origin === new URL(page.getURL()).origin
+        finish({ job: job.data, page: own ? link : page.getURL() })
       } catch { /* The page navigated or closed while it was being read. */ } finally { reading = false }
     }
-    const timer = mode === 'signin' ? undefined : setInterval(() => { void attempt(false) }, 900)
+    const timer = mode === 'signin' || mode === 'choose' ? undefined : setInterval(() => { void attempt(false) }, 900)
     frame.webContents.on('will-navigate', event => {
       event.preventDefault()
+      if (page.isDestroyed()) return finish({ reason: 'closed' })
       if (event.url === 'bestme:import') void (mode === 'signin' ? finish({ reason: 'closed' }) : attempt(true))
       else if (event.url === 'bestme:back' && page.navigationHistory.canGoBack()) page.navigationHistory.goBack()
       else if (event.url === 'bestme:clear') void store.clearStorageData().then(() => { if (!page.isDestroyed()) page.reload() })
     })
+    page.on('destroyed', () => finish({ reason: 'closed' }))
     frame.on('closed', () => {
       clearInterval(timer)
       if (!page.isDestroyed()) page.close()

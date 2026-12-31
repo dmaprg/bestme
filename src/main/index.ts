@@ -215,7 +215,7 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
     false, undefined, renderPosting))
   handle('browseJob', (url, labels, mode) => browsePosting(window!, z.string().trim().min(1).max(2048).parse(url), z.object({
     hint: z.string().max(400), import: z.string().max(100), back: z.string().max(100), clear: z.string().max(100), failed: z.string().max(400)
-  }).parse(labels), z.enum(['hidden', 'visible', 'signin']).parse(mode)))
+  }).parse(labels), z.enum(['hidden', 'visible', 'choose', 'signin']).parse(mode)))
   let currentMatch: MatchSession | undefined
   function activeMatch(id: string, answers: string[]) {
     if (!currentMatch || currentMatch.id !== identifier.parse(id)) throw new Error('Reopen the match before continuing.')

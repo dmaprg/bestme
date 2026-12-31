@@ -184,11 +184,12 @@ try {
   }
   await ui('popup', data, 'p')
   const link = page.locator('a[href="https://awiser.one"]')
-  assert.equal(await link.textContent(), 'Use the Full Functional Software BestMe to Find the Best Job Today!')
-  assert.equal(await link.locator('strong').textContent(), 'Best Job Today')
+  assert.equal(await link.textContent(), 'Use the BestMe app to Get Hired for the Best and most Suitable job Today!')
+  assert.deepEqual(await link.locator('strong').allTextContents(), ['BestMe', 'Get Hired', 'Best'])
   const styles = await page.addStyleTag({ path: file('style.css') })
-  assert.equal(await link.evaluate(el => getComputedStyle(el).fontSize), '17px')
-  assert.equal(await link.locator('strong').evaluate(el => getComputedStyle(el).fontWeight), '800')
+  assert.equal(await link.evaluate(el => getComputedStyle(el).fontSize), '16px')
+  assert.equal(await link.locator('strong').first().evaluate(el => getComputedStyle(el).fontSize), '18px')
+  assert.equal(await link.locator('strong').first().evaluate(el => getComputedStyle(el).fontWeight), '800')
   await styles.evaluate(node => node.remove())
   assert.equal(await page.textContent('[data-label=export]'), '保存职位以导入 BestMe')
   assert.equal(await page.inputValue('#title'), 'Engineer')
@@ -289,6 +290,20 @@ try {
   await page.goto('https://employer.example/role')
   await ui('popup', data)
   assert.equal(await page.evaluate(() => extractPosting(location.href)?.description), job)
+  // Phenom pages publish placeholder job data and list similar jobs with the same title class.
+  html = `<h1 class="job-title">Developer</h1><div class="phw-job-description"><p><b>Key Responsibilities</b><br>${job}</p></div>
+    <span class="job-title">Another job</span><script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', title: 'Developer', description: 'To be added',
+      hiringOrganization: { name: 'Example Studio' }, jobLocationType: 'TELECOMMUTE', jobLocation: { address: { addressLocality: 'Seattle', addressRegion: 'Washington' } },
+      baseSalary: { currency: 'USD', value: { minValue: 120000, maxValue: 150000, unitText: 'YEAR' } } })}</script>`
+  await page.goto('https://join.employer.example/global/en/job/1/Developer?codes=INDEED')
+  await ui('popup', data)
+  assert.deepEqual(await page.evaluate(() => extractPosting(location.href)), { title: 'Developer', description: 'Key Responsibilities\n' + job,
+    url: 'https://join.employer.example/global/en/job/1/Developer', company: 'Example Studio', location: 'Seattle, Washington', workMode: 'Remote', payText: 'USD 120,000 - 150,000 / year' })
+  html = `<nav>Search jobs</nav><h1>Planner</h1><main><h3>About the role</h3><p>${'Plan the work of a small team. '.repeat(9)}</p><h3>Responsibilities</h3><p>${job}</p><h3>Requirements</h3><p>${'Experience with planning. '.repeat(6)}</p></main>`
+  await page.goto('https://employer.example/unknown-layout')
+  await ui('popup', data)
+  assert.equal(await page.evaluate(() => extractPosting(location.href)), null)
+  assert.match(await page.evaluate(() => extractPosting(location.href, 1).description), /^About the role[\s\S]*Requirements/)
   html = '<iframe src="https://boards.greenhouse.io/embed/job_app?token=123" loading="lazy"></iframe>'
   await page.goto('https://employer.example/wrapper')
   await ui('popup', data)

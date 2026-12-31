@@ -10,4 +10,4 @@
 .learn-results li { display: grid; gap: 1px; }
 .learn-results ol li { display: list-item; }
 
-.ai-progress { color: #0b5a34; font-weight: 600; margin: 0; }
+.ai-progress { color: #000080; font-weight: 600; margin: 0; }

@@ -1,5 +1,5 @@
 import { useLanguage } from '../../i18n'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { jobPrefix, manualJobSchema, parseClipboardJob, type ClipboardJob, type Job } from '../../../../core/jobs'
 import type { MatchItem } from '../../../../core/matching'
 import type { BestMeApi, BrowseMode, HistoryRow, ManualMatchResult, MatchSession } from '../../../../shared/api'
@@ -7,7 +7,9 @@ import { History } from './History'
 import { parseResumeText, withProfile, type Resume, type ResumeVersion } from '../../../../core/resume'
 import { safeUrl } from './learning'
 import { learningGoals, type LearningGoals } from './LearnScreen'
-import { ProgressDots } from './ProgressDots'
+import { useCollapse } from './Collapse'
+import { ProgressStars } from './ProgressStars'
+import { jobFacts, jobLines } from '../../../../core/jobSections'
 import './matching.css'
 
 type Props = {
@@ -47,16 +49,18 @@ function manualSource(value: string) {
   const url = new URL(link)
   if (url.port) return
   if (/(^|\.)glassdoor\.(com|ca)$/i.test(url.hostname)) {
-    return { site: 'Glassdoor', link, overview: /^\/Overview\//i.test(url.pathname) }
+    return { site: 'Glassdoor', link, overview: /^\/Overview\//i.test(url.pathname),
+      list: /^\/Job\//i.test(url.pathname) && !url.searchParams.has('jl') }
   }
   if (/(^|\.)linkedin\.com$/i.test(url.hostname)) {
     const id = /^\/jobs\/view\/(?:[^/]*-)?(\d+)\/?$/i.exec(url.pathname)?.[1]
       ?? (url.pathname.startsWith('/jobs/') ? /^\d+$/.exec(url.searchParams.get('currentJobId') ?? '')?.[0] : undefined)
-    return { site: 'LinkedIn', link: id ? `https://www.linkedin.com/jobs/view/${id}/` : link }
+    return { site: 'LinkedIn', link: id ? `https://www.linkedin.com/jobs/view/${id}/` : link, list: !id && /^\/jobs(?:\/|$)/.test(url.pathname) }
   }
   // Indeed's home and search pages keep the open job in vjk.
   const key = url.searchParams.get('jk') ?? url.searchParams.get('vjk')
-  if (!/^(?:(?:www|[a-z]{2})\.)?indeed\.(?:com|ca)$/i.test(url.hostname) || !key || !/^[a-z0-9_-]{1,64}$/i.test(key)) return
+  if (!/^(?:(?:www|[a-z]{2})\.)?indeed\.(?:com|ca)$/i.test(url.hostname)) return
+  if (!key || !/^[a-z0-9_-]{1,64}$/i.test(key)) return { site: 'Indeed', link, list: true }
   return { site: 'Indeed', link: `https://${url.hostname}/viewjob?jk=${key}` }
 }
 
@@ -77,10 +81,11 @@ const ratingLabels = {
 
 function Review({ review }: { review: NonNullable<ManualMatchResult['review']> }) {
   const { t } = useLanguage()
-  return <section className="panel stack match-review">
-    <div className="matching-heading">
+  const section = useCollapse()
+  return <section className={`panel stack match-review${section.className}`}>
+    <div className="matching-heading section-head">
       <h2>{t('Overall resume fit')}</h2>
-      <strong className="matching-score">{review.total}%</strong>
+      <div className="actions"><strong className="matching-score">{review.total}%</strong>{section.toggle}</div>
     </div>
     <p className="matching-meta">{t('Weighted fit is not a pass probability and does not override mandatory requirements.')}</p>
     <h3>{t('Mandatory requirements')}</h3>
@@ -108,6 +113,21 @@ function Review({ review }: { review: NonNullable<ManualMatchResult['review']> }
   </section>
 }
 
+/** The imported job, with its section titles emphasized even when the source page did not style them. */
+function JobView({ job }: { job: Job }) {
+  const { t } = useLanguage()
+  const { location, pay } = jobFacts(job)
+  const salary = job.salary ? `${job.salary.currency} ${job.salary.min.toLocaleString()}–${job.salary.max.toLocaleString()} / ${t(job.salary.unit)}` : pay
+  return <>
+    <p className="posting-facts">{[job.company !== 'Unknown' && job.company, `${t('Location')}: ${location ?? 'NA'}`,
+      `${t('Salary range')}: ${salary ?? 'NA'}`,
+      job.employmentType?.split(', ').map(type => /^[A-Z_]+$/.test(type) ? type[0] + type.slice(1).toLowerCase().replace(/_/g, '-') : type).join(', ')].filter(Boolean).join(' · ')}</p>
+    <div className="matching-description" dir="auto">{jobLines(job.description).map(({ title, text }, index) => <Fragment key={index}>
+      {title && <strong className="job-section-title">{title}{text && ' '}</strong>}{text}{'\n'}
+    </Fragment>)}</div>
+  </>
+}
+
 function JobEditor({ job, onSave, cancel }: { job: Job; onSave: (job: Job) => void; cancel: () => void }) {
   const { t } = useLanguage()
   const [error, setError] = useState('')
@@ -115,7 +135,7 @@ function JobEditor({ job, onSave, cancel }: { job: Job; onSave: (job: Job) => vo
     ['title', 'Job title'], ['company', 'Company'], ['location', 'Location'],
     ['employmentType', 'Employment type'], ['workMode', 'Work mode']
   ] as const
-  return <fieldset className="stack">
+  return <form className="stack" onSubmit={event => event.preventDefault()}><fieldset className="stack">
     <legend>{t('Edit as a manual copy')}</legend>
     <div className="fields">
       {fields.map(([key, label]) => <label key={key}>{t(label)}
@@ -139,7 +159,7 @@ function JobEditor({ job, onSave, cancel }: { job: Job; onSave: (job: Job) => vo
         const copy = manualJobSchema.safeParse({
           id: 'edited', source: 'manual', url: '', title: text('title'), company: text('company'),
           description: text('description'), location: text('location'), employmentType: text('employmentType'),
-          workMode: text('workMode'), salary: job.salary && {
+          workMode: text('workMode'), payText: job.payText, salary: job.salary && {
             min: Number.parseFloat(text('min')), max: Number.parseFloat(text('max')), currency: text('currency'), unit: text('unit')
           }
         })
@@ -148,7 +168,7 @@ function JobEditor({ job, onSave, cancel }: { job: Job; onSave: (job: Job) => vo
       }}>{t('Save')}</button>
       <button type="button" onClick={cancel}>{t('Cancel')}</button>
     </div>
-  </fieldset>
+  </fieldset></form>
 }
 
 export function MatchingScreen({ api, onTransfer, onImprove, active = true, initialJob, initialMatch, initialResumeVersionId }: Props) {
@@ -187,6 +207,9 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
   const [actionError, setActionError] = useState('')
   const [historyError, setHistoryError] = useState('')
   const context = useRef(0)
+  const jobSection = useCollapse()
+  const answerSection = useCollapse()
+  const evidenceSection = useCollapse()
 
   useEffect(() => {
     if (!active) return
@@ -310,6 +333,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
   // Some sites require a sign-in or a human check, which only the user can complete.
   const browse = (link: string, mode: BrowseMode) => api.browseJob(link, {
     hint: t(mode === 'signin' ? 'Sign in here once, then click Done. BestMe keeps the sign-in on this device.'
+      : mode === 'choose' ? 'Open the job you want, then click Import this page.'
       : 'Sign in or complete checks yourself if asked. The job is imported when it is readable.'),
     import: t(mode === 'signin' ? 'Done' : 'Import this page'), back: t('Back'), clear: t('Clear sign-in data'), failed: t('This page could not be loaded.')
   }, mode)
@@ -334,6 +358,10 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
       setImportError(t('This is a company overview, not a job. Choose a specific role on the employer’s careers site.'))
       return
     }
+    if (manual?.list && !visible) {
+      setImportError(t('This link is a list of jobs, not a single job. Click “Open in BestMe browser”, open the job you want, then click “Import this page”.'))
+      return
+    }
     setImporting(true)
     setResult(undefined)
     setSession(undefined)
@@ -351,7 +379,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
         }
       }
       // Pages that build their content with scripts are read in BestMe's browser instead.
-      const opened = await browse(manual?.link ?? link, visible ? 'visible' : 'hidden')
+      const opened = await browse(manual?.link ?? link, !visible ? 'hidden' : manual?.list ? 'choose' : 'visible')
       if (requestContext !== context.current) return
       if ('job' in opened) {
         const address = manualSource(opened.page)?.link ?? opened.job.url
@@ -449,7 +477,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
       <div className="actions">
         <h2>{t("Resume match")}</h2>
         <small>{t('Compare your resume with a Job Description and Calculate a detailed Matching Score with the Evidence')}</small>
-        {matching && <span role="status" className="ai-progress">{t('AI Evaluating')}<ProgressDots /></span>}
+        {matching && <span role="status" className="ai-progress">{t('AI Evaluating')}<ProgressStars /></span>}
       </div>
       <div className="actions">
         <button type="button" disabled={busy} onClick={() => beforeReplace(() => reset())}>{t('New match')}</button>
@@ -515,7 +543,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
           {original && <a href={original} target="_blank" rel="noopener noreferrer">{t('Open original')}</a>}
           {evaluate}
         </div>
-        <small className="site-sign-in">{t('Optional: sign in to a job site in BestMe before importing. Sign-ins in Edge or Chrome cannot be used.')}
+        <small className="site-sign-in">{t('Optional: sign in to a job site in BestMe before importing. Sign-ins in Edge or Chrome Will Not Work for BestMe!')}
           {signInPages.map(([site, link]) => <button key={site} type="button" className="secondary" disabled={busy} onClick={() => void signIn(link)}>{site}</button>)}
         </small>
         {importError && <div className="actions">
@@ -524,40 +552,42 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
             onClick={() => void importPosting(true)}>{t('Open in BestMe browser')}</button>}
           <button type="button" disabled={busy} onClick={() => setMode('paste')}>{t("Paste job description")}</button>
         </div>}
-        {job && editing && <JobEditor job={job} cancel={() => setEditing(false)} onSave={copy => {
-          setJob(copy)
-          setEditing(false)
-          setResult(undefined)
-          setSession(undefined)
-        }} />}
-        {job && !editing && <details open>
-          <summary><strong className="posting-title">{job.title}</strong>
-            <button type="button" disabled={busy || dirty} onClick={() => setEditing(true)}>{t("Edit")}</button>
-          </summary>
-          <p className="matching-meta">{[job.company !== 'Unknown' && job.company, job.location, job.employmentType, job.workMode,
-            job.salary && `${job.salary.currency} ${job.salary.min.toLocaleString()}–${job.salary.max.toLocaleString()} / ${t(job.salary.unit)}`].filter(Boolean).join(' · ')}</p>
-          <p className="matching-description">{job.description}</p>
-        </details>}
-      </div> : <div className="stack">
-        <div className="actions match-entry">
+      </div> : <div className="actions match-entry">
           <label>
             {t("Job title (optional)")}
             <input value={title} maxLength={250} onChange={(event) => { setTitle(event.target.value); setResult(undefined); setSession(undefined) }} disabled={locked} />
           </label>
           {evaluate}
-        </div>
-        <label>
-          {t("Job description")}
-          <textarea value={description} maxLength={60000} onChange={(event) => { setDescription(event.target.value); setResult(undefined); setSession(undefined) }} rows={8}
-            disabled={locked} />
-        </label>
-      </div>}
+        </div>}
       {matchError && <p className="error" role="alert">{matchError}</p>}
     </form>
 
+    {(mode === 'paste' || job) && <section className={`panel stack job-details${jobSection.className}`} aria-label={t('Job posting')}>
+      <div className="matching-heading section-head">
+        <div className="actions">
+          <h2>{t('Job posting')}</h2>
+          {mode === 'url' && job && !editing && <>
+            <strong className="posting-title">{job.title}</strong>
+            <button type="button" disabled={busy || dirty} onClick={() => setEditing(true)}>{t("Edit")}</button>
+          </>}
+        </div>
+        {jobSection.toggle}
+      </div>
+      {mode === 'paste' ? <label>
+        {t("Job description")}
+        <textarea value={description} maxLength={60000} onChange={(event) => { setDescription(event.target.value); setResult(undefined); setSession(undefined) }} rows={8}
+          disabled={locked} />
+      </label> : job && (editing ? <JobEditor job={job} cancel={() => setEditing(false)} onSave={copy => {
+        setJob(copy)
+        setEditing(false)
+        setResult(undefined)
+        setSession(undefined)
+      }} /> : <JobView job={job} />)}
+    </section>}
+
     {result?.review && <Review review={result.review} />}
-    {session && result?.review && <section className="panel stack">
-      <h2>{t('Missing skills and experience')}</h2>
+    {session && result?.review && <section className={`panel stack match-answers${answerSection.className}`}>
+      <div className="matching-heading section-head"><h2>{t('Missing skills and experience')}</h2>{answerSection.toggle}</div>
       <p>{t('Optional: add only verified facts. Answers go to your selected AI when you generate the draft. Your original score and resume stay unchanged.')}</p>
       {result.review.questions.map((question, index) => <label key={index} dir="auto">{question}
         <textarea dir="auto" value={session.answers[index]} disabled={busy} rows={2} maxLength={2000} onChange={event => {
@@ -584,15 +614,15 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
       {t('Only the evidence check is available.')} {aiError(result.reviewError)}</p>}
     {result && 'evidenceError' in result && <p className="error" role="alert">
       {t('Evidence check unavailable.')} {aiError(result.evidenceError)}</p>}
-    {result && 'items' in result && <section className="panel stack evidence-report" aria-label={t('Evidence Score')}>
-      <div className="matching-heading">
+    {result && 'items' in result && <section className={`panel stack evidence-report${evidenceSection.className}`} aria-label={t('Evidence Score')}>
+      <div className="matching-heading section-head">
         <div>
           <h2>{t('Evidence Score')}</h2>
           <p className="matching-meta">{t("Scoring rule:")} {result.ruleVersion}. {t('Required criteria carry more weight.')}</p>
         </div>
-        {result.items.length > 0 && <strong className="matching-score" aria-label={t('Match score {score} out of 100').replace('{score}', String(result.score))}>
+        <div className="actions">{result.items.length > 0 && <strong className="matching-score" aria-label={t('Match score {score} out of 100').replace('{score}', String(result.score))}>
           {result.score}<span> / 100</span>
-        </strong>}
+        </strong>}{evidenceSection.toggle}</div>
       </div>
       {result.items.length === 0 ? <p>{t("No verifiable requirements were found in this job description.")}</p>
         : (['met', 'missing'] as const).map(group => {

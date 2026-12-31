@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { HistoryRow } from '../../../../shared/api'
 import { useLanguage } from '../../i18n'
+import { useCollapse } from './Collapse'
 
 function localDay(iso: string) {
   const date = new Date(iso)
@@ -12,6 +13,7 @@ export function History({ rows, open, busy, remove }: {
 }) {
   const { t, language } = useLanguage()
   const [range, setRange] = useState(false)
+  const section = useCollapse()
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
   const [selected, setSelected] = useState<string[]>([])
@@ -26,18 +28,18 @@ export function History({ rows, open, busy, remove }: {
     return (!start || day >= start) && (!end || day <= end)
   }) : rows.slice(0, 10)
   const checked = visible.filter(row => selected.includes(row.id)).map(row => row.id)
-  return <section className="panel stack match-history">
-    <div className="row-between">
+  return <section className={`panel stack match-history${section.className}`}>
+    <div className="row-between section-head">
       <div className="actions">
         <h2>{t('Match history')} <span className="pill">{rows.length}</span></h2>
         <button type="button" disabled={busy || !checked.length} onClick={() => void remove(checked)}>
           {t('Delete')}{checked.length > 0 && ` (${checked.length})`}
         </button>
       </div>
-      {rows.length > 10 && <div className="actions">
+      <div className="actions">{rows.length > 10 && <>
         <button type="button" aria-pressed={!range} disabled={!range} onClick={() => { setSelected([]); setRange(false) }}>{t('Latest 10')}</button>
         <button type="button" aria-pressed={range} disabled={range} onClick={() => { setSelected([]); setRange(true) }}>{t('Date range')}</button>
-      </div>}
+      </>}{section.toggle}</div>
     </div>
     {showRange && <div className="fields">
       <label>{t('Start date')}<input type="date" value={start} max={end} onChange={e => { setSelected([]); setStart(e.target.value) }} /></label>

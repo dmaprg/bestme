@@ -4,7 +4,7 @@ import type { LearningGap, LearningPlan, LearningRequest, SkillSelection } from 
 import type { ManualMatchResult } from '../../../../shared/api'
 import type { BestMeApi } from '../../../../shared/api'
 import { safeUrl } from './learning'
-import { ProgressDots } from './ProgressDots'
+import { ProgressStars } from './ProgressStars'
 import './learn.css'
 
 export type LearningGoals = { id: string; title: string; gaps: LearningGap[] }
@@ -37,7 +37,7 @@ function searchLinks(mode: Mode, skill: string, city: string) {
 
 function Results({ state, mode, skill, city }: { state: State; mode: Mode; skill: string; city: string }) {
   const { t } = useLanguage()
-  if (state === 'loading') return <p role="status" className="ai-progress">{t('AI is searching and checking links')}<ProgressDots /></p>
+  if (state === 'loading') return <p role="status" className="ai-progress">{t('AI is searching and checking links')}<ProgressStars /></p>
   const plan = 'error' in state ? undefined : state
   const resources = plan?.resources.filter(resource => safeUrl(resource.url)) ?? []
   return <div className="learn-results">
@@ -132,7 +132,7 @@ export function LearnScreen({ api, active, goals, openMatch }: {
     {selection && !selection.evaluated && <p>{t('AI was unavailable, so skills were chosen by local rules.')} {selection.note && t(selection.note)}</p>}
     {!goals.gaps.length ? <p>{t('This match has no unsupported requirements.')}</p>
       : failure ? <p className="error" role="alert">{failure}</p>
-      : !selection ? <p role="status" className="ai-progress">{t('AI is choosing the skills worth learning')}<ProgressDots /></p>
+      : !selection ? <p role="status" className="ai-progress">{t('AI is choosing the skills worth learning')}<ProgressStars /></p>
       : !items.length ? <p>{t('None of the unsupported requirements is a skill you can study.')}</p> : <>
       <div className="actions">
         <label className="check"><input type="checkbox" checked={selected.length === items.length} disabled={!!busy}

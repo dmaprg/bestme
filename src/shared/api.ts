@@ -22,7 +22,7 @@ export type MatchSession = {
   language?: string
 }
 export type HistoryRow = { id: string; savedAt: string; title: string; company: string; location: string; score: number | null }
-export type BrowseMode = 'hidden' | 'visible' | 'signin'
+export type BrowseMode = 'hidden' | 'visible' | 'choose' | 'signin'
 export type BrowseResult = { job: ClipboardJob; page: string } | { reason: 'signin' | 'unreadable' | 'closed' }
 export type BrowserLabels = Record<'hint' | 'import' | 'back' | 'clear' | 'failed', string>
 export interface BestMeApi {

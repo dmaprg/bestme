@@ -37,8 +37,8 @@ export function salary(currency: unknown, unit: unknown, low: unknown, high: unk
   const min = number(low);
   const max = number(high);
   if ((code !== "USD" && code !== "CAD") || min === undefined || max === undefined || min < 0 || min > max) return;
-  if (["hour", "hourly", "hr", "per hour"].includes(period)) return { min, max, currency: code, unit: "hour" };
-  if (["year", "yearly", "annual", "annually", "yr", "per year"].includes(period)) return { min, max, currency: code, unit: "year" };
+  if (["hour", "hourly", "hr", "per hour", "per-hour-wage"].includes(period)) return { min, max, currency: code, unit: "hour" };
+  if (["year", "yearly", "annual", "annually", "yr", "per year", "per-year-salary"].includes(period)) return { min, max, currency: code, unit: "year" };
 }
 
 export function countryCode(value: unknown): Job["country"] {

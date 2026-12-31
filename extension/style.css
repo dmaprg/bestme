@@ -2,8 +2,8 @@
 [hidden] { display: none !important; }
 body { max-width: 680px; margin: auto; padding: 24px; }
 .popup { width: 320px; padding: 18px; }
-.promo { font-size: 17px; line-height: 1.35; display: block; margin-bottom: 8px; }
-.promo strong { font-weight: 800; }
+.promo { font-size: 16px; line-height: 1.35; display: block; margin-bottom: 8px; }
+.promo strong { font-size: 18px; font-weight: 800; }
 #site { overflow-wrap: anywhere; font-weight: 600; }
 #fill { width: 100%; color: white; background: #006250; }
 #continue { width: 100%; margin-top: 8px; }

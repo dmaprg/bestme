@@ -327,7 +327,7 @@ async function popup(profile, automatic, acceptTerms) {
     $('#open-frame').hidden = true
     try {
       const [frame] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: extractPosting, args: [tab.url]
+        target: { tabId: tab.id }, func: extractPosting, args: [tab.url, 1]
       })
       if (frame?.result?.frameUrl) {
         $('#open-frame').href = frame.result.frameUrl

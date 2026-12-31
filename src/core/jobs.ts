@@ -7,7 +7,8 @@ export const clipboardJob = z.object({
     return url?.protocol === 'https:' && !url.username && !url.password &&
       (!/[?#]/.test(value) || /^https:\/\/jobs\.nvidia\.com\/careers\/job\?pid=\d{1,20}$/.test(value))
   }),
-  company: z.string().trim().max(250).optional(), location: z.string().trim().max(500).optional()
+  company: z.string().trim().max(250).optional(), location: z.string().trim().max(500).optional(),
+  workMode: z.string().trim().max(100).optional(), payText: z.string().trim().max(160).optional()
 })
 export type ClipboardJob = z.infer<typeof clipboardJob>
 export const jobPrefix = 'BestMe-Job: '
@@ -40,6 +41,7 @@ export const jobSchema = z.object({
     currency: z.enum(["USD", "CAD"]),
     unit: z.enum(["hour", "year"]),
   }).refine(({ min, max }) => min <= max, { message: "Invalid salary range" }).optional(),
+  payText: z.string().optional(),
   postedAt: z.string().optional(),
   validThrough: z.string().optional(),
   requisitionId: z.string().optional(),
