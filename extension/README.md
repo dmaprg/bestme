@@ -1,4 +1,8 @@
-# BestMe · Chrome / Edge (Manifest V3)
+# BestMe AutoFill · Chrome / Edge (Manifest V3)
+
+**1.4.2**：扩展更名为 BestMe AutoFill，更新说明和弹窗文字，功能不变。
+
+**1.4.2**: The extension is now named BestMe AutoFill, with updated description and popup text. Features are unchanged.
 
 **1.4.1**：保存了与法定名不同的 Preferred first name 时，手动填写会在 “I have a preferred name” 选择 Yes，并填写随后出现的常用名字段；该区域的姓使用法定姓。网站自动设为 No 时会改为 Yes。两者相同时选择 No，未保存则不处理。修复页面内部滚动区域中的字段被跳过的问题。提取职位时不再遗漏标记为不可编辑的文字，例如工资说明。
 

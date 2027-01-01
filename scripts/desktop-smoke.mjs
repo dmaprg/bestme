@@ -588,7 +588,9 @@ try {
       await page.locator('.posting-title', { hasText: 'Site engineer' }).waitFor({ timeout: 15000 })
       const facts = page.locator('.posting-facts')
       assert.equal(await facts.innerText(), 'Sample Works · Location: Seattle, WA · Salary range: NA')
-      assert.deepEqual(await facts.evaluate(node => [getComputedStyle(node).color, getComputedStyle(node).fontWeight, !node.closest('.match-form')]), ['rgb(0, 0, 0)', '700', true])
+      assert.deepEqual(await facts.evaluate(node => [getComputedStyle(node).color, getComputedStyle(node).fontWeight, !node.closest('.match-form')]), ['rgb(0, 0, 0)', '400', true])
+      assert.deepEqual(await page.locator('.posting-facts .company-name').evaluate(node => [getComputedStyle(node).color, getComputedStyle(node).fontWeight, getComputedStyle(node).fontSize]), ['rgb(23, 107, 67)', '700', '14px'])
+      assert.deepEqual(await page.locator('.posting-facts span > strong').allInnerTexts(), ['Location:', 'Salary range:'])
       const sectionTitle = page.locator('.job-section-title')
       assert.deepEqual(await sectionTitle.allInnerTexts(), ['Requirements'])
       const look = selector => page.locator(selector).first().evaluate(node => [getComputedStyle(node).fontSize, getComputedStyle(node).color, node.getBoundingClientRect().top])
@@ -773,6 +775,10 @@ try {
       await page.getByRole('button', { name: 'Match saved' }).waitFor()
       const history = await page.evaluate(() => window.bestme.matchHistory())
       assert(history.some(entry => entry.title === 'Senior platform engineer' && entry.score === 79.1))
+      const entry = page.locator('.match-history .list-row', { hasText: 'Senior platform engineer' })
+      const day = new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+      assert.equal((await entry.locator('label').innerText()).trim(), `Senior platform engineer · Example · Toronto · CAD 90–120 / hour · ${day}`)
+      assert.equal(await entry.locator('.company-name').evaluate(node => getComputedStyle(node).color), 'rgb(23, 107, 67)')
       await page.getByRole('button', { name: 'New match' }).click()
       await page.evaluate(async resumeVersionId => {
         const api = window.bestme

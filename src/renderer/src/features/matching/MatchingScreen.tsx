@@ -9,7 +9,7 @@ import { safeUrl } from './learning'
 import { learningGoals, type LearningGoals } from './LearnScreen'
 import { useCollapse } from './Collapse'
 import { ProgressStars } from './ProgressStars'
-import { jobFacts, jobLines } from '../../../../core/jobSections'
+import { jobFacts, jobLines, payLabel } from '../../../../core/jobSections'
 import './matching.css'
 
 type Props = {
@@ -69,10 +69,15 @@ function Evidence({ evidence }: { evidence: MatchItem['jobEvidence'] }) {
   return <figure className="matching-evidence">
     <blockquote>{evidence.quote}</blockquote>
     <figcaption className="matching-meta">
-      {evidence.origin === 'job' ? t("Job posting") : t("Resume")} · {evidence.path}
+      {t(evidence.origin === 'job' ? 'Job posting' : evidence.origin === 'profile' ? 'Profile' : 'Resume')} · {evidence.origin === 'profile' ? t(evidence.path) : evidence.path}
     </figcaption>
   </figure>
 }
+
+const basisLabels = {
+  work: 'Inferred from the work you describe', implied: 'Inferred from related tools or tasks',
+  duration: 'Time calculated from job dates: about {years} years', profile: 'From your profile in Settings'
+} as const
 
 const ratingLabels = {
   experience: 'Relevant experience', technology: 'Technical and professional skills', impact: 'Delivery and outcomes',
@@ -118,11 +123,11 @@ function JobView({ job }: { job: Job }) {
   const { t } = useLanguage()
   const { location, pay } = jobFacts(job)
   const type = job.employmentType?.split(', ').map(type => /^[A-Z_]+$/.test(type) ? type[0] + type.slice(1).toLowerCase().replace(/_/g, '-') : type).join(', ')
-  const salary = job.salary ? `${job.salary.currency} ${job.salary.min.toLocaleString()}–${job.salary.max.toLocaleString()} / ${t(job.salary.unit)}` : pay
+  const salary = pay.map(item => payLabel(item, t)).join('; ')
   return <>
-    <p className="posting-facts">{job.company !== 'Unknown' && `${job.company} · `}
-      <span className="posting-place">{t('Location')}: {location ?? 'NA'}</span>{' · '}
-      <span className="posting-pay">{t('Salary range')}: {salary ?? 'NA'}</span>
+    <p className="posting-facts">{job.company !== 'Unknown' && <><strong className="company-name">{job.company}</strong>{' · '}</>}
+      <span className="posting-place"><strong>{t('Location')}:</strong> {location ?? 'NA'}</span>{' · '}
+      <span className="posting-pay"><strong>{t('Salary range')}:</strong> {salary || 'NA'}</span>
       {type && ` · ${type}`}</p>
     <div className="matching-description" dir="auto">{jobLines(job.description).map(({ title, text }, index) => <Fragment key={index}>
       {title && <strong className="job-section-title">{title}{text && ' '}</strong>}{text}{'\n'}
@@ -646,6 +651,8 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
                 </strong>
               </div>
               {item.resumeEvidence.map((evidence) => <Evidence key={`${evidence.path}-${evidence.quote}`} evidence={evidence} />)}
+              {item.basis && <small className="match-basis">{item.basis.map(basis =>
+                t(basisLabels[basis]).replace('{years}', String(item.years ?? ''))).join(' · ')}</small>}
               {suggestion && <div className="stack">
                 <p><strong>{suggestion.kind === 'learning' ? t("Learning") : t("Presentation")}:</strong> {t(
                   suggestion.kind === 'learning' ? 'If {skill} is a genuine gap, try a tutorial and a practice project.'

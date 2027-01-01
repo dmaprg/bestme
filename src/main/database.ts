@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { migrateDefaultSources, type BoardSource, type Job } from '../core/jobs'
+import { jobFacts, payLabel, withoutUnitedStates } from '../core/jobSections'
 import type { JobObservation, MarketReport } from '../core/insights'
 import type { MatchResult } from '../core/matching'
 import type { HistoryRow, MatchSession } from '../shared/api'
@@ -113,13 +114,16 @@ export class Store {
   }
 
   matchHistory(): HistoryRow[] {
-    return this.db.prepare(`SELECT id, saved AS savedAt, json_extract(data,'$.job.title') AS title,
-      json_extract(data,'$.job.company') AS company, json_extract(data,'$.job.location') AS location,
+    return this.db.prepare(`SELECT id, saved AS savedAt, json_extract(data,'$.job') AS job,
       coalesce(json_extract(data,'$.result.review.total'),json_extract(data,'$.result.score')) AS score
-      FROM match_history ORDER BY saved DESC, rowid DESC`).all().map(row => ({
-      id: String(row.id), savedAt: String(row.savedAt), title: String(row.title), company: String(row.company),
-      location: String(row.location), score: row.score === null ? null : Number(row.score)
-    }))
+      FROM match_history ORDER BY saved DESC, rowid DESC`).all().map(row => {
+      const job = from<Job>(String(row.job))
+      const { location, pay } = jobFacts(job)
+      return {
+        id: String(row.id), savedAt: String(row.savedAt), title: job.title, company: job.company,
+        location: withoutUnitedStates(location ?? ''), pay: pay[0] ? payLabel({ ...pay[0], label: undefined }) : '', score: row.score === null ? null : Number(row.score)
+      }
+    })
   }
 
   deleteMatches(ids: string[]) {

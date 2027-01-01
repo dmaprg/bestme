@@ -8,10 +8,12 @@ function localDay(iso: string) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 }
 
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+
 export function History({ rows, open, busy, remove }: {
   rows: HistoryRow[]; open: (id: string) => void; busy: boolean; remove: (ids: string[]) => Promise<void>
 }) {
-  const { t, language } = useLanguage()
+  const { t } = useLanguage()
   const [range, setRange] = useState(false)
   const section = useCollapse()
   const [start, setStart] = useState('')
@@ -53,7 +55,8 @@ export function History({ rows, open, busy, remove }: {
           <input type="checkbox" disabled={busy} checked={selected.includes(row.id)}
             onChange={event => setSelected(event.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id))} />
           <span><strong>{row.title === 'Pasted position' ? t(row.title) : row.title}</strong>
-          {' · '}{[row.company === 'Unknown' ? '' : row.company, row.location, new Date(row.savedAt).toLocaleString(language)].filter(Boolean).join(' · ')}
+            {row.company && row.company !== 'Unknown' && <>{' · '}<span className="company-name">{row.company}</span></>}
+            {[row.location, row.pay, shortDate(row.savedAt)].filter(Boolean).map(text => ` · ${text}`).join('')}
           </span>
         </label>
         <div className="actions">

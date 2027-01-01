@@ -77,7 +77,8 @@ const translations = {
   confirm: ['¿Borrar respuestas y desactivar el llenado automático?', '保存した回答を削除し、自動入力をオフにしますか？', 'حذف الإجابات وتعطيل الملء التلقائي؟', 'Supprimer les réponses et désactiver le remplissage automatique ?', 'Antworten löschen und automatisches Ausfüllen deaktivieren?'],
   deleted: ['Eliminadas. Los valores de la página no cambian.', '削除しました。入力済みの値は変わりません。', 'تم الحذف. لم تتغير قيم الصفحة.', 'Supprimées. Les valeurs des pages restent inchangées.', 'Gelöscht. Bereits ausgefüllte Werte bleiben erhalten.'],
   choices: ['Preguntas opcionales', '任意の質問', 'أسئلة اختيارية', 'Questions facultatives', 'Optionale Fragen'],
-  export: ['Guardar oferta para BestMe', 'BestMe に求人を保存', 'حفظ الوظيفة لـ BestMe', 'Enregistrer une offre pour BestMe', 'Stelle für BestMe speichern'],
+  export: ['Extraer la oferta para BestMe App', '求人内容を BestMe App 用に抽出', 'استخراج محتوى الوظيفة لـ BestMe App', 'Extraire l’offre pour BestMe App', 'Stelleninhalt für BestMe App auslesen'],
+  exportHint: ['Si BestMe App no puede importar la URL de esta oferta', 'BestMe App がこの求人 URL を取り込めない場合', 'إذا تعذر على BestMe App استيراد رابط هذه الوظيفة', 'Si BestMe App ne peut pas importer l’URL de cette offre', 'Falls BestMe App diese Stellen-URL nicht importieren kann'],
   extract: ['Extraer y copiar oferta', '現在の求人を抽出してコピー', 'استخراج ونسخ الوظيفة الحالية', 'Extraire et copier l’offre', 'Aktuelle Stelle auslesen und kopieren'],
   openFrame: ['Abrir oferta incrustada y volver a extraer', '埋め込み求人を開いて再抽出', 'افتح الوظيفة المضمّنة وأعد الاستخراج', 'Ouvrir l’offre intégrée puis réessayer', 'Eingebettete Stelle öffnen und erneut auslesen'],
   ambiguous: [

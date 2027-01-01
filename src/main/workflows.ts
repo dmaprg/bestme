@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { BoardSource, Job, LearningGap, LearningRequest } from '../core/jobs'
 import { assessGhost, buildReport } from '../core/insights'
 import { evaluateMatch, MATCH_RULE_VERSION, type MatchResult } from '../core/matching'
+import type { ProfileFacts } from '../core/matching/inference'
 import { resumeSources } from '../core/matching/sources'
 import type { Resume } from '../core/resume'
 import { optimizationFocus, type SavedSearch } from '../core/settings'
@@ -165,6 +167,17 @@ Omit unchanged fields; return {"changes":[]} if no edits are warranted.`,
     return z.object({ skills: z.array(z.string().trim().min(1).max(80)).min(1).max(20) }).parse(output).skills
   }
 
+  private profileFacts(): ProfileFacts {
+    const { authorized, sponsorship, residency, age18, state } = this.preferences.get().personalProfile ?? {}
+    return { authorized, sponsorship, residency, age18, state }
+  }
+
+  /** Cached scores depend on the eligibility answers too. Only their digest is stored. */
+  private evidenceEngine(session: AiSession) {
+    const facts = Object.values(this.profileFacts())
+    return facts.some(Boolean) ? `${session.label} #${createHash('sha256').update(JSON.stringify(facts)).digest('hex').slice(0, 12)}` : session.label
+  }
+
   private lastEvidence?: { key: string; result: MatchResult }
 
   private cachedEvidence(job: Job, version: string, engine: string) {
@@ -189,7 +202,7 @@ Omit unchanged fields; return {"changes":[]} if no edits are warranted.`,
       review = await reviewResume(resume, job, promptPath, manualGeneration(session, '深度评估'), language)
     } catch (error) {
       if (!(error instanceof AiUnavailableError)) throw error
-      const cached = this.cachedEvidence(job, resumeVersionId, session.label)
+      const cached = this.cachedEvidence(job, resumeVersionId, this.evidenceEngine(session))
       if (!cached && retryAfter(error.retryAfter, Date.now()) > 0) throw error
       const match = cached ?? await this.evidenceMatch(resumeVersionId, job, session, resume, 'review')
       return { ...match, reviewError: `${error.message}本次仅显示原文证据匹配结果。` }
@@ -211,14 +224,14 @@ Omit unchanged fields; return {"changes":[]} if no edits are warranted.`,
 
   private async evidenceMatch(resumeVersionId: string, job: Job, session: AiSession,
     resume: Resume, mode: AiPurpose | 'review') {
-    const engine = session.label
+    const engine = this.evidenceEngine(session)
     // The evaluator's version is persisted with the result. Reusing the score is safe
     // only for the same resume, job content, provider/model, and rule.
     const cached = mode === 'background' ? this.store.score(job.id, jobHash(job), resumeVersionId, engine, MATCH_RULE_VERSION)
       : this.cachedEvidence(job, resumeVersionId, engine)
     if (cached) return cached
     const generate = mode === 'background' ? session.generate : manualGeneration(session, '原文证据匹配')
-    const result = await evaluateMatch({ resume, job, language: resume.language === 'zh' ? 'zh' : 'en' }, generate)
+    const result = await evaluateMatch({ resume, job, language: resume.language === 'zh' ? 'zh' : 'en', profile: this.profileFacts() }, generate)
     if (!result.items.length) {
       if (mode === 'review') return result
       throw new Error('No verifiable requirements were extracted. Review the job text or try another model.')

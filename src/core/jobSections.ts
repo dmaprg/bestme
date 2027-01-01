@@ -37,22 +37,71 @@ const period = '(?:\\s*(?:/|per |an? )\\s?(?:year|yr|annum|hour|hr)\\b|\\s*(?:an
 const range = new RegExp(`${amount}${period}?\\s*(?:-|\\u2013|\\u2014|to|and)\\s*${amount}(?:\\s?(?:USD|CAD))?${period}?`, 'i')
 const rate = new RegExp(`${amount}${period}`, 'i')
 
-/** Pay as written in the posting. Nothing is estimated. */
-export function statedPay(description: string): string | undefined {
+export type Pay = { label?: string; text: string; unit?: 'year' | 'hour' }
+
+const payHeading = /salary|pay|range|compensation|base|hiring|rate|wage|annual|total|expected|target/i
+
+/** "for Level 4" or "(Zone A)" directly after a range. */
+function labelAfter(text: string) {
+  const match = /^\s*(?:\(([^)]{2,60})\)|(?:for|in)\s+((?:the\s+)?[A-Z](?:[^;:.\n]|\.(?=\S)){1,58}?))(?=\s*(?:[;.]|,?\s+and\b|$))/.exec(text)
+  return (match?.[1] ?? match?.[2])?.trim()
+}
+
+/** "in Seattle, WA and in New York, NY is" or "Zone A:" directly before a range. */
+function labelBefore(text: string) {
+  const lead = text.replace(/\s*(?:\b(?:is|are|will be|ranges?(?: from)?|between|from|of)\b|[:\u2013\u2014-])?\s*$/i, '')
+  const place = /\b(?:in|for)\s+((?:the\s+)?[A-Z](?:[^;:.\n]|\.(?=\S)){1,110})$/.exec(lead)?.[1]
+  const named = /[:\u2013\u2014-]\s*$/.test(text) ? /(?:^|[;,.\n]\s*|\band\s+)([A-Z][\w ,&/()-]{1,50})$/.exec(lead)?.[1] : undefined
+  const label = place ?? (named && !payHeading.test(named) ? named : undefined)
+  return label?.replace(/,?\s+and\s+(?:in\s+|for\s+)?/g, ' / ').trim()
+}
+
+function linePay(line: string): Pay[] {
   for (const pattern of [range, rate]) {
-    for (const line of description.split('\n')) {
-      const found = pattern.exec(line)?.[0]
-      const sentence = found && line.slice(Math.max(0, line.indexOf(found) - 90), line.indexOf(found) + found.length)
-      if (!found || /\b(?:bonus|equity|revenue|funding|raised|stipend|401|reimburse|budget|sales of|valuation|referral)/i.test(sentence!)) continue
-      const values = [...found.matchAll(/(\d[\d,.]*)\s?(k)?/gi)].map(match => Number(match[1].replace(/,/g, '')) * (match[2] ? 1000 : 1))
+    const matches = [...line.matchAll(new RegExp(pattern.source, 'gi'))].filter(match => {
+      const sentence = line.slice(Math.max(0, match.index - 90), match.index)
+      if (/\b(?:bonus|equity|revenue|funding|raised|stipend|401|reimburse|budget|sales of|valuation|referral)/i.test(sentence)) return false
+      const values = [...match[0].matchAll(/(\d[\d,.]*)\s?(k)?/gi)].map(value => Number(value[1].replace(/,/g, '')) * (value[2] ? 1000 : 1))
       // Small figures without a period, such as "$5 to $10", are not a wage.
-      if (values.every(value => value >= 15_000) || new RegExp(period, 'i').test(line)) {
-        // Postings can give one range per level.
-        const all = pattern === range ? [...line.matchAll(new RegExp(range.source, 'gi'))].map(match => match[0]) : [found]
-        return all.slice(0, 3).join('; ').replace(/\s+/g, ' ').trim()
-      }
-    }
+      return values.every(value => value >= 15_000) || new RegExp(period, 'i').test(line)
+    })
+    if (!matches.length) continue
+    const after = matches.map((match, index) => labelAfter(line.slice(match.index + match[0].length, matches[index + 1]?.index)))
+    const before = matches.map((match, index) => {
+      const previous = matches[index - 1]
+      return labelBefore(line.slice(previous ? previous.index + previous[0].length : 0, match.index))
+    })
+    const labels = after.every(Boolean) ? after : before
+    return matches.map((match, index) => ({ text: match[0].replace(/\s+/g, ' ').trim(), ...(labels[index] && { label: labels[index] }) }))
   }
+  return []
+}
+
+/** Pay as written in the posting, with the place or level of each range. Nothing is estimated. */
+export function statedPay(description: string): Pay[] {
+  const lines = description.split('\n').filter(line => line.trim())
+  const first = lines.findIndex(line => linePay(line).length)
+  const found: Pay[] = []
+  // Some postings put one range per line.
+  for (let index = first; index >= 0 && index < lines.length; index++) {
+    const next = linePay(lines[index])
+    if (!next.length) break
+    found.push(...next)
+  }
+  const distinct = [...new Map(found.map(item => [`${item.label ?? ''} ${item.text}`, item])).values()].slice(0, 6)
+  // A label only helps to tell several ranges apart.
+  return distinct.length > 1 ? distinct : distinct.map(({ text }) => ({ text }))
+}
+
+export const payLabel = ({ label, text, unit }: Pay, translate = (value: string) => value) =>
+  `${label ? `${label}: ` : ''}${text}${unit ? ` / ${translate(unit)}` : ''}`
+
+/** Drops the country from U.S. locations: "New York, US; Seattle, US" becomes "New York; Seattle". */
+export function withoutUnitedStates(location: string) {
+  const country = /^(?:us|usa|u\.s\.(?:a\.)?|united states(?: of america)?)$/i
+  return location.replace(/\s*\((?:us|usa|u\.s\.(?:a\.)?|united states(?: of america)?)\)/gi, '').split(/\s*;\s*/)
+    .map(place => place.split(/\s*\u00b7\s*/).map(part => part.split(/\s*,\s*/).filter(item => item && !country.test(item)).join(', ')).filter(Boolean).join(' \u00b7 '))
+    .filter(Boolean).join('; ')
 }
 
 function statedLocation(description: string) {
@@ -65,12 +114,15 @@ function statedLocation(description: string) {
   return /\b(?:fully|100%) remote\b|\bremote (?:position|role|job|opportunity)\b|\bthis (?:position|role|job) is remote\b/i.test(description) ? 'Remote' : undefined
 }
 
-/** Location, including remote work, and pay for the line under the job title. Missing facts stay undefined. */
-export function jobFacts(job: Pick<Job, 'description' | 'location' | 'workMode' | 'salary' | 'payText'>) {
+/** Location, including remote work, and pay for the line under the job title. Missing facts stay empty. */
+export function jobFacts(job: Pick<Job, 'description' | 'location' | 'workMode' | 'salary' | 'payText'>): { location?: string; pay: Pay[] } {
+  const stated = statedPay(job.description)
   const mode = /telecommute|remote/i.test(job.workMode ?? '') ? 'Remote' : /hybrid/i.test(job.workMode ?? '') ? 'Hybrid' : /on-?site/i.test(job.workMode ?? '') ? 'On-site' : ''
   const place = job.location.trim() || statedLocation(job.description) || ''
   return {
     location: mode && !place.toLowerCase().includes(mode.toLowerCase()) ? [place, mode].filter(Boolean).join(' · ') : place || undefined,
-    pay: job.salary ? undefined : job.payText?.trim() || statedPay(job.description)
+    pay: stated.length > 1 ? stated
+      : job.salary ? [{ text: `${job.salary.currency} ${job.salary.min.toLocaleString('en-US')}–${job.salary.max.toLocaleString('en-US')}`, unit: job.salary.unit }]
+        : job.payText?.trim() ? [{ text: job.payText.trim() }] : stated
   }
 }
