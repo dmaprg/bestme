@@ -26,7 +26,7 @@ function readSelection(expectedUrl, includeHeading) {
   const range = selection.getRangeAt(0)
   const root = range.commonAncestorContainer
   const container = root.nodeType === Node.TEXT_NODE ? root.parentElement : root
-  const exclude = 'form, input, textarea, select, [contenteditable], [hidden], [aria-hidden=true], [inert]'
+  const exclude = 'form, input, textarea, select, [contenteditable]:not([contenteditable=false]), [hidden], [aria-hidden=true], [inert]'
   if (!container?.closest || container.closest(exclude) ||
       [...container.querySelectorAll(exclude)].some(node => range.intersectsNode(node))) return null
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
@@ -58,25 +58,35 @@ async function currentPosting(tab) {
 // loose: 1 also accepts unfamiliar pages that read like one job posting, 2 accepts any main text.
 function extractPosting(expectedUrl, loose = 0) {
   if (location.href !== expectedUrl || location.protocol !== 'https:') return null
-  const excluded = 'form,input,textarea,select,button,[role=button],[contenteditable],nav,aside,footer,[hidden],[inert],[aria-hidden=true],.last-section-apply,.posting-btn-submit,a.postings-btn'
+  // contenteditable=false marks fixed text, such as pay statements inserted by an employer's editor.
+  const excluded = 'form,input,textarea,select,button,[role=button],[contenteditable]:not([contenteditable=false]),nav,aside,footer,[hidden],[inert],[aria-hidden=true],.last-section-apply,.posting-btn-submit,a.postings-btn'
   const visible = node => !node.closest(excluded) && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })
   const all = (root, selector) => [...root.querySelectorAll(selector)].filter(visible)
   function text(root) {
     const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
     const lines = []
     let broken = false
+    let gap = false
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.nodeType === Node.ELEMENT_NODE) {
         if (node.tagName === 'BR') broken = true
         continue
       }
-      if (!node.data.trim() || !visible(node.parentElement) || node.parentElement.closest('style,script,noscript')) continue
+      if (!node.data.trim()) {
+        gap = true
+        continue
+      }
+      if (!visible(node.parentElement) || node.parentElement.closest('style,script,noscript')) continue
       const link = node.parentElement.closest('a')
       if (link && /^apply(?: now| for this job)?$/i.test(link.innerText.trim())) continue
       const block = node.parentElement.closest('p,li,div,h1,h2,h3,h4,section')
-      if (lines.at(-1)?.block === block && !broken) lines.at(-1).value += ' ' + node.data.trim()
-      else lines.push({ block, value: node.data.trim() })
+      // Keep the page's own spacing around inline emphasis. Parts laid out separately still need a space.
+      gap ||= /^\s/.test(node.data) || (node.parentElement !== block && getComputedStyle(node.parentElement).display !== 'inline')
+      const words = node.data.trim().replace(/\s+/g, ' ')
+      if (lines.at(-1)?.block === block && !broken) lines.at(-1).value += (gap ? ' ' : '') + words
+      else lines.push({ block, value: words })
       broken = false
+      gap = /\s$/.test(node.data)
     }
     return lines.map(line => line.value).join('\n')
   }

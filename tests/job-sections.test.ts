@@ -20,6 +20,8 @@ describe('job posting display', () => {
     expect(statedPay('We raised $50,000,000 to $90,000,000 in funding.\nThe hiring range is $212,700 to $285,200 per year.')).toBe('$212,700 to $285,200 per year')
     expect(statedPay('Pay: $62K - $141K (Employer provided)')).toBe('$62K - $141K')
     expect(statedPay('187,500 USD – 364,000 USD for Level 4; and 232,500 USD – 442,000 USD for Level 5.')).toBe('187,500 USD – 364,000 USD; 232,500 USD – 442,000 USD')
+    expect(statedPay('The hiring range for this position in Seattle, WA and in New York, NY is $243,300.00 - $326,200.00 per year, and in San Francisco, CA is $254,200.00 - $341,000.00 per year. A bonus may be provided.'))
+      .toBe('$243,300.00 - $326,200.00 per year; $254,200.00 - $341,000.00 per year')
     expect(statedPay('Rate: $45.50 per hour')).toBe('$45.50 per hour')
     expect(statedPay('A signing bonus of $10,000 - $20,000 applies.\nLunch costs $5 to $10.')).toBeUndefined()
   })

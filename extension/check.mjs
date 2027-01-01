@@ -184,12 +184,12 @@ try {
   }
   await ui('popup', data, 'p')
   const link = page.locator('a[href="https://awiser.one"]')
-  assert.equal(await link.textContent(), 'Use the BestMe app to Get Hired for the Best and most Suitable job Today!')
+  assert.equal(await link.textContent(), 'Download the Full Functional BestMe app to Get Hired for the Best and most Suitable job Today!')
   assert.deepEqual(await link.locator('strong').allTextContents(), ['BestMe', 'Get Hired', 'Best'])
   const styles = await page.addStyleTag({ path: file('style.css') })
-  assert.equal(await link.evaluate(el => getComputedStyle(el).fontSize), '16px')
-  assert.equal(await link.locator('strong').first().evaluate(el => getComputedStyle(el).fontSize), '18px')
-  assert.equal(await link.locator('strong').first().evaluate(el => getComputedStyle(el).fontWeight), '800')
+  assert.equal(await link.evaluate(el => getComputedStyle(el).fontSize), '15px')
+  assert.equal(await link.locator('strong').first().evaluate(el => getComputedStyle(el).fontSize), '17px')
+  assert.equal(await link.locator('strong').first().evaluate(el => getComputedStyle(el).fontWeight), '600')
   await styles.evaluate(node => node.remove())
   assert.equal(await page.textContent('[data-label=export]'), '保存职位以导入 BestMe')
   assert.equal(await page.inputValue('#title'), 'Engineer')
@@ -291,13 +291,14 @@ try {
   await ui('popup', data)
   assert.equal(await page.evaluate(() => extractPosting(location.href)?.description), job)
   // Phenom pages publish placeholder job data and list similar jobs with the same title class.
-  html = `<h1 class="job-title">Developer</h1><div class="phw-job-description"><p><b>Key Responsibilities</b><br>${job}</p></div>
+  html = `<h1 class="job-title">Developer</h1><div class="phw-job-description"><p><b>Key Responsibilities</b><br>${job}</p>
+    <p><b>Service</b>-to-<b>service</b>, <i>daily</i> <span contenteditable="false">The hiring range is $243,300.00 - $326,200.00 per year.</span></p><div contenteditable="true">Draft note</div></div>
     <span class="job-title">Another job</span><script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', title: 'Developer', description: 'To be added',
       hiringOrganization: { name: 'Example Studio' }, jobLocationType: 'TELECOMMUTE', jobLocation: { address: { addressLocality: 'Seattle', addressRegion: 'Washington' } },
       baseSalary: { currency: 'USD', value: { minValue: 120000, maxValue: 150000, unitText: 'YEAR' } } })}</script>`
   await page.goto('https://join.employer.example/global/en/job/1/Developer?codes=INDEED')
   await ui('popup', data)
-  assert.deepEqual(await page.evaluate(() => extractPosting(location.href)), { title: 'Developer', description: 'Key Responsibilities\n' + job,
+  assert.deepEqual(await page.evaluate(() => extractPosting(location.href)), { title: 'Developer', description: 'Key Responsibilities\n' + job + '\nService-to-service, daily The hiring range is $243,300.00 - $326,200.00 per year.',
     url: 'https://join.employer.example/global/en/job/1/Developer', company: 'Example Studio', location: 'Seattle, Washington', workMode: 'Remote', payText: 'USD 120,000 - 150,000 / year' })
   html = `<nav>Search jobs</nav><h1>Planner</h1><main><h3>About the role</h3><p>${'Plan the work of a small team. '.repeat(9)}</p><h3>Responsibilities</h3><p>${job}</p><h3>Requirements</h3><p>${'Experience with planning. '.repeat(6)}</p></main>`
   await page.goto('https://employer.example/unknown-layout')
@@ -544,6 +545,30 @@ try {
   assert.deepEqual(await page.evaluate(() => ['given', 'family', 'mail', 'who', 'whose'].map(id => document.getElementById(id).value)), ['Pat', 'Lee', personal.email, '', ''])
   assert.deepEqual(await page.evaluate(() => [region.innerText, ending.innerText, agree.checked, partners.checked]), ['Washington', 'Jr', true, false])
   assert.equal(await page.evaluate(() => window.submitted), false)
+
+  // Choosing Yes reveals a second name section whose labels repeat the legal name.
+  html = `<form id="application-form"><label>First Name*<input id="legal"></label><label>Last Name*<input id="family"></label><label>Email*<input id="mail"></label>
+    ${span('has', 'I have a preferred name', ['Yes', 'No'])}<div id="more"></div></form>
+    <script>new MutationObserver(() => { if (has.innerText === 'Yes' && !more.innerHTML) setTimeout(() => { more.innerHTML =
+      '<label>First Name*<input id="preferredFirstName"></label><label>Last Name*<input id="preferredLastName"></label><label>Suffix<input id="preferredSuffix"></label>' }, 700) }).observe(has, { childList: true })</script>`
+  async function fillPreferred(preferredName, preset) {
+    await page.goto(apply)
+    if (preset) await page.evaluate(() => legal.addEventListener('change', () => { has.textContent = 'No' }))
+    await ui('popup', { profile: { answers: { ...data.profile.answers, preferredName } } })
+    await page.click('#fill')
+    await page.waitForSelector('#fill-result[data-label=filled]')
+    return page.evaluate(() => [has.innerText, ...['legal', 'family', 'preferredFirstName', 'preferredLastName', 'preferredSuffix'].map(id => document.getElementById(id)?.value)])
+  }
+  assert.deepEqual(await fillPreferred('Patty'), ['Yes', 'Pat', 'Lee', 'Patty', 'Lee', ''])
+  assert.deepEqual(await fillPreferred('Patty', true), ['Yes', 'Pat', 'Lee', 'Patty', 'Lee', ''])
+  // A form inside its own scroll area, scrolled down. A field placed above it stays untouched.
+  const plain = html
+  html = `<div id="panel" style="height:120px;overflow:auto;position:relative">${html.replace('</form>', '<label style="position:absolute;top:-900px">Email<input id="trap"></label><div style="height:900px"></div></form>')}</div><script>panel.scrollTop = 600</script>`
+  assert.deepEqual(await fillPreferred('Patty'), ['Yes', 'Pat', 'Lee', 'Patty', 'Lee', ''])
+  assert.equal(await page.inputValue('#trap'), '')
+  html = plain
+  assert.deepEqual(await fillPreferred('pat'), ['No', 'Pat', 'Lee', undefined, undefined, undefined])
+  assert.deepEqual(await fillPreferred(''), ['Please select', 'Pat', 'Lee', undefined, undefined, undefined])
 
   const about = { race: 'Asian (Not Hispanic or Latino)', disability: 'No, I do not have a disability and have not had one in the past' }
   await fillCards({ ...about, authorized: '', sponsorship: '' })

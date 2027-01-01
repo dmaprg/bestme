@@ -591,7 +591,12 @@ try {
       assert.deepEqual(await facts.evaluate(node => [getComputedStyle(node).color, getComputedStyle(node).fontWeight, !node.closest('.match-form')]), ['rgb(0, 0, 0)', '700', true])
       const sectionTitle = page.locator('.job-section-title')
       assert.deepEqual(await sectionTitle.allInnerTexts(), ['Requirements'])
-      assert(await sectionTitle.evaluate(node => parseFloat(getComputedStyle(node).fontSize) > parseFloat(getComputedStyle(node.parentElement).fontSize)))
+      const look = selector => page.locator(selector).first().evaluate(node => [getComputedStyle(node).fontSize, getComputedStyle(node).color, node.getBoundingClientRect().top])
+      const [titleLook, factsLook, place, pay] = [await look('.job-section-title'), await look('.posting-facts'), await look('.posting-place'), await look('.posting-pay')]
+      assert.equal(titleLook[0], factsLook[0])
+      assert.deepEqual([place[1], pay[1]], ['rgb(92, 51, 23)', 'rgb(7, 91, 196)'])
+      const rows = [await look('.job-details h2'), await look('.posting-title'), factsLook].map(item => item[2])
+      assert(rows[0] + 15 < rows[1] && rows[1] + 10 < rows[2], JSON.stringify(rows))
       assert.equal(await page.getByLabel('Job posting URL').inputValue(), 'https://www.linkedin.com/jobs/view/123/')
       assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1)
       await page.getByLabel('Job posting URL').fill('https://careers.example.com/roles/8')

@@ -125,7 +125,7 @@ b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowr
     }
     async function attempt(requested: boolean) {
       if (reading || page.isDestroyed()) return
-      if (hidden && (failed || Date.now() - started > 25_000)) return finish({ reason: 'unreadable' })
+      if (hidden && (failed || Date.now() - started > 45_000)) return finish({ reason: 'unreadable' })
       if (!page.getURL().startsWith('https://')) return
       reading = true
       try {

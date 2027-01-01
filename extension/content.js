@@ -49,6 +49,8 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     // Citizens and permanent residents may work in the U.S. without an employer's sponsorship.
     authorized: answers.authorized || (permanent ? 'Yes' : ''), sponsorship: answers.sponsorship || (permanent ? 'No' : ''),
     hispanic: !answers.race ? '' : /^hispanic/i.test(answers.race) ? 'Yes' : /^decline/i.test(answers.race) ? 'I decline to answer' : 'No' }
+  const legalFirst = (answers.firstName || '').trim().toLowerCase()
+  answers = { ...answers, hasPreferred: !answers.preferredName?.trim() ? '' : answers.preferredName.trim().toLowerCase() === legalFirst ? 'No' : 'Yes' }
   answers = { ...answers, country, cityState: country === 'United States' && answers.location ? `${answers.location}, ${place}` : '' }
   if (automatic && globalThis.bestMeFlow) return 0
   if (!automatic) globalThis.bestMeFlow?.()
@@ -61,6 +63,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     country: ['Country', 'Country / Region', 'Country/Region', 'Country of residence', 'Please select the country where you currently reside', 'What country do you currently reside in',
       'In which country do you currently reside', 'Country where you currently reside'],
     cityState: ['If located in the US, in what city and state do you reside', 'In what city and state do you reside', 'City and state', 'City, State'],
+    hasPreferred: ['I have a preferred name', 'Do you have a preferred name', 'I have a preferred first name', 'Do you have a preferred first name', 'Do you go by a different name'],
     hispanic: ['Are you Hispanic/Latino', 'Are you Hispanic or Latino', 'Hispanic/Latino', 'Hispanic or Latino', 'Are you Hispanic or Latino/a']
   }
   // Work permission questions whose answer depends on a location or on another saved answer.
@@ -106,8 +109,9 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
   const groupSelector = 'fieldset, [role=radiogroup], [role=group], .application-question, [data-automation-id^="formField-"]'
   const labelled = node => node?.getAttribute('aria-labelledby')?.split(/\s+/)
     .map(id => labelText(document.getElementById(id))).filter(Boolean).join(' ')
-  const dropdowns = new Set(['race', 'hispanic', 'disability', 'country', 'workCountry', 'school', 'degree', 'major', 'location', 'state', 'suffix', 'residency', 'age18', 'gender', 'veteran', 'authorized', 'sponsorship'])
+  const dropdowns = new Set(['hasPreferred', 'race', 'hispanic', 'disability', 'country', 'workCountry', 'school', 'degree', 'major', 'location', 'state', 'suffix', 'residency', 'age18', 'gender', 'veteran', 'authorized', 'sponsorship'])
   const binary = {
+    hasPreferred: { Yes: ['i have a preferred name'], No: ['i do not have a preferred name'] },
     hispanic: { Yes: ['i am hispanic or latino', 'hispanic or latino'], No: ['i am not hispanic or latino', 'not hispanic or latino'] },
     authorized: {
       Yes: ['i am authorized to work in the united states', 'i am legally authorized to work in the united states'],
@@ -196,7 +200,16 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     }
   }
 
+  // A preferred name section repeats the labels of the legal name, such as "First Name".
   function question(control) {
+    const key = labelQuestion(control)
+    if (!['firstName', 'lastName', 'name', 'suffix'].includes(key)) return key
+    const section = control.closest('fieldset, [role=group]')
+    if (!/preferred/i.test(`${control.id} ${control.name || ''} ${groupLabel(section) || ''}`)) return key
+    return { firstName: 'preferredName', lastName: 'lastName' }[key]
+  }
+
+  function labelQuestion(control) {
     const leverLabel = control.closest('.application-question')?.querySelector('.application-label')
     const container = control.closest('[data-automation-id^="formField-"]')
     const group = control.closest(groupSelector)
@@ -229,8 +242,11 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
         !control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false
     // Searchable dropdowns keep a narrow input inside the visible control.
     const rect = (control.matches('[role=combobox]') && control.closest('[class*=control]') || control).getBoundingClientRect()
+    // Forms often scroll inside a panel. Only fields placed outside every scroll area are hidden on purpose.
+    let scrolled = scrollY
+    for (let node = control.parentElement; node && node !== document.documentElement; node = node.parentElement) scrolled += node.scrollTop
     if (rect.width < 4 || rect.height < 4 || rect.right <= 0 || rect.left >= innerWidth ||
-        rect.bottom + scrollY <= 0 || getComputedStyle(control).clipPath !== 'none') return false
+        rect.bottom + scrolled <= 0 || getComputedStyle(control).clipPath !== 'none') return false
     return !/password|passcode|secret|token|otp|one-time|username|cc-|captcha|honeypot|signature|attest|consent/i
       .test([control.id, control.name, control.autocomplete].join(' '))
   }
@@ -371,6 +387,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
       return []
     }
     if (typeof answers[key] === 'string' && answers[key]) return [key, answers[key], key]
+    if (key === 'hasPreferred') return []
     if (key === 'country') needs.add('state')
     else if (key === 'cityState') { if (country !== 'Canada') needs.add(place ? 'location' : 'state') }
     else needs.add(key === 'hispanic' ? 'race' : key)
@@ -433,10 +450,15 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     return { box, current: () => box.innerText.trim() || input.value || '' }
   }
 
+  // Some sites set "I have a preferred name" to No by themselves while other fields are filled.
+  // A saved preferred name that differs from the legal one answers it, so a manual fill corrects that default.
+  const presetNo = (control, value) => !automatic && !advance && answers.hasPreferred === 'Yes' && flat(value) === 'no' && question(control) === 'hasPreferred'
+
   async function chooseCombobox(input, key, answer) {
     const text = !input.matches('input')
     const { box, current } = comboboxParts(input)
-    if (input.getAttribute('aria-expanded') === 'true' || !placeholder(current())) return
+    const before = current()
+    if (input.getAttribute('aria-expanded') === 'true' || !(placeholder(before) || presetNo(input, before))) return
     if (automatic && globalThis.bestMeChoosing) return
     for (let i = 0; globalThis.bestMeChoosing && i < 60; i++) await wait(100)
     if (globalThis.bestMeChoosing || !active() || !input.isConnected) return
@@ -493,11 +515,12 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
           matches[0].click()
           chosen = true
           await wait(100)
-          if (placeholder(current()) && matches[0].isConnected) {
+          const unchanged = () => placeholder(current()) || current() === before
+          if (unchanged() && matches[0].isConnected) {
             for (const name of ['mousedown', 'mouseup', 'click']) matches[0].dispatchEvent(new MouseEvent(name, { bubbles: true, cancelable: true, button: 0 }))
             await wait(100)
           }
-          if (!placeholder(current())) count++
+          if (!unchanged()) count++
           else unmatched.add(key)
         }
       }
@@ -563,6 +586,11 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
     return found
   }
 
+  const nameControls = () => [...document.querySelectorAll('input, select, [role=combobox]')]
+  const asksPreferred = () => nameControls().some(control => question(control) === 'hasPreferred' ||
+    (control.type === 'checkbox' && control.checked && derived.hasPreferred.some(label => canonical(label) === canonical(optionLabel(control)))))
+  const showsPreferred = () => nameControls().some(control => question(control) === 'preferredName' && control.checkVisibility())
+
   async function fill(form) {
     for (const control of form.querySelectorAll('input, select, button[type=button], [role=combobox]:not(input, select)')) {
       if (!active() || !form.isConnected) return
@@ -570,7 +598,7 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
         : form === document.body && (control.form || !control.closest('[data-automation-id^="formField-"]'))) continue
       if (control.form && control.form !== form && !form.contains(control.form)) continue
       if (control.matches('[role=combobox]:not(input, select)')) {
-        if (!eligible(control) || !placeholder(control.innerText)) continue
+        if (!eligible(control) || !(placeholder(control.innerText) || presetNo(control, control.innerText))) continue
         // An untyped button inside a form would submit it.
         if (control.matches('button') && (automatic || control.type !== 'button' || unsafeButton(control))) continue
         const [key, answer] = answerFor(form, control)
@@ -588,9 +616,17 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
       const select = control instanceof HTMLSelectElement
       if (!eligible(control)) continue
       if (select) {
-        if (control.selectedIndex >= 0 && !placeholder(control.selectedOptions[0].label)) continue
+        const chosen = control.selectedOptions[0]?.label ?? ''
+        if (control.selectedIndex >= 0 && !placeholder(chosen) && !presetNo(control, chosen)) continue
       } else if (!['text', 'email', 'tel', 'url', 'radio', 'checkbox'].includes(control.type) ||
           (!['radio', 'checkbox'].includes(control.type) && control.value && !(control.matches('[role=combobox]') && placeholder(control.value)))) continue
+      if (control.type === 'checkbox' && !automatic && answers.hasPreferred === 'Yes' && !control.checked &&
+          derived.hasPreferred.some(label => canonical(label) === canonical(optionLabel(control)))) {
+        touched.add(control)
+        control.click()
+        if (control.checked) count++
+        continue
+      }
       if (control.type === 'checkbox' && !['workCountry', 'race'].includes(question(control))) continue
       if (control.matches('[role=combobox]') && !placeholder(comboboxParts(control).current())) continue
       if (['radio', 'checkbox'].includes(control.type) && control.name &&
@@ -636,10 +672,17 @@ async function fillApplication(expectedUrl, fields, answers, advance = false, me
         known.add(form)
         await fill(form)
       }
-      if (count !== before && !automatic) await wait(150)
+      if (count !== before && !automatic) {
+        await wait(150)
+        // Choosing "I have a preferred name" adds its fields a moment later.
+        for (let i = 0; i < 15 && answers.hasPreferred === 'Yes' && asksPreferred() && !showsPreferred(); i++) await wait(150)
+      }
     }
     if (!automatic) applications().forEach(acceptTerms)
-    return { count, needs: [...needs], unmatched: [...unmatched], review: [...review], terms }
+    // Report derived questions under the saved answer they come from.
+    const saved = { hasPreferred: 'preferredName', hispanic: 'race', country: 'state', cityState: 'location' }
+    const report = keys => [...new Set([...keys].map(key => saved[key] ?? key))]
+    return { count, needs: report(needs), unmatched: report(unmatched), review: report(review), terms }
   }
 
   const visible = node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&

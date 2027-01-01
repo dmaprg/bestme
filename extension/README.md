@@ -1,5 +1,9 @@
 # BestMe · Chrome / Edge (Manifest V3)
 
+**1.4.1**：保存了与法定名不同的 Preferred first name 时，手动填写会在 “I have a preferred name” 选择 Yes，并填写随后出现的常用名字段；该区域的姓使用法定姓。网站自动设为 No 时会改为 Yes。两者相同时选择 No，未保存则不处理。修复页面内部滚动区域中的字段被跳过的问题。提取职位时不再遗漏标记为不可编辑的文字，例如工资说明。
+
+**1.4.1**: With a saved preferred first name that differs from the legal one, a manual fill answers "I have a preferred name" with Yes and fills the name fields that appear, using the legal last name there. A No set by the site itself is changed to Yes. If both names are the same it answers No; without a saved name it is left alone. Fields inside a page's own scroll area are no longer skipped. Job extraction keeps text marked as not editable, such as pay statements.
+
 **1.4.0**：可提取 Disney 等使用 Phenom 的职位页，以及版式不常见但内容明显是单个职位的页面。页面写明时，一并复制公司、地点、远程方式和工资。
 
 **1.4.0**: Extracts Phenom job pages such as Disney's, and unfamiliar layouts whose text clearly reads like a single job posting. Employer, location, remote work and pay are copied too when the page states them.

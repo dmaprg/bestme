@@ -117,11 +117,13 @@ function Review({ review }: { review: NonNullable<ManualMatchResult['review']> }
 function JobView({ job }: { job: Job }) {
   const { t } = useLanguage()
   const { location, pay } = jobFacts(job)
+  const type = job.employmentType?.split(', ').map(type => /^[A-Z_]+$/.test(type) ? type[0] + type.slice(1).toLowerCase().replace(/_/g, '-') : type).join(', ')
   const salary = job.salary ? `${job.salary.currency} ${job.salary.min.toLocaleString()}–${job.salary.max.toLocaleString()} / ${t(job.salary.unit)}` : pay
   return <>
-    <p className="posting-facts">{[job.company !== 'Unknown' && job.company, `${t('Location')}: ${location ?? 'NA'}`,
-      `${t('Salary range')}: ${salary ?? 'NA'}`,
-      job.employmentType?.split(', ').map(type => /^[A-Z_]+$/.test(type) ? type[0] + type.slice(1).toLowerCase().replace(/_/g, '-') : type).join(', ')].filter(Boolean).join(' · ')}</p>
+    <p className="posting-facts">{job.company !== 'Unknown' && `${job.company} · `}
+      <span className="posting-place">{t('Location')}: {location ?? 'NA'}</span>{' · '}
+      <span className="posting-pay">{t('Salary range')}: {salary ?? 'NA'}</span>
+      {type && ` · ${type}`}</p>
     <div className="matching-description" dir="auto">{jobLines(job.description).map(({ title, text }, index) => <Fragment key={index}>
       {title && <strong className="job-section-title">{title}{text && ' '}</strong>}{text}{'\n'}
     </Fragment>)}</div>
@@ -564,12 +566,12 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
 
     {(mode === 'paste' || job) && <section className={`panel stack job-details${jobSection.className}`} aria-label={t('Job posting')}>
       <div className="matching-heading section-head">
-        <div className="actions">
+        <div className="stack posting-head">
           <h2>{t('Job posting')}</h2>
-          {mode === 'url' && job && !editing && <>
+          {mode === 'url' && job && !editing && <div className="actions">
             <strong className="posting-title">{job.title}</strong>
             <button type="button" disabled={busy || dirty} onClick={() => setEditing(true)}>{t("Edit")}</button>
-          </>}
+          </div>}
         </div>
         {jobSection.toggle}
       </div>

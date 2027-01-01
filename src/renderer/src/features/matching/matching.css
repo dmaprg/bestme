@@ -76,7 +76,11 @@
 .matching-screen .section-head { align-items: center; }
 .section-head button.section-toggle:not(.nav-item) { padding: 3px 9px; font-size: 12px; white-space: nowrap; }
 .job-details .posting-facts { color: #000; font-weight: 700; }
-.job-details .job-section-title { display: inline-block; margin-top: 6px; font-size: 15.5px; font-weight: 800; }
+.posting-facts .posting-place { color: #5c3317; }
+.posting-facts .posting-pay { color: #075bc4; }
+.job-details .posting-head { gap: 4px; flex: 1; min-width: 0; }
+.job-details .section-head { align-items: start; flex-wrap: nowrap; }
+.job-details .job-section-title { display: inline-block; margin-top: 6px; font-size: inherit; font-weight: 800; }
 .matching-screen :is(.match-form, .evidence-report) small { font-size: 12px; }
 .matching-screen .match-form { background: #edf6ff; border-color: #cddfee; }
 .match-form .match-entry { align-items: end; }
