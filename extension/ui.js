@@ -4,6 +4,7 @@ const labels = {
   stopped: ['Stopped · Review manually', '已停止 · 请手动核对'],
   denied: ['Answers saved. Automatic mode is off. Allow HTTPS site access to enable it.', '答案已保存，自动填写未开启。请允许访问 HTTPS 网站后再启用。'],
   settings: ['Application answers', '申请表答案'],
+  settingsHint: ['Fill job application fields. Copy and paste from BestMe App, or enter them manually.', '用于填写求职申请表。可从 BestMe App 复制粘贴，也可手动填写。'],
   paste: ['Paste BestMe profile here (Ctrl+V / ⌘V)', '在这里粘贴 BestMe 个人资料（Ctrl+V / ⌘V）'],
   imported: ['Profile imported. Review the fields and save.', '个人资料已导入，请核对后保存。'],
   invalid: ['Copy your profile from BestMe Settings first.', '请先从 BestMe 设置中复制个人资料。'],
@@ -44,8 +45,8 @@ const labels = {
   openFrame: ['Open embedded posting, then extract again', '打开内嵌职位后再次提取'],
   ambiguous: ['Open one job or its embedded frame in a new tab, or select the job text and reopen BestMe.', '请单独打开具体职位或在新标签页打开其内嵌页面，或选中职位正文后重新打开扩展。'],
   select: [
-    'Wait for the job to load, then extract it. You can also select the description on supported sites before opening BestMe.',
-    '等待职位加载完成后点击提取。支持的网站也可先选中正文再打开扩展。'
+    'Extract the job title & description from this page. Then paste all at once in BestMe App.',
+    '从本页提取职位名称和描述，然后一次性粘贴到 BestMe App。'
   ],
   review: ['Review the title and selected text, then copy the job.', '核对职位名称和选中文字，然后复制职位。'],
   title: ['Job title', '职位名称'],
@@ -54,7 +55,6 @@ const labels = {
   copied: ['Copied. Click Paste job in Match a role or Job Monitor.', '已复制。请在职位匹配或职位监控中点击「粘贴职位」。'],
   failed: ['Job extracted. Automatic copy failed. Press Ctrl+C / ⌘C to copy the selected BestMe data below.', '已提取职位，自动复制失败。请按 Ctrl+C / ⌘C 复制下方已选中的 BestMe 数据。'],
   extractError: ['Cannot read this tab. Refresh the posting and reopen BestMe.', '无法读取此标签页，请刷新职位页后重新打开 BestMe。'],
-  on: ['Automatic mode: recognized HTTPS applications', '自动模式：已识别的 HTTPS 求职申请表'],
   off: ['Automatic mode is off · Click to fill', '自动模式已关闭 · 可点击填写']
 }
 
@@ -220,7 +220,8 @@ async function popup(profile, automatic, acceptTerms) {
   const version = chrome.runtime?.getManifest?.().version
   if (version) $('#version').textContent = `v${version}`
   $('#options').onclick = () => chrome.runtime.openOptionsPage()
-  $('#state').dataset.label = automatic ? 'on' : 'off'
+  $('#state').dataset.label = 'off'
+  $('#state').hidden = automatic
   $('#hint').dataset.label = 'select'
   translate()
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })

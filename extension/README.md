@@ -1,4 +1,8 @@
-# BestMe AutoFill · Chrome / Edge (Manifest V3)
+# BestMe Job AutoFill · Chrome / Edge (Manifest V3)
+
+**1.4.3**：扩展更名为 BestMe Job AutoFill，调整弹窗文字、字号和说明，功能不变。
+
+**1.4.3**: The extension is now named BestMe Job AutoFill, with revised popup text, sizes and description. Features are unchanged.
 
 **1.4.2**：扩展更名为 BestMe AutoFill，更新说明和弹窗文字，功能不变。
 

@@ -9,7 +9,7 @@ import { safeUrl } from './learning'
 import { learningGoals, type LearningGoals } from './LearnScreen'
 import { useCollapse } from './Collapse'
 import { ProgressStars } from './ProgressStars'
-import { jobFacts, jobLines, payLabel } from '../../../../core/jobSections'
+import { jobFacts, jobLines, payLabel, withoutUnitedStates } from '../../../../core/jobSections'
 import './matching.css'
 
 type Props = {
@@ -84,6 +84,50 @@ const ratingLabels = {
   writing: 'English and professional writing', recruiter: 'Recruiter impression and profile fit'
 }
 
+function EvidenceItem({ item }: { item: MatchItem }) {
+  const { t } = useLanguage()
+  const section = useCollapse(true)
+  const suggestion = item.suggestion
+  return <li className={`matching-result stack${section.className}`}>
+    <div className="evidence-head section-head">
+      <Evidence evidence={item.jobEvidence} />
+      <strong>
+        {item.status === 'contradicted' && <span className="error">{t(statusLabels.contradicted)} · </span>}
+        {item.priority === 'required' ? t("Required") : t("Preferred")} · {item.earnedWeight}/{item.weight} {t('weight')}
+      </strong>
+      {item.status !== 'met' && section.toggle}
+    </div>
+    {item.resumeEvidence.map((evidence) => <Evidence key={`${evidence.path}-${evidence.quote}`} evidence={evidence} />)}
+    {item.basis && <small className="match-basis">{item.basis.map(basis =>
+      t(basisLabels[basis]).replace('{years}', String(item.years ?? ''))).join(' · ')}</small>}
+    {suggestion && <div className="stack">
+      <p><strong>{suggestion.kind === 'learning' ? t("Learning") : t("Presentation")}:</strong> {t(
+        suggestion.kind === 'learning' ? 'If {skill} is a genuine gap, try a tutorial and a practice project.'
+          : item.status === 'met' ? 'Highlight your cited experience with {skill}.'
+            : 'If you meet {skill}, add a specific, truthful example.'
+      ).replace('{skill}', () => suggestion.kind === 'learning' ? suggestion.skill : item.requirement)}</p>
+    </div>}
+  </li>
+}
+
+function EvidenceGroup({ group, items, onImprove }: { group: 'met' | 'missing'; items: MatchItem[]; onImprove?: () => void }) {
+  const { t } = useLanguage()
+  const section = useCollapse()
+  return <section className={`evidence-group ${group}${section.className}`}>
+    <div className="evidence-head section-head">
+      <div className="actions">
+        <h3>{t(statusLabels[group])} ({items.length})</h3>
+        {group === 'missing' && <small>{t('Missing evidence does not mean you lack the qualification.')}</small>}
+      </div>
+      {section.toggle}
+    </div>
+    <ol className="matching-results">{items.map(item => <EvidenceItem key={item.id} item={item} />)}</ol>
+    {group === 'missing' && items.length > 0 && onImprove && <div className="actions improve-action">
+      <button type="button" className="primary" onClick={onImprove}>{t('Improve with learning and practice')}</button>
+    </div>}
+  </section>
+}
+
 function Review({ review }: { review: NonNullable<ManualMatchResult['review']> }) {
   const { t } = useLanguage()
   const section = useCollapse()
@@ -121,7 +165,9 @@ function Review({ review }: { review: NonNullable<ManualMatchResult['review']> }
 /** The imported job, with its section titles emphasized even when the source page did not style them. */
 function JobView({ job }: { job: Job }) {
   const { t } = useLanguage()
-  const { location, pay } = jobFacts(job)
+  const { location: stated, pay } = jobFacts(job)
+  // A posting that names only the country keeps it, because that is all it says about the place.
+  const location = stated && (withoutUnitedStates(stated) || stated)
   const type = job.employmentType?.split(', ').map(type => /^[A-Z_]+$/.test(type) ? type[0] + type.slice(1).toLowerCase().replace(/_/g, '-') : type).join(', ')
   const salary = pay.map(item => payLabel(item, t)).join('; ')
   return <>
@@ -205,6 +251,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
   const [importError, setImportError] = useState('')
   const [matching, setMatching] = useState(false)
   const [matchError, setMatchError] = useState('')
+  const [completed, setCompleted] = useState(false)
   const [result, setResult] = useState(initialMatch)
   const [session, setSession] = useState<MatchSession>()
   const [history, setHistory] = useState<HistoryRow[]>([])
@@ -261,6 +308,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
     if (version) setResumeVersionId(version)
     setImporting(false)
     setMatching(false)
+    setCompleted(false)
     setImportError('')
     setMatchError('')
   }
@@ -419,6 +467,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
     }
 
     const requestContext = ++context.current
+    setCompleted(false)
     setMatching(true)
     try {
       const output = await api.match(mode === 'url'
@@ -426,6 +475,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
         : { resumeVersionId, description: description.trim(), title: title.trim() || undefined, language })
       if (requestContext === context.current) {
         setResult(output.result)
+        setCompleted(!('evidenceError' in output.result) && !('reviewError' in output.result && output.result.reviewError))
         setSession(output)
         setDirty(true)
         setActionError('')
@@ -485,6 +535,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
         <h2>{t("Resume match")}</h2>
         <small>{t('Compare your resume with a Job Description and Calculate a detailed Matching Score with the Evidence')}</small>
         {matching && <span role="status" className="ai-progress">{t('AI Evaluating')}<ProgressStars /></span>}
+        {completed && result && !matching && <span role="status" className="ai-progress">{t('AI Evaluation Completed')}</span>}
       </div>
       <div className="actions">
         <button type="button" disabled={busy} onClick={() => beforeReplace(() => reset())}>{t('New match')}</button>
@@ -632,43 +683,9 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
         </strong>}{evidenceSection.toggle}</div>
       </div>
       {result.items.length === 0 ? <p>{t("No verifiable requirements were found in this job description.")}</p>
-        : (['met', 'missing'] as const).map(group => {
-          const items = result.items.filter(item => (item.status === 'met') === (group === 'met'))
-          return <section className={`evidence-group ${group}`} key={group}>
-            <div className="actions">
-              <h3>{t(statusLabels[group])} ({items.length})</h3>
-              {group === 'missing' && <small>{t('Missing evidence does not mean you lack the qualification.')}</small>}
-            </div>
-            <ol className="matching-results">
-          {items.map((item) => {
-            const suggestion = item.suggestion
-            return <li key={item.id} className="matching-result stack">
-              <div className="matching-heading">
-                <Evidence evidence={item.jobEvidence} />
-                <strong>
-                  {item.status === 'contradicted' && <span className="error">{t(statusLabels.contradicted)} · </span>}
-                  {item.priority === 'required' ? t("Required") : t("Preferred")} · {item.earnedWeight}/{item.weight} {t('weight')}
-                </strong>
-              </div>
-              {item.resumeEvidence.map((evidence) => <Evidence key={`${evidence.path}-${evidence.quote}`} evidence={evidence} />)}
-              {item.basis && <small className="match-basis">{item.basis.map(basis =>
-                t(basisLabels[basis]).replace('{years}', String(item.years ?? ''))).join(' · ')}</small>}
-              {suggestion && <div className="stack">
-                <p><strong>{suggestion.kind === 'learning' ? t("Learning") : t("Presentation")}:</strong> {t(
-                  suggestion.kind === 'learning' ? 'If {skill} is a genuine gap, try a tutorial and a practice project.'
-                    : item.status === 'met' ? 'Highlight your cited experience with {skill}.'
-                      : 'If you meet {skill}, add a specific, truthful example.'
-                ).replace('{skill}', () => suggestion.kind === 'learning' ? suggestion.skill : item.requirement)}</p>
-              </div>}
-            </li>
-          })}
-            </ol>
-            {group === 'missing' && items.length > 0 && onImprove && <div className="actions improve-action">
-              <button type="button" className="primary" onClick={() => onImprove(learningGoals(result, job?.title || title.trim() || t('Pasted position')))}>
-                {t('Improve with learning and practice')}</button>
-            </div>}
-          </section>
-        })}
+        : (['met', 'missing'] as const).map(group => <EvidenceGroup key={group} group={group}
+          items={result.items.filter(item => (item.status === 'met') === (group === 'met'))}
+          onImprove={onImprove && (() => onImprove(learningGoals(result, job?.title || title.trim() || t('Pasted position'))))} />)}
     </section>}
     {historyError && <p className="error" role="alert">{historyError}</p>}
     <History rows={history} busy={busy} remove={deleteHistory} open={id => beforeReplace(() => void openHistory(id))} />

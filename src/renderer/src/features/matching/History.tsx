@@ -55,7 +55,7 @@ export function History({ rows, open, busy, remove }: {
           <input type="checkbox" disabled={busy} checked={selected.includes(row.id)}
             onChange={event => setSelected(event.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id))} />
           <span><strong>{row.title === 'Pasted position' ? t(row.title) : row.title}</strong>
-            {row.company && row.company !== 'Unknown' && <>{' · '}<span className="company-name">{row.company}</span></>}
+            {row.company && row.company !== 'Unknown' && <>{' · '}<strong className="company-name">{row.company}</strong></>}
             {[row.location, row.pay, shortDate(row.savedAt)].filter(Boolean).map(text => ` · ${text}`).join('')}
           </span>
         </label>

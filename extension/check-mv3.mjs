@@ -145,6 +145,11 @@ try {
         // Load the same extension page in the inactive tab instead.
         await settings.goto(new URL('popup.html', settings.url()).href)
         await settings.waitForSelector('#fill:enabled')
+        if (process.env.BESTME_SHOTS && url === generic) {
+          await settings.selectOption('#language', 'en')
+          await settings.locator('body').screenshot({ path: process.env.BESTME_SHOTS + '-popup.png' })
+          await settings.selectOption('#language', 'de')
+        }
         await settings.evaluate(() => document.querySelector('#fill').click())
       }
     }

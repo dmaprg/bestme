@@ -137,9 +137,32 @@ describe('learning verification', () => {
       gap('Sound judgment in protecting sensitive data and taking ownership of final engineering decisions')]
     const chosen = await selectSkills({ title: 'Engineer', gaps }, async () => ({ skills: [
       { name: 'Distributed systems', index: 0 }, { name: 'Kafka', index: 0 }, { name: 'kafka', index: 0 }, { name: 'Service mesh', index: 0 }, { name: 'Haskell', index: 0 }] }))
-    expect(chosen).toEqual({ evaluated: true, skills: [{ name: 'Distributed systems', index: 0 }, { name: 'kafka', index: 0 }, { name: 'Service mesh', index: 0 }] })
+    expect(chosen).toEqual({ evaluated: true, whole: [0], skills: [{ name: 'Distributed systems', index: 0 }, { name: 'kafka', index: 0 }, { name: 'Service mesh', index: 0 }] })
     expect(await selectSkills({ title: 'Engineer', gaps }, async () => { throw new Error('offline') }))
-      .toEqual({ evaluated: false, note: 'offline', skills: [{ name: 'Kafka', index: 0 }] })
+      .toEqual({ evaluated: false, note: 'offline', whole: [0], skills: [{ name: 'Kafka', index: 0 }] })
+    expect((await selectSkills({ title: 'Engineer', gaps: [gap('Rust required')] }, async () => ({ skills: [{ name: 'Rust', index: 0 }] }))).whole).toEqual([])
+  })
+
+  it('searches training for a whole requirement and accepts programs that cover most of its themes', async () => {
+    const pages: Record<string, string> = {
+      'https://learn.example.org/devops-program': '<h1>DevOps professional certificate</h1><p>Enroll online. Covers Terraform, Docker, monitoring and release pipelines.</p>',
+      'https://learn.example.org/docker-only': '<h1>Docker course</h1><p>Enroll online to learn Docker.</p>',
+      'https://learn.example.org/notes': '<h1>Notes</h1><p>Terraform, Docker and monitoring tips.</p>'
+    }
+    const request: PublicFetch = async (input, options) => {
+      const url = new URL(input)
+      if (!pages[url.href] || (options?.allowed && url.pathname === '/robots.txt')) throw new PublicFetchError('Source returned HTTP 404', 404)
+      return { url, status: 200, text: pages[url.href], headers: { get: () => 'text/html' } }
+    }
+    const requirement = 'Experience with infrastructure as code, containerized deployment and monitoring of automation services'
+    const generate = vi.fn(async (_system: string, payload: unknown) => {
+      const { candidates } = payload as { candidates?: { title: string }[] }
+      if (candidates) return { picks: candidates.map((_item, index) => ({ index, reason: 'Covers most points.' })) }
+      return { topic: 'platform automation', themes: ['Terraform', 'Docker', 'monitoring', 'incident response'], pages: Object.keys(pages).map(url => ({ url })) }
+    })
+    const plan = await planLearning(request, { requirement, mode: 'training', whole: true, language: 'en' }, undefined, generate)
+    expect(plan.resources.map(item => item.title)).toEqual(['DevOps professional certificate'])
+    expect(plan.resources[0].quality).toMatch(/Online course or program/)
   })
 
   it('matches topics by their meaningful words', () => {

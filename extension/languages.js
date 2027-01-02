@@ -89,11 +89,18 @@ const translations = {
     'Eine einzelne Stelle oder ihren Rahmen in einem neuen Tab öffnen oder den Text markieren und BestMe erneut öffnen.'
   ],
   select: [
-    'Espera a que cargue la oferta y extráela. En sitios compatibles puedes seleccionar el texto antes de abrir BestMe.',
-    '読み込み後に求人を抽出してください。対応サイトでは BestMe を開く前に本文を選択することもできます。',
-    'انتظر تحميل الوظيفة ثم استخرجها. في المواقع المدعومة يمكنك تحديد الوصف قبل فتح BestMe.',
-    'Attendez le chargement de l’offre avant de l’extraire. Sur les sites compatibles, vous pouvez sélectionner le texte avant d’ouvrir BestMe.',
-    'Stelle laden lassen und auslesen. Auf unterstützten Websites können Sie die Beschreibung vor dem Öffnen von BestMe markieren.'
+    'Extrae el título y la descripción de esta página. Después pégalo todo de una vez en BestMe App.',
+    'このページの職種名と仕事内容を抽出し、BestMe App にまとめて貼り付けます。',
+    'استخرج المسمى والوصف من هذه الصفحة ثم ألصق كل شيء دفعة واحدة في BestMe App.',
+    'Extrayez l’intitulé et la description de cette page, puis collez le tout en une fois dans BestMe App.',
+    'Titel und Beschreibung dieser Seite auslesen und alles auf einmal in BestMe App einfügen.'
+  ],
+  settingsHint: [
+    'Rellena los campos de la solicitud. Copia y pega desde BestMe App o escríbelos a mano.',
+    '応募フォームの入力に使います。BestMe App からコピーするか、手動で入力してください。',
+    'لملء حقول طلب التوظيف. انسخ والصق من BestMe App أو أدخلها يدويًا.',
+    'Pour remplir les champs de candidature. Copiez-collez depuis BestMe App ou saisissez-les.',
+    'Zum Ausfüllen der Bewerbungsfelder. Aus BestMe App kopieren und einfügen oder selbst eingeben.'
   ],
   review: ['Revisa el título y el texto antes de copiar.', 'タイトルと選択した本文を確認してコピーしてください。', 'راجع العنوان والنص المحدد قبل النسخ.', 'Vérifiez le titre et le texte avant de copier.', 'Titel und markierten Text prüfen, dann kopieren.'],
   title: ['Puesto', '職種名', 'المسمى الوظيفي', 'Intitulé du poste', 'Stellenbezeichnung'],
@@ -102,7 +109,6 @@ const translations = {
   copied: ['Copiado. Pega la oferta en el comparador o monitor de empleos.', 'コピーしました。求人照合または求人モニターで貼り付けてください。', 'تم النسخ. ألصق الوظيفة في مطابقة الوظائف أو مراقبتها.', 'Offre copiée. Collez-la dans la comparaison ou le suivi des offres.', 'Kopiert. In Stellenabgleich oder Jobmonitor einfügen.'],
   failed: ['Oferta extraída. Error de copia. Copia los datos seleccionados con Ctrl+C / ⌘C.', '抽出しましたが、自動コピーに失敗しました。選択したデータを Ctrl+C / ⌘C でコピーしてください。', 'تم الاستخراج وتعذر النسخ. انسخ البيانات المحددة باستخدام Ctrl+C / ⌘C.', 'Offre extraite. Copie impossible. Copiez les données sélectionnées avec Ctrl+C / ⌘C.', 'Ausgelesen, Kopieren fehlgeschlagen. Markierte Daten mit Strg+C / ⌘C kopieren.'],
   extractError: ['No se puede leer la pestaña. Recarga la oferta y abre BestMe de nuevo.', 'タブを読めません。求人を再読み込みし、BestMe を開き直してください。', 'تعذرت قراءة علامة التبويب. حدّث الصفحة وأعد فتح BestMe.', 'Onglet illisible. Actualisez l’offre et rouvrez BestMe.', 'Tab nicht lesbar. Stelle neu laden und BestMe erneut öffnen.'],
-  on: ['Modo automático: solicitudes HTTPS reconocidas', '自動入力：認識した HTTPS 応募フォーム', 'الملء التلقائي: طلبات HTTPS المعروفة', 'Mode automatique : candidatures HTTPS reconnues', 'Automatik: erkannte HTTPS-Bewerbungen'],
   off: ['Modo automático desactivado · Pulsa para rellenar', '自動入力はオフ · クリックして入力', 'الملء التلقائي معطل · انقر للملء', 'Mode automatique désactivé · Cliquez pour remplir', 'Automatik aus · Zum Ausfüllen klicken'],
   firstName: ['Nombre legal', '名（法的氏名）', 'الاسم الأول القانوني', 'Prénom légal', 'Vorname (amtlich)'],
   lastName: ['Apellidos legales', '姓（法的氏名）', 'اسم العائلة القانوني', 'Nom légal', 'Nachname (amtlich)'],

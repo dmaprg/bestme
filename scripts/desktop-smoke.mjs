@@ -21,7 +21,7 @@ const server = createServer(async (req, res) => {
   const input = JSON.parse(request.messages[1].content)
   if (input.gaps) {
     assert(!JSON.stringify(input).includes('Example University'), 'Skill selection must not include the resume.')
-    return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ skills: [{ name: 'Rust', index: 0 }] }) } }] }))
+    return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ skills: [{ name: 'Rust', index: 0 }, { name: 'Rust services', index: 0 }] }) } }] }))
   }
   if (input.requirement) {
     assert(!JSON.stringify(input).includes('Example University'), 'Learning searches must not include the resume.')
@@ -520,23 +520,58 @@ try {
       await page.getByLabel('Job title (optional)').fill('Platform role')
       await page.getByLabel('Job description', { exact: true }).fill('Requirements\nKubernetes required.\nRust required.')
       await page.getByRole('button', { name: 'Evaluate match' }).click()
+      await page.locator('.evidence-group.missing').getByRole('button', { name: 'Improve with learning and practice' }).waitFor()
+      const placed = await page.locator('.evidence-group.missing .matching-result').evaluate(item => {
+        const text = document.createTreeWalker(item.querySelector('.matching-evidence'), NodeFilter.SHOW_TEXT).nextNode()
+        const original = text.data
+        text.data = 'Experience with infrastructure as code and containerized deployment of automation services. '.repeat(5)
+        const head = item.querySelector('.evidence-head').getBoundingClientRect()
+        const weight = item.querySelector('.evidence-head > strong').getBoundingClientRect()
+        const toggle = item.querySelector('.evidence-head > button').getBoundingClientRect()
+        const result = { top: weight.top - head.top, gap: toggle.left - weight.right, end: head.right - toggle.right, lines: head.height }
+        text.data = original
+        return result
+      })
+      assert.ok(placed.lines > 30 && placed.top < 12 && placed.gap < 20 && placed.end < 2, JSON.stringify(placed))
+      for (const selector of ['.evidence-group.missing .matching-result', '.evidence-group.missing', '.evidence-group.met']) {
+        const part = page.locator(selector)
+        const before = (await part.boundingBox()).height
+        await part.getByRole('button', { name: 'Collapse' }).first().click()
+        assert.ok((await part.boundingBox()).height < before, selector)
+        await part.getByRole('button', { name: 'Expand' }).first().click()
+      }
+      if (process.env.BESTME_SHOTS) await page.locator('.evidence-report').screenshot({ path: process.env.BESTME_SHOTS + '-evidence.png' })
       await page.locator('.evidence-group.missing').getByRole('button', { name: 'Improve with learning and practice' }).click()
       await page.getByRole('heading', { name: 'Learn to Improve', level: 1 }).waitFor()
       const goal = page.locator('.learn-goals input[type=checkbox]')
-      assert.equal(await goal.count(), 1)
-      assert.equal(await goal.isChecked(), true)
-      await goal.uncheck()
-      assert.equal(await page.getByRole('button', { name: 'Real training in person' }).isDisabled(), true)
+      assert.deepEqual(await goal.evaluateAll(boxes => boxes.map(box => box.checked)), [true, true, false])
+      const original = page.locator('.learn-goals .unsplit')
+      assert.match(await original.innerText(), /^Rust required\. \[Not split\]/)
+      assert.equal(await original.locator('strong').evaluate(node => getComputedStyle(node).color), 'rgb(179, 38, 30)')
+      await goal.nth(0).uncheck()
+      await goal.nth(1).uncheck()
+      const training = page.getByRole('button', { name: 'Comprehensive training' })
+      assert.equal(await training.isDisabled(), true)
+      await goal.nth(2).check()
+      assert.equal(await page.getByRole('button', { name: 'Find Learning resources' }).isDisabled(), true)
+      await training.click()
+      await original.locator('.learn-results').waitFor({ timeout: 20000 })
+      assert.equal(await page.locator('.learn-results').count(), 1)
+      if (process.env.BESTME_SHOTS) await page.screenshot({ path: process.env.BESTME_SHOTS + '-learn.png', fullPage: true })
+      await goal.nth(2).uncheck()
+      await goal.nth(0).check()
       await page.getByLabel('Select all').check()
       await page.getByRole('button', { name: 'Find Learning resources' }).click()
       await page.locator('.learn-results a[href="https://doc.rust-lang.org/book/"]').waitFor({ timeout: 10000 })
-      assert.match(await page.locator('.learn-results').innerText(), /Covers the basics clearly/)
+      assert.match(await page.locator('.learn-goals > li').first().locator('.learn-results').innerText(), /Covers the basics clearly/)
       await page.getByRole('button', { name: 'Market insights', exact: true }).click()
       await page.getByRole('button', { name: 'Learn to Improve', exact: true }).click()
-      assert.equal(await page.locator('.learn-results').isVisible(), true)
+      assert.equal(await page.locator('.learn-results').first().isVisible(), true)
       await page.getByRole('button', { name: 'Match a role', exact: true }).click()
+      await page.getByText('AI Evaluation Completed').waitFor()
       await page.getByRole('button', { name: 'New match' }).click()
       await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
+      await page.getByText('AI Evaluation Completed').waitFor({ state: 'detached' })
     }
     if (label === 'Match a role') {
       await desktop.evaluate(({ app, session }) => {
@@ -679,10 +714,10 @@ try {
       for (const selector of panels) {
         const section = page.locator(selector)
         const before = (await section.boundingBox()).height
-        await section.getByRole('button', { name: 'Collapse' }).click()
+        await section.getByRole('button', { name: 'Collapse' }).first().click()
         const small = (await section.boundingBox()).height
         assert(small < 110 && small < before, `${selector}: ${before} -> ${small}`)
-        await section.getByRole('button', { name: 'Expand' }).click()
+        await section.getByRole('button', { name: 'Expand' }).first().click()
         assert(Math.abs((await section.boundingBox()).height - before) < 2)
       }
       const layout = await page.evaluate(() => {
@@ -695,6 +730,7 @@ try {
       assert.equal(new Set(layout.sizes).size, 1)
       assert.equal(new Set(layout.colors).size, 4)
       assert.equal(await page.getByText('AI Evaluating').count(), 0)
+      assert.equal(await progress.innerText(), 'AI Evaluation Completed')
       assert.equal(await page.getByLabel('Resume draft').count(), 0)
       await page.getByLabel('Have you deployed Kubernetes?').fill('I deployed Kubernetes.')
       await page.getByRole('button', { name: 'Market insights', exact: true }).click()
@@ -777,6 +813,7 @@ try {
       assert(history.some(entry => entry.title === 'Senior platform engineer' && entry.score === 79.1))
       const entry = page.locator('.match-history .list-row', { hasText: 'Senior platform engineer' })
       const day = new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+      assert.equal(await entry.locator('.company-name').evaluate(node => getComputedStyle(node).fontWeight), '700')
       assert.equal((await entry.locator('label').innerText()).trim(), `Senior platform engineer · Example · Toronto · CAD 90–120 / hour · ${day}`)
       assert.equal(await entry.locator('.company-name').evaluate(node => getComputedStyle(node).color), 'rgb(23, 107, 67)')
       await page.getByRole('button', { name: 'New match' }).click()

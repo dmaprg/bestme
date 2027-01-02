@@ -62,7 +62,11 @@ must quote the resume and use valid line numbers, or BestMe keeps the local resu
 **Learn to Improve** uses the manual permission too. The job title and unmet
 requirements are sent first, so the AI can keep learnable skills that suit the role
 and split long sentences. Searches then send only the skill, its requirement
-text and, for live training, the city. The AI suggests pages and ranks them, but
+text and, for training, the city. **Comprehensive training** looks for structured
+courses, online or in person. Requirements that were split also appear in full,
+marked **[Not split]** and not selected by default. Selecting one searches for
+training close to the overall need: the AI names its topic and themes, and a course
+need not cover every theme. The AI suggests pages and ranks them, but
 BestMe opens every link first and drops missing, unrelated, login-only or
 robots-restricted pages. Skill names also go to the public MIT Learn, Microsoft Learn and
 DEV search services. A Brave key adds web, video and event search. Rankings rely on page titles and

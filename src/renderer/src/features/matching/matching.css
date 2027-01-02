@@ -74,6 +74,7 @@
 .matching-screen :is(.match-form, .match-history, .evidence-report, .job-details, .match-answers > .section-head) :is(h2, h3, p) { margin: 0; }
 .matching-screen .collapsed > :not(.section-head) { display: none; }
 .matching-screen .section-head { align-items: center; }
+.matching-screen .matching-result > .section-head { align-items: start; }
 .section-head button.section-toggle:not(.nav-item) { padding: 3px 9px; font-size: 12px; white-space: nowrap; }
 .job-details .posting-facts { color: #000; }
 .matching-screen .company-name { color: #176b43; }
@@ -99,6 +100,12 @@
 .evidence-group { padding: 10px 12px; border-radius: 9px; border: 1px solid; }
 .evidence-group.met { background: #eef9f0; border-color: #c6e5ce; }
 .evidence-group.missing { background: #fff2f1; border-color: #f2cdca; }
+.evidence-head { display: flex; gap: 6px 12px; align-items: start; }
+.evidence-head > :first-child { flex: 1; min-width: 0; }
+.evidence-head > strong { white-space: nowrap; text-align: end; }
+.matching-result.collapsed blockquote { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.matching-result.collapsed .matching-evidence { flex-wrap: nowrap; }
+.matching-result.collapsed figcaption { display: none; }
 .evidence-group .matching-results { gap: 0; }
 .evidence-group .matching-result { gap: 4px; padding-top: 7px; min-width: 0; }
 .evidence-group .matching-result + .matching-result { margin-top: 7px; border-top: 1px solid #0002; }

@@ -29,7 +29,7 @@ function searchLinks(mode: Mode, skill: string, city: string) {
     ['Coursera', `https://www.coursera.org/search?query=${query(skill)}`],
     ['Google', `https://www.google.com/search?q=${query(`best ${skill} tutorial`)}`]
   ] : [
-    ['Google', `https://www.google.com/search?q=${query(`${skill} instructor-led training ${city || 'live online'}`)}`],
+    ['Google', `https://www.google.com/search?q=${query(`${skill} training course ${city || 'online'}`)}`],
     ['Meetup', `https://www.meetup.com/find/?keywords=${query(skill)}`],
     ['Eventbrite', `https://www.eventbrite.com/d/online/${query(`${skill} training`)}/`]
   ]
@@ -41,7 +41,7 @@ function Results({ state, mode, skill, city }: { state: State; mode: Mode; skill
   const plan = 'error' in state ? undefined : state
   const resources = plan?.resources.filter(resource => safeUrl(resource.url)) ?? []
   return <div className="learn-results">
-    <strong>{t(mode === 'resources' ? 'Learning resources' : 'Live training')}</strong>
+    <strong>{t(mode === 'resources' ? 'Learning resources' : 'Training')}</strong>
     {'error' in state && <p className="error" role="alert">{state.error}</p>}
     {plan && resources.length > 0 && !plan.evaluated && <p>{t('Links checked, but not evaluated by AI.')} {plan.note && t(plan.note)}</p>}
     {resources.length > 0 && <ul>{resources.map(resource => <li key={resource.url}>
@@ -69,7 +69,11 @@ export function LearnScreen({ api, active, goals, openMatch }: {
 }) {
   const { t, language } = useLanguage()
   const [selection, setSelection] = useState<SkillSelection>()
-  const items = (selection?.skills ?? []).map(({ name, index }) => ({ id: name, skill: name, quote: goals?.gaps[index]?.quote ?? '' }))
+  const items = [
+    ...(selection?.skills ?? []).map(({ name, index }) => ({ id: name, skill: name, quote: goals?.gaps[index]?.quote ?? '', whole: false })),
+    // Long requirements are also offered unsplit, for training that covers the overall need.
+    ...(selection?.whole ?? []).flatMap(index => goals?.gaps[index] ? [{ id: `whole:${index}`, skill: goals.gaps[index].requirement, quote: '', whole: true }] : [])
+  ]
   const [failure, setFailure] = useState('')
   const [selected, setSelected] = useState<string[]>([])
   const [states, setStates] = useState<Record<string, State>>({})
@@ -101,7 +105,7 @@ export function LearnScreen({ api, active, goals, openMatch }: {
 
   async function search(mode: Mode) {
     const current = ++run.current
-    const queue = items.filter(item => selected.includes(item.id))
+    const queue = items.filter(item => selected.includes(item.id) && (mode === 'training' || !item.whole))
     const update = (id: string, state: State) => {
       if (current === run.current) setStates(previous => ({ ...previous, [`${mode}:${id}`]: state }))
     }
@@ -110,7 +114,7 @@ export function LearnScreen({ api, active, goals, openMatch }: {
     async function worker() {
       for (let item = queue.shift(); item && current === run.current; item = queue.shift()) {
         try {
-          update(item.id, await api.planLearning({ requirement: item.skill, context: item.quote || undefined, mode, language, city: mode === 'training' ? city?.trim() || undefined : undefined }))
+          update(item.id, await api.planLearning({ requirement: item.skill, context: item.quote || undefined, mode, whole: item.whole || undefined, language, city: mode === 'training' ? city?.trim() || undefined : undefined }))
         } catch (error) {
           update(item.id, { error: String(error instanceof Error ? error.message : error).replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '') })
         }
@@ -136,19 +140,21 @@ export function LearnScreen({ api, active, goals, openMatch }: {
       : !items.length ? <p>{t('None of the unsupported requirements is a skill you can study.')}</p> : <>
       <div className="actions">
         <label className="check"><input type="checkbox" checked={selected.length === items.length} disabled={!!busy}
+          ref={box => { if (box) box.indeterminate = selected.length > 0 && selected.length < items.length }}
           onChange={event => setSelected(event.target.checked ? items.map(item => item.id) : [])} />{t('Select all')}</label>
-        <button type="button" className="primary" disabled={!!busy || !selected.length} onClick={() => void search('resources')}>
+        <button type="button" className="primary" disabled={!!busy || !items.some(item => !item.whole && selected.includes(item.id))} onClick={() => void search('resources')}>
           {t('Find Learning resources')}</button>
         <button type="button" className="primary" disabled={!!busy || !selected.length} onClick={() => void search('training')}>
-          {t('Real training in person')}</button>
+          {t('Comprehensive training')}</button>
         <label className="learn-city">{t('City for in-person training (optional)')}
           <input value={city ?? ''} maxLength={100} placeholder={t('e.g. Toronto')} disabled={!!busy} onChange={event => setCity(event.target.value)} /></label>
       </div>
-      <ul className="learn-goals">{items.map(item => <li key={item.id}>
+      <ul className="learn-goals">{items.map(item => <li key={item.id} className={item.whole ? 'unsplit' : undefined}>
         <label className="check"><input type="checkbox" checked={selected.includes(item.id)} disabled={!!busy}
           onChange={event => setSelected(event.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />
-          <strong dir="auto">{item.skill}</strong></label>
-        {item.quote !== item.skill && <small dir="auto">{item.quote}</small>}
+          <strong dir="auto">{item.skill}{item.whole && ` ${t('[Not split]')}`}</strong></label>
+        {item.whole && <small>{t('Original requirement. Select it to search with Comprehensive training only.')}</small>}
+        {item.quote && item.quote !== item.skill && <small dir="auto">{item.quote}</small>}
         {(['resources', 'training'] as const).map(mode => states[`${mode}:${item.id}`] &&
           <Results key={mode} state={states[`${mode}:${item.id}`]} mode={mode} skill={item.skill} city={city?.trim() ?? ''} />)}
       </li>)}</ul>

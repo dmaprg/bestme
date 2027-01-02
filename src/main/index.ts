@@ -273,7 +273,8 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
     })).min(1).max(200)
   }).parse(input)))
   handle('planLearning', input => workflow.planLearning(z.object({
-    requirement: z.string().trim().min(1).transform(text => text.slice(0, 300)), mode: z.enum(['resources', 'training']),
+    requirement: z.string().trim().min(1).transform(text => text.slice(0, 1000)), mode: z.enum(['resources', 'training']),
+    whole: z.boolean().optional(),
     context: z.string().trim().transform(text => text.slice(0, 600)).optional(),
     city: z.string().trim().max(100).optional(), language: resumeSchema.shape.language
   }).parse(input)))

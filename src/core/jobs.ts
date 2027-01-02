@@ -133,8 +133,9 @@ export function jobSearchLinks({ query, location, country }: { query: string; lo
 export type LearningKind = "documentation" | "course" | "tutorial" | "video" | "practice" | "article";
 export type LearningPrice = "free" | "paid" | "unknown";
 export type LearningGap = { requirement: string; quote: string; category: string };
-export type SkillSelection = { skills: { name: string; index: number }[]; evaluated: boolean; note?: string };
-export type LearningRequest = { requirement: string; context?: string; mode: "resources" | "training"; city?: string; language: string };
+/** whole: indexes of learnable requirements that were split, to offer training for the original text too. */
+export type SkillSelection = { skills: { name: string; index: number }[]; whole: number[]; evaluated: boolean; note?: string };
+export type LearningRequest = { requirement: string; context?: string; mode: "resources" | "training"; whole?: boolean; city?: string; language: string };
 export type LearningPlan = { topic: string; resources: LearningResource[]; evaluated: boolean; note?: string };
 export type LearningResource = {
   title: string;
