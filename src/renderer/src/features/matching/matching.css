@@ -112,3 +112,9 @@
 .evidence-group .matching-evidence { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
 .evidence-group .matching-meta, .evidence-report .matching-meta { font-size: 12px; }
 .evidence-group .improve-action { margin-top: 10px; }
+.prompt-conflicts { width: min(680px, 92vw); font-size: 13px; overflow-wrap: anywhere; }
+.prompt-conflicts ol { display: grid; gap: 12px; padding-inline-start: 20px; max-height: 55vh; overflow: auto; }
+.prompt-conflicts li > * { margin: 0 0 5px; }
+.prompt-conflicts small { display: block; }
+.prompt-conflicts .check { font-weight: 400; }
+.prompt-conflicts input[type=radio] { flex: none; width: 15px; height: 15px; min-height: 0; margin: 2px 0 0; padding: 0; accent-color: var(--accent); }

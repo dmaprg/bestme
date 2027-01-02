@@ -1,6 +1,7 @@
 import { BrowserWindow, session, WebContentsView } from 'electron'
 import selection from '../../../extension/selection.js?raw'
 import { clipboardJob } from '../../core/jobs'
+import { closedPosting } from '../../core/verification'
 import type { BrowseMode, BrowseResult, BrowserLabels } from '../../shared/api'
 import { publicUrl } from './http'
 
@@ -151,7 +152,8 @@ b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowr
         }
         const link = await read(openJobLink)
         const own = typeof link === 'string' && URL.parse(link)?.origin === new URL(page.getURL()).origin
-        finish({ job: job.data, page: own ? link : page.getURL() })
+        const closed = await read(`${closedPosting}.test(document.body.innerText)`) === true
+        finish({ job: job.data, page: own ? link : page.getURL(), ...(closed && { closed }) })
       } catch { /* The page navigated or closed while it was being read. */ } finally { reading = false }
     }
     const timer = mode === 'signin' || mode === 'choose' ? undefined : setInterval(() => { void attempt(false) }, 900)

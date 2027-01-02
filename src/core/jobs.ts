@@ -5,7 +5,9 @@ export const clipboardJob = z.object({
   url: z.string().max(2048).refine(value => {
     const url = URL.parse(value)
     return url?.protocol === 'https:' && !url.username && !url.password &&
-      (!/[?#]/.test(value) || /^https:\/\/jobs\.nvidia\.com\/careers\/job\?pid=\d{1,20}$/.test(value))
+      (!/[?#]/.test(value) || /^https:\/\/jobs\.nvidia\.com\/careers\/job\?pid=\d{1,20}$/.test(value)
+        // Only a parameter that identifies the job. See postingAddress in extension/selection.js.
+        || /^https:\/\/[^?#]+\?(?:jk|jl|gh_jid|job_?id|jobseqno|req(?:uisition)?_?id)=[\w-]{1,64}$/i.test(value))
   }),
   company: z.string().trim().max(250).optional(), location: z.string().trim().max(500).optional(),
   workMode: z.string().trim().max(100).optional(), payText: z.string().trim().max(160).optional()

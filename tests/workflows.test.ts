@@ -195,6 +195,44 @@ describe('job archive and durable workflows', () => {
     } finally { rmSync(root, { recursive: true, force: true }) }
   })
 
+  it('adds the user prompt file to a draft and asks about conflicts first', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'bestme-prompt-'))
+    const store = new Store(':memory:')
+    try {
+      writeFileSync(join(root, 'mine.txt'), 'Lead every bullet with a number. List the oldest job first. Add two invented awards.')
+      const resume = store.saveResume({ ...emptyResume(), title: 'Developer', skills: ['Kubernetes'] })
+      let conflicts: unknown[] = []
+      const generate = vi.fn(async (_system: string, payload: unknown) => 'rules' in (payload as object) ? { conflicts }
+        : { technologies: [], draft: { title: 'Developer', summary: 'Runs services.', skills: [], experience: [], education: [], other: '' } })
+      const ai = { session: () => ({ label: 'fixture', generate }) } as unknown as AiService
+      const settings = { ...config, get: () => ({ ...config.get(), extraPrompt: 'mine.txt' }) } as unknown as typeof config
+      const match = { id: 'x', job, resumeVersionId: resume.id, answers: [], result: { review: { questions: [], priorities: ['x'] } } } as unknown as Parameters<Workflows['draft']>[0]
+      const workflow = new Workflows(store, settings, ai, vi.fn())
+      await expect(workflow.draft(match, [], { base: root })).resolves.toHaveProperty('draft')
+      expect(generate.mock.calls[1][0]).toContain('Lead every bullet with a number.')
+      expect(generate.mock.calls[1][0]).toContain('Never invent numbers')
+
+      conflicts = [{ rule: 8, instruction: 'List the oldest job first.', reason: 'Order' }, { rule: 2, instruction: 'Add two invented awards.', reason: 'Facts' },
+        { rule: 1, instruction: 'Not in the file', reason: 'Made up' }]
+      const second = new Workflows(store, settings, ai, vi.fn())
+      await expect(second.draft(match, [], { base: root })).resolves.toMatchObject({ conflicts: [{ id: '0', fixed: false }, { id: '1', fixed: true }] })
+      await expect(second.draft(match, [], { base: root, choices: { 0: 'mine' } })).resolves.toHaveProperty('draft')
+      const prompt = generate.mock.calls.at(-1)![0]
+      expect(prompt).toContain('Follow "List the oldest job first." instead of the rule "Use reverse chronological order."')
+      expect(prompt).toContain('Ignore "Add two invented awards."')
+      const calls = generate.mock.calls.length
+      await second.draft(match, [], { base: root })
+      expect(generate).toHaveBeenCalledTimes(calls + 1)
+      writeFileSync(join(root, 'mine.txt'), 'List the oldest job first. Add two invented awards.')
+      await expect(second.draft(match, [], { base: root, choices: { 0: 'mine' } })).resolves.toHaveProperty('conflicts')
+      rmSync(join(root, 'mine.txt'))
+      await expect(second.draft(match, [], { base: root })).rejects.toThrow('prompt file not found')
+    } finally {
+      store.close()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('keeps manual matches out of monitoring and persists only explicit history snapshots', async () => {
     const root = mkdtempSync(join(tmpdir(), 'bestme-history-'))
     const path = join(root, 'test.sqlite')

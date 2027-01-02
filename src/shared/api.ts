@@ -5,6 +5,7 @@ import type { ResumeReview } from '../main/ai/review'
 import type { PdfTemplate, Resume, ResumeVersion } from '../core/resume'
 import type { Revision, RevisionChange } from '../core/resumeRevision'
 import type { ImportAnalysis } from '../core/resumeImport'
+import type { PromptChoice, PromptConflict } from '../core/promptConflicts'
 import type { AiStatus, SavedSearch, SearchInput, Settings, SettingsInput } from '../core/settings'
 import type { ArchiveEntry } from '../main/database'
 import type { BraveSearchStatus } from '../main/preferences'
@@ -23,7 +24,7 @@ export type MatchSession = {
 }
 export type HistoryRow = { id: string; savedAt: string; title: string; company: string; location: string; pay: string; score: number | null }
 export type BrowseMode = 'hidden' | 'visible' | 'choose' | 'signin'
-export type BrowseResult = { job: ClipboardJob; page: string } | { reason: 'signin' | 'unreadable' | 'closed' }
+export type BrowseResult = { job: ClipboardJob; page: string; closed?: boolean } | { reason: 'signin' | 'unreadable' | 'closed' }
 export type BrowserLabels = Record<'hint' | 'import' | 'back' | 'clear' | 'failed', string>
 export interface BestMeApi {
   getSettings(): Promise<Settings>
@@ -52,9 +53,12 @@ export interface BestMeApi {
   suggestSkills(title: string, language: Resume['language']): Promise<string[]>
   importJob(url: string): Promise<Job>
   browseJob(url: string, labels: BrowserLabels, mode: BrowseMode): Promise<BrowseResult>
-  verifyPosting(input: VerificationInput): Promise<VerificationResult>
+  /** visible: the user may sign in or complete a check for the given address. */
+  verifyPosting(input: VerificationInput, labels: BrowserLabels, visible?: boolean): Promise<VerificationResult>
   match(input: MatchInput): Promise<MatchSession>
-  draftMatch(id: string, answers: string[]): Promise<{ draft: string; generated: Resume }>
+  choosePromptFile(): Promise<string | null>
+  /** Returns conflicts instead of a draft until the user has settled them. */
+  draftMatch(id: string, answers: string[], choices?: Record<string, PromptChoice>): Promise<{ draft: string; generated: Resume } | { conflicts: PromptConflict[] }>
   saveMatch(id: string, answers: string[]): Promise<HistoryRow[]>
   matchHistory(): Promise<HistoryRow[]>
   deleteMatches(ids: string[]): Promise<HistoryRow[]>
@@ -78,7 +82,7 @@ export const methods = [
   'getSettings', 'saveSettings', 'copyProfile', 'readJobClipboard', 'checkAi', 'openCopilotLogin', 'checkBraveSearch',
   'listResumes', 'saveResume', 'importResume', 'analyzeImport', 'previewResume', 'exportResume', 'exportWord', 'renameResumeVersion', 'deleteResumeVersion',
   'listPdfTemplates', 'importPdfTemplate', 'savePdfTemplate', 'listPhotos', 'savePhotos',
-  'draftMatch', 'saveMatch', 'matchHistory', 'openMatch', 'deleteMatches',
+  'choosePromptFile', 'draftMatch', 'saveMatch', 'matchHistory', 'openMatch', 'deleteMatches',
   'suggestResume', 'reviseResume', 'suggestSkills', 'importJob', 'browseJob', 'verifyPosting', 'match', 'selectSkills', 'planLearning', 'listSources', 'saveSources', 'listSearches',
   'saveSearch', 'deleteSearch', 'runSearch', 'listArchive', 'getReports', 'refreshReport', 'getGhost', 'openExternal'
 ] as const satisfies readonly (keyof BestMeApi)[]

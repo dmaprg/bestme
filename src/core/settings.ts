@@ -147,6 +147,8 @@ export const settingsInputSchema = z.object({
   paperSize: paperSizeSchema.optional(),
   pageLayout: pageLayoutSchema.optional(),
   optimization: z.array(optimizationFocus).min(1).optional(),
+  // Windows "Copy as path" adds quotes.
+  extraPrompt: z.string().trim().max(1000).transform(path => path.replace(/^"(.*)"$/, '$1')).optional(),
   ai: aiConfigSchema,
   aiProfiles: aiProfilesSchema.optional(),
   apiKey: apiKeySchema.optional(),

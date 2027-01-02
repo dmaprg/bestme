@@ -64,7 +64,7 @@ function PhotoLibrary({ api }: { api: BestMeApi }) {
 
   return <>
     <h3>{t('Resume photo')} · {photos.length}/3</h3>
-    <small>{t('Saved locally for all resumes. Choose a photo in Preview. Saved versions keep their own copy.')}</small>
+    <small>{t('Try different photos in resume templates that contain a photo, then save a PDF or Word file on this device.')}</small>
     <div className="actions photo-library">
       {photos.map((photo, index) => <button key={index} type="button" disabled={busy}
         aria-pressed={selected === index} className="photo-choice"
@@ -198,7 +198,7 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
     try {
       const saved = await api.saveSettings({ aiProfiles, ai: config, keepRunning: settings.keepRunning,
         personalProfile: normalizedProfile(), resumeLanguage: settings.resumeLanguage, matchLanguage: settings.matchLanguage ?? language,
-        paperSize: settings.paperSize, pageLayout: settings.pageLayout, optimization: settings.optimization,
+        paperSize: settings.paperSize, pageLayout: settings.pageLayout, optimization: settings.optimization, extraPrompt: settings.extraPrompt,
         apiKeyUpdates, searchKey })
       setBaseline(saved)
       setSettings(saved); setProfiles(saved.aiProfiles ?? defaultAiProfiles(saved.ai))
@@ -335,6 +335,15 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
               {t(option)}
             </label>)}
           </div>
+          <div className="extra-prompt">
+            <label>{t('Optional: Add an additional AI prompt file')}
+              <textarea dir="ltr" rows={2} spellCheck={false} maxLength={1000} value={settings.extraPrompt ?? ''} placeholder="C:\\Resumes\\my-prompt.txt"
+                onChange={event => setSettings({ ...settings, extraPrompt: event.target.value.replace(/[\r\n]+/g, '') })} /></label>
+            <button type="button" onClick={() => void api.choosePromptFile().then(path => {
+              if (path) setSettings(previous => previous && ({ ...previous, extraPrompt: path }))
+            }, error => setError(String(error)))}>{t('Choose file…')}</button>
+          </div>
+          <small>{t('Used together with the built-in prompt when you click Generate resume. Plain text, sent to your selected AI. If it conflicts with a built-in rule, BestMe asks you first. Leave blank to turn it off.')}</small>
         </div>
       </div>
     </section>

@@ -8,7 +8,11 @@ import { parseResumeText, withProfile, type Resume, type ResumeVersion } from '.
 import { safeUrl } from './learning'
 import { learningGoals, type LearningGoals } from './LearnScreen'
 import { useCollapse } from './Collapse'
-import { ProgressStars } from './ProgressStars'
+import { ProgressDots, ProgressStars } from './ProgressStars'
+import { PromptConflicts } from './PromptConflicts'
+import { browserLabels } from './browserLabels'
+import { jobSite } from '../../../../core/jobSites'
+import type { PromptChoice, PromptConflict } from '../../../../core/promptConflicts'
 import { jobFacts, jobLines, payLabel, withoutUnitedStates } from '../../../../core/jobSections'
 import './matching.css'
 
@@ -43,27 +47,6 @@ function displayDate(value: string) {
     /^\d{4}-\d{2}-\d{2}$/u.test(value) ? { timeZone: 'UTC' } : undefined)
 }
 
-function manualSource(value: string) {
-  const link = safeUrl(value)
-  if (!link) return
-  const url = new URL(link)
-  if (url.port) return
-  if (/(^|\.)glassdoor\.(com|ca)$/i.test(url.hostname)) {
-    return { site: 'Glassdoor', link, overview: /^\/Overview\//i.test(url.pathname),
-      list: /^\/Job\//i.test(url.pathname) && !url.searchParams.has('jl') }
-  }
-  if (/(^|\.)linkedin\.com$/i.test(url.hostname)) {
-    const id = /^\/jobs\/view\/(?:[^/]*-)?(\d+)\/?$/i.exec(url.pathname)?.[1]
-      ?? (url.pathname.startsWith('/jobs/') ? /^\d+$/.exec(url.searchParams.get('currentJobId') ?? '')?.[0] : undefined)
-    return { site: 'LinkedIn', link: id ? `https://www.linkedin.com/jobs/view/${id}/` : link, list: !id && /^\/jobs(?:\/|$)/.test(url.pathname) }
-  }
-  // Indeed's home and search pages keep the open job in vjk.
-  const key = url.searchParams.get('jk') ?? url.searchParams.get('vjk')
-  if (!/^(?:(?:www|[a-z]{2})\.)?indeed\.(?:com|ca)$/i.test(url.hostname)) return
-  if (!key || !/^[a-z0-9_-]{1,64}$/i.test(key)) return { site: 'Indeed', link, list: true }
-  return { site: 'Indeed', link: `https://${url.hostname}/viewjob?jk=${key}` }
-}
-
 function Evidence({ evidence }: { evidence: MatchItem['jobEvidence'] }) {
   const { t } = useLanguage()
   return <figure className="matching-evidence">
@@ -95,7 +78,7 @@ function EvidenceItem({ item }: { item: MatchItem }) {
         {item.status === 'contradicted' && <span className="error">{t(statusLabels.contradicted)} · </span>}
         {item.priority === 'required' ? t("Required") : t("Preferred")} · {item.earnedWeight}/{item.weight} {t('weight')}
       </strong>
-      {item.status !== 'met' && section.toggle}
+      {section.toggle}
     </div>
     {item.resumeEvidence.map((evidence) => <Evidence key={`${evidence.path}-${evidence.quote}`} evidence={evidence} />)}
     {item.basis && <small className="match-basis">{item.basis.map(basis =>
@@ -231,6 +214,8 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
     if (detail.startsWith('Unverified technologies: ')) {
       return `${t('Unverified technologies')}: ${detail.slice('Unverified technologies: '.length)}`
     }
+    const file = /^(Additional prompt file[^:]*|Use a plain UTF-8[^:]*): (.+)$/.exec(detail)
+    if (file) return `${t(file[1])}: ${file[2]}`
     if (detail.startsWith('Empty review prompt: ')) return `${t('Review prompt')}: ${detail.slice('Empty review prompt: '.length)} — ${t('Empty file')}`
     return t(detail)
   }
@@ -242,12 +227,14 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
   const [resumeAttempt, setResumeAttempt] = useState(0)
   const [mode, setMode] = useState<'url' | 'paste'>(!initialJob || canImportInitial ? 'url' : 'paste')
   const [url, setUrl] = useState(initialJob?.url ?? '')
-  const manual = manualSource(url)
+  const manual = jobSite(url)
   const [job, setJob] = useState(initialJob)
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(canImportInitial ? '' : initialJob?.title ?? '')
   const [description, setDescription] = useState(canImportInitial ? '' : initialJob?.description ?? '')
   const [importing, setImporting] = useState(false)
+  const [fetching, setFetching] = useState(false)
+  const [conflicts, setConflicts] = useState<PromptConflict[]>()
   const [importError, setImportError] = useState('')
   const [matching, setMatching] = useState(false)
   const [matchError, setMatchError] = useState('')
@@ -307,6 +294,8 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
     setActionError('')
     if (version) setResumeVersionId(version)
     setImporting(false)
+    setFetching(false)
+    setConflicts(undefined)
     setMatching(false)
     setCompleted(false)
     setImportError('')
@@ -349,12 +338,14 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
     } finally { setOperation(undefined) }
   }
 
-  async function draft() {
+  async function draft(choices?: Record<string, PromptChoice>) {
     if (!session) return
+    setConflicts(undefined)
     setActionError('')
     setOperation('draft')
     try {
-      const output = await api.draftMatch(session.id, session.answers)
+      const output = await api.draftMatch(session.id, session.answers, choices)
+      if ('conflicts' in output) return setConflicts(output.conflicts)
       setSession({ ...session, ...output })
       setDirty(true)
     } catch (error) {
@@ -386,12 +377,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
   }
 
   // Some sites require a sign-in or a human check, which only the user can complete.
-  const browse = (link: string, mode: BrowseMode) => api.browseJob(link, {
-    hint: t(mode === 'signin' ? 'Sign in here once, then click Done. BestMe keeps the sign-in on this device.'
-      : mode === 'choose' ? 'Open the job you want, then click Import this page.'
-      : 'Sign in or complete checks yourself if asked. The job is imported when it is readable.'),
-    import: t(mode === 'signin' ? 'Done' : 'Import this page'), back: t('Back'), clear: t('Clear sign-in data'), failed: t('This page could not be loaded.')
-  }, mode)
+  const browse = (link: string, mode: BrowseMode) => api.browseJob(link, browserLabels(t, mode), mode)
 
   async function signIn(link: string) {
     setImporting(true)
@@ -418,6 +404,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
       return
     }
     setImporting(true)
+    setFetching(true)
     setResult(undefined)
     setSession(undefined)
     setJob(undefined)
@@ -437,7 +424,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
       const opened = await browse(manual?.link ?? link, !visible ? 'hidden' : manual?.list ? 'choose' : 'visible')
       if (requestContext !== context.current) return
       if ('job' in opened) {
-        const address = manualSource(opened.page)?.link ?? opened.job.url
+        const address = jobSite(opened.page)?.link ?? opened.job.url
         setJob({ ...opened.job, id: crypto.randomUUID(), source: 'manual', company: opened.job.company || 'Unknown',
           location: opened.job.location || '', url: address })
         setUrl(address)
@@ -449,7 +436,10 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
         setImportError(message(error, t("Could not import that posting.")))
       }
     } finally {
-      if (requestContext === context.current) setImporting(false)
+      if (requestContext === context.current) {
+        setImporting(false)
+        setFetching(false)
+      }
     }
   }
 
@@ -527,6 +517,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
         <button type="button" disabled={!!operation} onClick={() => setPending(undefined)}>{t('Cancel')}</button>
       </div>
     </dialog>}
+    {conflicts && <PromptConflicts conflicts={conflicts} onCancel={() => setConflicts(undefined)} onContinue={choices => void draft(choices)} />}
     <form className="panel stack match-form" onSubmit={(event) => {
       if (locked || !hasResume) event.preventDefault()
       else void runMatch(event)
@@ -534,6 +525,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
       <div className="actions">
         <h2>{t("Resume match")}</h2>
         <small>{t('Compare your resume with a Job Description and Calculate a detailed Matching Score with the Evidence')}</small>
+        {fetching && <span role="status" className="ai-progress">{t('Importing from URL')}<ProgressDots /></span>}
         {matching && <span role="status" className="ai-progress">{t('AI Evaluating')}<ProgressStars /></span>}
         {completed && result && !matching && <span role="status" className="ai-progress">{t('AI Evaluation Completed')}</span>}
       </div>
@@ -570,7 +562,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
               setResult(undefined)
               setSession(undefined)
             }}>
-            <option value="paste">{t("Paste job description")}</option>
+            <option value="paste">{t("Paste job")}</option>
             <option value="url">{t("Import from URL")}</option>
           </select>
         </label>
@@ -608,7 +600,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
           <p className="error" role="alert">{importError}</p>
           {!manual?.overview && safeUrl(url.trim()) && <button type="button" className="primary" disabled={busy}
             onClick={() => void importPosting(true)}>{t('Open in BestMe browser')}</button>}
-          <button type="button" disabled={busy} onClick={() => setMode('paste')}>{t("Paste job description")}</button>
+          <button type="button" disabled={busy} onClick={() => setMode('paste')}>{t("Paste job")}</button>
         </div>}
       </div> : <div className="actions match-entry">
           <label>

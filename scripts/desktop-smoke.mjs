@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -10,6 +10,7 @@ import rpc from 'vscode-jsonrpc/node.js'
 
 const data = await mkdtemp(join(tmpdir(), 'bestme-smoke-'))
 const output = join(data, 'exported.pdf')
+let extraPromptUsed = false
 let desktop
 const server = createServer(async (req, res) => {
   res.setHeader('content-type', 'application/json')
@@ -27,6 +28,10 @@ const server = createServer(async (req, res) => {
     assert(!JSON.stringify(input).includes('Example University'), 'Learning searches must not include the resume.')
     return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(input.candidates
       ? { picks: [{ index: 0, reason: 'Covers the basics clearly.' }] } : { topic: 'Rust', pages: [] }) } }] }))
+  }
+  if (input.rules) {
+    return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ conflicts: [
+      { rule: 8, instruction: 'List the oldest job first.', reason: 'The order differs.' }, { rule: 2, instruction: 'Round numbers up.', reason: 'This would change facts.' }] }) } }] }))
   }
   let response = { summary: 'Engineer with Kubernetes experience.' }
   if (input.fields && input.section) {
@@ -52,6 +57,11 @@ const server = createServer(async (req, res) => {
   if (input.title === 'Platform Engineer' && input.evidence) response = { summary: 'Seeking a platform engineering role.' }
   if (input.confirmations) {
     assert.equal(input.confirmations[0].answer, 'I deployed Kubernetes.')
+    if (request.messages[0].content.includes('USER INSTRUCTIONS')) {
+      extraPromptUsed = true
+      assert.match(request.messages[0].content, /Follow "List the oldest job first\." instead/)
+      assert.match(request.messages[0].content, /Ignore "Round numbers up\."/)
+    }
     response = { technologies: ['Kubernetes'], draft: { title: 'Engineer', summary: 'Engineer with Kubernetes experience.',
       skills: ['Kubernetes'], experience: [], education: [] } }
   } else if (typeof input.jobSources === 'string') {
@@ -533,7 +543,7 @@ try {
         return result
       })
       assert.ok(placed.lines > 30 && placed.top < 12 && placed.gap < 20 && placed.end < 2, JSON.stringify(placed))
-      for (const selector of ['.evidence-group.missing .matching-result', '.evidence-group.missing', '.evidence-group.met']) {
+      for (const selector of ['.evidence-group.met .matching-result', '.evidence-group.missing .matching-result', '.evidence-group.missing', '.evidence-group.met']) {
         const part = page.locator(selector)
         const before = (await part.boundingBox()).height
         await part.getByRole('button', { name: 'Collapse' }).first().click()
@@ -563,7 +573,12 @@ try {
       await page.getByLabel('Select all').check()
       await page.getByRole('button', { name: 'Find Learning resources' }).click()
       await page.locator('.learn-results a[href="https://doc.rust-lang.org/book/"]').waitFor({ timeout: 10000 })
-      assert.match(await page.locator('.learn-goals > li').first().locator('.learn-results').innerText(), /Covers the basics clearly/)
+      const studied = page.locator('.learn-goals > li').first()
+      assert.match(await studied.locator('.learn-results').innerText(), /Covers the basics clearly/)
+      await studied.getByRole('button', { name: 'Collapse' }).click()
+      assert.equal(await studied.locator('.learn-results').isVisible(), false)
+      assert((await studied.boundingBox()).height < 60)
+      await studied.getByRole('button', { name: 'Expand' }).click()
       await page.getByRole('button', { name: 'Market insights', exact: true }).click()
       await page.getByRole('button', { name: 'Learn to Improve', exact: true }).click()
       assert.equal(await page.locator('.learn-results').first().isVisible(), true)
@@ -579,7 +594,9 @@ try {
         const site = session.fromPartition('persist:job-browser')
         site.protocol.handle('https', request => {
           const { hostname, pathname } = new URL(request.url)
-          const body = hostname === 'www.linkedin.com'
+          const body = pathname === '/jobs/view/4507331929/' ? ['Orbit Electric', 'Principal Engineer', 'Kirkland, WA · 2 days ago · 17 people clicked apply', 'Apply', 'About the job', 'Requirements', 'Design motor control software for electric boats and test it on the water.', 'More jobs', 'Altana', 'Brooklyn, NY'].map((line, index) => index ? `<p>${line}</p>` : `<a href="/company/orbit/">${line}</a>`).join('')
+            : hostname === 'careers.orbitelectric.com' ? '<h1>Motor engineer</h1><div class="job-description"><p>Orbit Electric builds motors. At Orbit Electric you design motor control software.</p></div>'
+            : hostname === 'www.linkedin.com'
             ? `<h1 class="top-card-layout__title">Site engineer</h1><a class="topcard__org-name-link">Sample Works</a><span class="topcard__flavor--bullet">Seattle, WA</span>
               <div class="description__text"><div class="show-more-less-html__markup"><p>Requirements</p><p>Kubernetes required.</p></div></div>`
             : pathname.startsWith('/profile/') ? '<button onclick="window.open(&quot;https://auth.example.com/popup&quot;, &quot;login&quot;, &quot;width=500,height=500&quot;)">Continue with email</button>'
@@ -618,7 +635,9 @@ try {
       await page.getByText(/company overview, not a job/).waitFor()
       await page.getByLabel('Job posting URL').fill('https://www.linkedin.com/jobs/search/?currentJobId=123')
       await page.getByRole('button', { name: 'Import job', exact: true }).click()
+      assert.match(await page.locator('.match-form .ai-progress').innerText(), /^Importing from URL/)
       await new Promise(resolve => setTimeout(resolve, 700))
+      await page.locator('.match-form .ai-progress', { hasText: /^Importing from URL \.{2,}$/ }).waitFor({ timeout: 5000 })
       assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(win => win.isVisible()).length), 1, 'Importing must not show another window.')
       await page.locator('.posting-title', { hasText: 'Site engineer' }).waitFor({ timeout: 15000 })
       const facts = page.locator('.posting-facts')
@@ -636,6 +655,12 @@ try {
       assert(rows[0] + 15 < rows[1] && rows[1] + 10 < rows[2], JSON.stringify(rows))
       assert.equal(await page.getByLabel('Job posting URL').inputValue(), 'https://www.linkedin.com/jobs/view/123/')
       assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1)
+      await page.getByLabel('Job posting URL').fill('https://www.linkedin.com/jobs/view/4507331929/?trk=x')
+      await page.getByRole('button', { name: 'Import job', exact: true }).click()
+      await page.locator('.posting-title', { hasText: 'Principal Engineer' }).waitFor({ timeout: 15000 })
+      assert.equal(await facts.innerText(), 'Orbit Electric · Location: Kirkland, WA · Salary range: NA')
+      assert.match(await page.locator('.matching-description').first().innerText(), /^Requirements\s+Design motor control[^\n]*\n?$/)
+      assert.equal(await page.locator('.match-form .ai-progress').count(), 0)
       await page.getByLabel('Job posting URL').fill('https://careers.example.com/roles/8')
       await page.getByRole('button', { name: 'Import job', exact: true }).click()
       await page.locator('.posting-title', { hasText: 'Release engineer' }).waitFor({ timeout: 40000 })
@@ -738,7 +763,22 @@ try {
       await page.getByRole('button', { name: 'Generate resume', exact: true }).click()
       assert.match(await page.getByLabel('Resume draft').inputValue(), /Engineer with Kubernetes experience/)
       assert.deepEqual(await page.evaluate(() => window.bestme.matchHistory()), [])
+      await writeFile(join(data, 'my prompt.txt'), 'List the oldest job first. Round numbers up. Use short sentences.')
+      await page.evaluate(async path => {
+        const settings = await window.bestme.getSettings()
+        await window.bestme.saveSettings({ ...settings, extraPrompt: `"${path}"` })
+      }, join(data, 'my prompt.txt'))
       await page.getByRole('button', { name: 'Regenerate resume' }).click()
+      const conflictDialog = page.locator('.prompt-conflicts')
+      await conflictDialog.getByText('This would change facts.').waitFor()
+      if (process.env.BESTME_SHOTS) await conflictDialog.screenshot({ path: process.env.BESTME_SHOTS + '-conflicts.png' })
+      assert.equal(await conflictDialog.locator('input').count(), 2)
+      assert.equal(await conflictDialog.getByRole('button', { name: 'Continue' }).isDisabled(), true)
+      await conflictDialog.getByLabel('Your file').check()
+      await conflictDialog.getByRole('button', { name: 'Continue' }).click()
+      await page.getByRole('button', { name: 'Regenerate resume' }).waitFor()
+      await page.waitForFunction(() => [...document.querySelectorAll('button')].some(node => node.textContent === 'Regenerate resume' && !node.disabled))
+      assert.equal(extraPromptUsed, true)
       await page.getByRole('button', { name: 'Open in Resumes' }).click()
       await page.getByRole('dialog').getByText('Save the current match first?').waitFor()
       await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
@@ -851,6 +891,16 @@ try {
     if (label === 'Job Monitor') {
       await page.getByRole('button', { name: 'Paste job', exact: true }).click()
       await page.locator('input[value="Embedded job"]').waitFor()
+      {
+        const panel = page.locator('.panel', { has: page.getByRole('heading', { name: 'Official posting check' }) })
+        await panel.getByLabel('Job posting URL').fill('https://careers.orbitelectric.com/jobs/motor-engineer')
+        for (const label of ['Company', 'Job title', 'Location', 'Job ID']) assert.equal(await panel.getByLabel(label, { exact: true }).count(), 1)
+        await panel.getByLabel('Job title', { exact: true }).fill('')
+        await panel.getByRole('button', { name: 'Check posting' }).click()
+        await panel.getByText('Verified official posting').first().waitFor({ timeout: 40000 })
+        assert.equal(await panel.getByText(/own site\. The name matches/).count(), 1)
+        if (process.env.BESTME_SHOTS) await page.screenshot({ path: process.env.BESTME_SHOTS + '-monitor.png', fullPage: true })
+      }
       const scope = page.getByLabel('Companies to search')
       assert.equal(await scope.inputValue(), 'any-company')
       await page.getByText('Manage company job sources (Enabled: 4)', { exact: true }).waitFor()

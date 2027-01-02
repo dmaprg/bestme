@@ -1,5 +1,9 @@
 # BestMe Job AutoFill · Chrome / Edge (Manifest V3)
 
+**1.4.4**：登录后的 LinkedIn 页面只提取职位正文、公司、地点、工资和公司简介。复制职位时保留识别职位所需的编号（如 LinkedIn、Indeed 职位号），其他网址参数仍会删除。调整弹窗文字、字号和说明。
+
+**1.4.4**: On signed-in LinkedIn pages, only the job text, employer, place, pay and company profile are extracted. Copied jobs keep the ID that identifies the posting, such as a LinkedIn or Indeed job number; other URL parameters are still removed. Revised popup text, sizes and description.
+
 **1.4.3**：扩展更名为 BestMe Job AutoFill，调整弹窗文字、字号和说明，功能不变。
 
 **1.4.3**: The extension is now named BestMe Job AutoFill, with revised popup text, sizes and description. Features are unchanged.
@@ -63,7 +67,7 @@
 **1.3.1**: Reload BestMe, allow clipboard writing and refresh existing job tabs. If automatic copy is unavailable, press Ctrl+C or ⌘C on the selected BestMe data in the popup. The extension does not request clipboard read access. NVIDIA job links retain only the numeric posting ID.
 
 1. In `chrome://extensions` or `edge://extensions`, enable Developer mode → Load unpacked → choose this `extension` directory. No build required. Reload existing job tabs after installing or updating. Switch language in either the popup or options.
-2. On a supported public listing, select visible job text **outside the form** (20–60,000 characters). Open the extension, check the title and text, and click **Copy job to clipboard**. In BestMe → **Match a role**, paste with Ctrl+V (⌘V on macOS). Check the imported job before evaluating. Copying replaces your clipboard and may leave a copy in OS clipboard history. BestMe does not poll the clipboard.
+2. On a supported public listing, select visible job text **outside the form** (20–60,000 characters). Open the extension, check the title and text, and click **Copy job again to clipboard**. In BestMe → **Match a role**, paste with Ctrl+V (⌘V on macOS). Check the imported job before evaluating. Copying replaces your clipboard and may leave a copy in OS clipboard history. BestMe does not poll the clipboard.
    Alternatively, click **Extract & copy current job** on an HTTPS posting, then **Paste job** in Match a role or Job Monitor. Open embedded ATS frames separately if prompted. This does not verify the posting.
 3. In BestMe **Settings → Profile**, save your details, then click **Copy profile for extension**. Paste in **Application answers**, review the imported fields and save. Contact, address and optional answers are copied, including sensitive selections, plus the latest employer, job title, school, major and highest degree from your newest saved resume. Repeat to update. Clipboard history may retain this information. Blank means skip.
 4. For Workday and other HTTPS employer application pages, verify the origin shown in the popup, then click **Fill current page** on each step. No automatic mode required. The extension recognizes common Workday controls, visible standard inputs, native selects, radio groups and some explicitly linked listboxes. Review all fields yourself. Unsupported widgets, attachments, attestations, verification, navigation and final submission remain manual.

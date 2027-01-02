@@ -99,6 +99,15 @@ professional writing 10%, recruiter impression and profile fit 10%. For example,
 83/100 in skills contributes 24.9 points. This estimate is not a probability of
 passing screening and does not change the archived evidence score or alerts.
 Answer any follow-up questions with specific facts, not just “yes”.
+**Settings → Resume Elements → Optional: Add an additional AI prompt file** takes a
+plain UTF-8 text file of up to 20,000 characters. Choose it or type its path; a name
+without a folder is looked up next to the program. Save settings afterwards. It applies
+only to **Generate resume**, where it is added to the built-in prompt, and its text goes
+to your selected model. BestMe first asks the model whether the file conflicts with the
+built-in rules. If so, choose your file or the built-in rule for each conflict. Rules that
+protect facts, the chosen language and contact details always stay. Decisions are kept
+until the file, model or language changes, or BestMe restarts.
+
 **Generate resume** separately sends the filtered resume, job, priorities
 and answered questions to your chosen model. **Settings → Generated Resume language**
 controls the structured draft independently of the interface (default English).

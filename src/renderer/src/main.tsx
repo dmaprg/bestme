@@ -20,12 +20,20 @@ declare global {
   interface Window { bestme: BestMeApi }
 }
 
+const radar = <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+  <path d="M19.8 7.5A9 9 0 1 1 16.5 4.2" /><path d="M15.9 9.8A4.5 4.5 0 1 1 14.2 8.1" /><path d="M12 12 19 5" />
+  <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" /><circle cx="7.8" cy="7.4" r="1.3" fill="currentColor" stroke="none" />
+</svg>
+const trend = <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <path d="M3 17.5 9 11l4 4 8-8.5" /><path d="M15.5 6H21v5.5" />
+</svg>
+
 const navigation = [
   { id: 'resume', label: 'Resumes', glyph: '▤', kicker: '01 / BUILD', description: 'Build your story', title: 'Resume studio', subtitle: 'Create a resume from scratch or refine what you already have.' },
   { id: 'match', label: 'Match a role', glyph: '◎', kicker: '02 / IMPROVE', description: 'Know where you stand', title: 'Role matching', subtitle: 'Match your resume with a real job, extend your ability and capacity to gain your best job' },
-  { id: 'learn', label: 'Learn to Improve', glyph: '✶', kicker: '03 / LEARN', description: 'Close the gaps', title: 'Learn to Improve', subtitle: 'Turn missing requirements into learning, practice and training.' },
-  { id: 'search', label: 'Job Monitor', glyph: '⌕', kicker: '04 / DISCOVER', description: 'Find your next move', title: 'Job Monitor', subtitle: 'Set a search, keep a record of what you find, and hear about the roles that fit.' },
-  { id: 'insights', label: 'Market insights', glyph: '▥', kicker: '05 / UNDERSTAND', description: 'Read the signals', title: 'Market insights', subtitle: 'Explore hiring, posted pay, and skills across the jobs BestMe has observed.' },
+  { id: 'learn', label: 'Learn to Improve', glyph: '★', kicker: '03 / LEARN', description: 'Close the gaps', title: 'Learn to Improve', subtitle: 'Turn missing requirements into learning, practice and training.' },
+  { id: 'search', label: 'Job Monitor', glyph: radar, kicker: '04 / DISCOVER', description: 'Find your next move', title: 'Job Monitor', subtitle: 'Set a search, keep a record of what you find, and hear about the roles that fit.' },
+  { id: 'insights', label: 'Market insights', glyph: trend, kicker: '05 / UNDERSTAND', description: 'Read the signals', title: 'Market insights', subtitle: 'Explore hiring, posted pay, and skills across the jobs BestMe has observed.' },
   { id: 'settings', label: 'Settings', glyph: '⚙', kicker: 'PREFERENCES', description: 'Make it yours', title: 'Settings', subtitle: 'Set up your profile and photos, and choose your AI provider, search access, and background behavior.' }
 ] as const
 type Page = (typeof navigation)[number]['id']

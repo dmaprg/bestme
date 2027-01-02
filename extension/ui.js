@@ -51,8 +51,11 @@ const labels = {
   review: ['Review the title and selected text, then copy the job.', '核对职位名称和选中文字，然后复制职位。'],
   title: ['Job title', '职位名称'],
   description: ['Job description', '职位描述'],
-  copy: ['Copy job to clipboard', '复制职位到剪贴板'],
-  copied: ['Copied. Click Paste job in Match a role or Job Monitor.', '已复制。请在职位匹配或职位监控中点击「粘贴职位」。'],
+  copy: ['Copy job again to clipboard', '再次复制职位到剪贴板'],
+  copied: ['Copied. In BestMe App, click “Paste job” under Job source in Match a role, or the same button in Job Monitor to confirm it’s a real job.',
+    '已复制。在 BestMe App 的“职位匹配”中点击“粘贴职位”；如需确认职位是否真实，请在“职位监控”中点击同名按钮。'],
+  attention: ['Attention: Some application pages use special fields that BestMe Job AutoFill does not cover. Please fill them in manually.',
+    '注意：部分申请页面使用特殊字段，BestMe Job AutoFill 无法覆盖，请手动填写。'],
   failed: ['Job extracted. Automatic copy failed. Press Ctrl+C / ⌘C to copy the selected BestMe data below.', '已提取职位，自动复制失败。请按 Ctrl+C / ⌘C 复制下方已选中的 BestMe 数据。'],
   extractError: ['Cannot read this tab. Refresh the posting and reopen BestMe.', '无法读取此标签页，请刷新职位页后重新打开 BestMe。'],
   off: ['Automatic mode is off · Click to fill', '自动模式已关闭 · 可点击填写']
@@ -297,6 +300,7 @@ async function popup(profile, automatic, acceptTerms) {
   }
   advance.onclick = () => run(true)
   let job = await currentPosting(tab).catch(() => null)
+  if (job) job.url = postingAddress(job.url, tab.url)
   function display() {
     $('#hint').dataset.label = 'review'
     $('#title').value = job.title
@@ -337,7 +341,7 @@ async function popup(profile, automatic, acceptTerms) {
         $('#hint').dataset.label = 'ambiguous'
       } else if (!frame?.result) $('#hint').dataset.label = 'ambiguous'
       else {
-        job = frame.result
+        job = { ...frame.result, url: postingAddress(frame.result.url, tab.url) }
         display()
         await copyJob()
       }

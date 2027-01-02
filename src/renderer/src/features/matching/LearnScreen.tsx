@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLanguage } from '../../i18n'
 import type { LearningGap, LearningPlan, LearningRequest, SkillSelection } from '../../../../core/jobs'
 import type { ManualMatchResult } from '../../../../shared/api'
 import type { BestMeApi } from '../../../../shared/api'
 import { safeUrl } from './learning'
 import { ProgressStars } from './ProgressStars'
+import { useCollapse } from './Collapse'
 import './learn.css'
 
 export type LearningGoals = { id: string; title: string; gaps: LearningGap[] }
@@ -62,6 +63,17 @@ function Results({ state, mode, skill, city }: { state: State; mode: Mode; skill
     <small>{t('Search yourself (not evaluated)')}: {searchLinks(mode, plan?.topic ?? skill, city).map(([name, href], index) =>
       <span key={name}>{index > 0 && ' · '}<a href={href} target="_blank" rel="noopener noreferrer">{name}</a></span>)}</small>
   </div>
+}
+
+/** A skill can be reduced to its title once it has results. */
+function Goal({ whole, heading, results, children }: { whole: boolean; heading: ReactNode; results: ReactNode[]; children: ReactNode }) {
+  const section = useCollapse()
+  const found = results.some(Boolean)
+  return <li className={`${whole ? 'unsplit' : ''}${found ? section.className : ''}`}>
+    <div className="section-head">{heading}{found && section.toggle}</div>
+    {children}
+    {results}
+  </li>
 }
 
 export function LearnScreen({ api, active, goals, openMatch }: {
@@ -149,15 +161,15 @@ export function LearnScreen({ api, active, goals, openMatch }: {
         <label className="learn-city">{t('City for in-person training (optional)')}
           <input value={city ?? ''} maxLength={100} placeholder={t('e.g. Toronto')} disabled={!!busy} onChange={event => setCity(event.target.value)} /></label>
       </div>
-      <ul className="learn-goals">{items.map(item => <li key={item.id} className={item.whole ? 'unsplit' : undefined}>
-        <label className="check"><input type="checkbox" checked={selected.includes(item.id)} disabled={!!busy}
+      <ul className="learn-goals">{items.map(item => <Goal key={item.id} whole={item.whole}
+        results={(['resources', 'training'] as const).map(mode => states[`${mode}:${item.id}`] &&
+          <Results key={mode} state={states[`${mode}:${item.id}`]} mode={mode} skill={item.skill} city={city?.trim() ?? ''} />)}
+        heading={<label className="check"><input type="checkbox" checked={selected.includes(item.id)} disabled={!!busy}
           onChange={event => setSelected(event.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />
-          <strong dir="auto">{item.skill}{item.whole && ` ${t('[Not split]')}`}</strong></label>
+          <strong dir="auto">{item.skill}{item.whole && ` ${t('[Not split]')}`}</strong></label>}>
         {item.whole && <small>{t('Original requirement. Select it to search with Comprehensive training only.')}</small>}
         {item.quote && item.quote !== item.skill && <small dir="auto">{item.quote}</small>}
-        {(['resources', 'training'] as const).map(mode => states[`${mode}:${item.id}`] &&
-          <Results key={mode} state={states[`${mode}:${item.id}`]} mode={mode} skill={item.skill} city={city?.trim() ?? ''} />)}
-      </li>)}</ul>
+      </Goal>)}</ul>
     </>}
   </section>
 }

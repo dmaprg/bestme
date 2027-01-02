@@ -105,8 +105,21 @@ const translations = {
   review: ['Revisa el título y el texto antes de copiar.', 'タイトルと選択した本文を確認してコピーしてください。', 'راجع العنوان والنص المحدد قبل النسخ.', 'Vérifiez le titre et le texte avant de copier.', 'Titel und markierten Text prüfen, dann kopieren.'],
   title: ['Puesto', '職種名', 'المسمى الوظيفي', 'Intitulé du poste', 'Stellenbezeichnung'],
   description: ['Descripción del puesto', '仕事内容', 'الوصف الوظيفي', 'Description du poste', 'Stellenbeschreibung'],
-  copy: ['Copiar oferta al portapapeles', '求人をクリップボードにコピー', 'نسخ الوظيفة إلى الحافظة', 'Copier l’offre dans le presse-papiers', 'Stelle in die Zwischenablage kopieren'],
-  copied: ['Copiado. Pega la oferta en el comparador o monitor de empleos.', 'コピーしました。求人照合または求人モニターで貼り付けてください。', 'تم النسخ. ألصق الوظيفة في مطابقة الوظائف أو مراقبتها.', 'Offre copiée. Collez-la dans la comparaison ou le suivi des offres.', 'Kopiert. In Stellenabgleich oder Jobmonitor einfügen.'],
+  copy: ['Copiar la oferta de nuevo', '求人をもう一度コピー', 'نسخ الوظيفة مرة أخرى', 'Copier à nouveau l’offre', 'Stelle erneut kopieren'],
+  copied: [
+    'Copiado. En BestMe App, haz clic en «Pegar oferta» en el comparador, o en el mismo botón del monitor de empleos para confirmar que la oferta es real.',
+    'コピーしました。BestMe App の求人照合で貼り付けボタンを押してください。実在する求人かどうかは、求人モニターの同じボタンで確認できます。',
+    'تم النسخ. في BestMe App انقر زر لصق الوظيفة في مطابقة الوظائف، أو الزر نفسه في مراقبة الوظائف للتأكد من أنها حقيقية.',
+    'Offre copiée. Dans BestMe App, collez-la dans la comparaison, ou avec le même bouton dans le suivi des offres pour vérifier qu’elle est réelle.',
+    'Kopiert. In BestMe App im Stellenabgleich einfügen oder mit derselben Schaltfläche im Jobmonitor prüfen, ob die Stelle echt ist.'
+  ],
+  attention: [
+    'Atención: algunas páginas de solicitud usan campos especiales que BestMe Job AutoFill no cubre. Rellénalos manualmente.',
+    '注意：一部の応募ページには BestMe Job AutoFill が対応していない特殊な項目があります。手動で入力してください。',
+    'تنبيه: تستخدم بعض صفحات التقديم حقولًا خاصة لا يغطيها BestMe Job AutoFill. يرجى ملؤها يدويًا.',
+    'Attention : certains formulaires utilisent des champs spéciaux que BestMe Job AutoFill ne prend pas en charge. Remplissez-les vous-même.',
+    'Achtung: Manche Bewerbungsseiten nutzen besondere Felder, die BestMe Job AutoFill nicht abdeckt. Bitte von Hand ausfüllen.'
+  ],
   failed: ['Oferta extraída. Error de copia. Copia los datos seleccionados con Ctrl+C / ⌘C.', '抽出しましたが、自動コピーに失敗しました。選択したデータを Ctrl+C / ⌘C でコピーしてください。', 'تم الاستخراج وتعذر النسخ. انسخ البيانات المحددة باستخدام Ctrl+C / ⌘C.', 'Offre extraite. Copie impossible. Copiez les données sélectionnées avec Ctrl+C / ⌘C.', 'Ausgelesen, Kopieren fehlgeschlagen. Markierte Daten mit Strg+C / ⌘C kopieren.'],
   extractError: ['No se puede leer la pestaña. Recarga la oferta y abre BestMe de nuevo.', 'タブを読めません。求人を再読み込みし、BestMe を開き直してください。', 'تعذرت قراءة علامة التبويب. حدّث الصفحة وأعد فتح BestMe.', 'Onglet illisible. Actualisez l’offre et rouvrez BestMe.', 'Tab nicht lesbar. Stelle neu laden und BestMe erneut öffnen.'],
   off: ['Modo automático desactivado · Pulsa para rellenar', '自動入力はオフ · クリックして入力', 'الملء التلقائي معطل · انقر للملء', 'Mode automatique désactivé · Cliquez pour remplir', 'Automatik aus · Zum Ausfüllen klicken'],

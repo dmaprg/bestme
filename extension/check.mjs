@@ -188,8 +188,8 @@ try {
   assert.equal(await link.textContent(), 'Download the Full Functional BestMe app to Get Hired for the Best and most Suitable job Today!')
   assert.deepEqual(await link.locator('strong').allTextContents(), ['BestMe', 'Get Hired', 'Best'])
   const styles = await page.addStyleTag({ path: file('style.css') })
-  assert.equal(await link.evaluate(el => getComputedStyle(el).fontSize), '13px')
-  assert.equal(await link.locator('strong').first().evaluate(el => getComputedStyle(el).fontSize), '15px')
+  assert.equal(await link.evaluate(el => getComputedStyle(el).fontSize), '12px')
+  assert.equal(await link.locator('strong').first().evaluate(el => getComputedStyle(el).fontSize), '14px')
   assert.equal(await link.locator('strong').first().evaluate(el => getComputedStyle(el).fontStyle), 'normal')
   assert.equal(await page.isVisible('#state'), data.automaticHttps !== true)
   assert.equal(await link.locator('strong').first().evaluate(el => getComputedStyle(el).fontWeight), '400')
@@ -230,7 +230,7 @@ try {
     assert.equal(await page.inputValue('#first'), '')
     assert.equal(await page.inputValue('#title'), '')
     assert.equal(await page.inputValue('#description'), job)
-    await checkCopy(url.split('?')[0])
+    await checkCopy({ 'www.indeed.com': 'https://www.indeed.com/viewjob?jk=123', 'www.glassdoor.com': url }[new URL(url).hostname] ?? url.split('?')[0])
   }
   for (const url of ['https://www.linkedin.com/in/person', 'https://www.indeed.com/account',
     'https://www.glassdoor.com/profile', 'https://www.indeed.com.example.org/viewjob?jk=123']) {
@@ -308,6 +308,27 @@ try {
   await ui('popup', data)
   assert.equal(await page.evaluate(() => extractPosting(location.href)), null)
   assert.match(await page.evaluate(() => extractPosting(location.href, 1).description), /^About the role[\s\S]*Requirements/)
+// Text of a signed-in LinkedIn page, with the surroundings that must not be imported.
+  const signedIn = (about = 'About the job', extra = '') => ['Home', 'Jobs', 'Other Role', 'Other Co', 'Bothell, WA · 1 week ago', 'Orbit Electric', 'Principal Engineer', 'Kirkland, WA · 2 days ago · 17 people clicked apply',
+    'Responses managed off LinkedIn', '$180K/yr - $220K/yr', 'Hybrid', 'Apply', 'Saved', 'Use AI to assess how you fit', 'Get AI-powered advice on this job and more exclusive features with Premium. Claim Premium free trial',
+    'Show match details', 'Tailor my resume', about, 'About the company', 'We build power systems.', 'Responsibilities', job, '… more', extra, 'Job search faster with Premium', 'Access company insights',
+    'Yu and millions of other members use Premium', '1-month free trial. Easy to cancel.', 'About the company', 'Orbit Electric', '16,992 followers', 'Follow', 'Appliances, Electrical, and Electronics Manufacturing',
+    '51-200 employees', '360 on LinkedIn', 'Orbit Electric makes motors. … more', 'Show more', 'More jobs', 'Principal Platform Engineer', 'Altana', 'Brooklyn, NY (Hybrid)', 'Promoted'].map(line => `<p>${line}</p>`).join('')
+  html = `<title>(2) Principal Engineer | Orbit Electric | LinkedIn</title>${signedIn()}`
+  await page.goto('https://www.linkedin.com/jobs/search/?currentJobId=4507331929&trk=drop')
+  await page.addScriptTag({ path: file('selection.js') })
+  const clean = { title: 'Principal Engineer', description: `About the company\n\nWe build power systems.\n\nResponsibilities\n\n${job}\n\nAbout the company\nOrbit Electric makes motors.`,
+    url: 'https://www.linkedin.com/jobs/view/4507331929/', company: 'Orbit Electric', location: 'Kirkland, WA', workMode: 'Hybrid', payText: '$180K/yr - $220K/yr' }
+  assert.deepEqual(await page.evaluate(() => extractPosting(location.href)), clean)
+  await page.evaluate(() => { document.title = 'Earlier job | Old Co | LinkedIn' })
+  assert.equal(await page.evaluate(() => extractPosting(location.href).title), 'Principal Engineer')
+  html = signedIn('Something else')
+  await page.goto('https://www.linkedin.com/jobs/view/4507331929/')
+  await page.addScriptTag({ path: file('selection.js') })
+  assert.equal(await page.evaluate(() => extractPosting(location.href, 1)), null)
+  assert.deepEqual(await page.evaluate(() => [['https://www.linkedin.com/jobs/search/', '?currentJobId=12&trk=a'], ['https://www.indeed.com/', '?vjk=a1&from=x'], ['https://acme.com/careers', '?utm_source=x&gh_jid=42'],
+    ['https://acme.com/job/1', '?codes=INDEED']].map(([url, query]) => postingAddress(url, url + query))),
+  ['https://www.linkedin.com/jobs/view/12/', 'https://www.indeed.com/viewjob?jk=a1', 'https://acme.com/careers?gh_jid=42', 'https://acme.com/job/1'])
   html = '<iframe src="https://boards.greenhouse.io/embed/job_app?token=123" loading="lazy"></iframe>'
   await page.goto('https://employer.example/wrapper')
   await ui('popup', data)

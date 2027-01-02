@@ -111,7 +111,7 @@ export function SearchScreen({ api, onReview }: {
       </form>
       <div className="stack">
         <div><h3>{t("Search LinkedIn and Indeed in your browser")}</h3>
-          <p className="muted">{t("These are manual searches, separate from your Job Monitor runs. BestMe does not fetch postings from these platforms. To review a result, open it in your browser, copy the description, then go to Match a role → Paste job description.")}</p></div>
+          <p className="muted">{t("These are manual searches, separate from your Job Monitor runs. BestMe does not fetch postings from these platforms. To review a result, open it in your browser, copy the description, then go to Match a role → Paste job.")}</p></div>
         {form.query.trim() ? <PlatformLinks search={form} /> : <small className="muted">{t("Enter a query to create region-specific browser links.")}</small>}
       </div>
     </section>

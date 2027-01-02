@@ -21,14 +21,14 @@ const employers: Array<[string, RegExp]> = [
   ["careers.google.com", /^\/jobs\/results\/\d+(?:-[a-z\d-]+)?\/?$/i],
   ["jobs.careers.microsoft.com", /^\/(?:global\/[a-z-]+\/)?job\/\d+(?:\/[a-z\d-]+)?\/?$/i],
   ["careers.microsoft.com", /^\/(?:[a-z-]+\/)?(?:job|jobs)\/\d+(?:\/[a-z\d-]+)?\/?$/i],
-  ["stripe.com", /^\/jobs\/listing\/[^/]+\/\d+\/?$/i],
+  ["stripe.com", /^\/(?:jobs|careers)\/listing\/[^/]+\/\d+\/?$/i],
   ["www.shopify.com", /^\/careers\/[^/]+\/?$/i],
   ["jobs.ashbyhq.com", /^\/[a-z\d_-]+\/[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\/?$/i],
   ["jobs.smartrecruiters.com", /^\/[a-z\d_-]+\/\d+(?:-[^/]+)?\/?$/i],
   ["apply.workable.com", /^\/[a-z\d_-]+\/j\/[a-z\d]+\/?$/i],
 ];
 
-function officialEmployerPage(url: URL): boolean {
+export function officialEmployerPage(url: URL): boolean {
   return url.protocol === "https:" && employers.some(([host, path]) => host === url.hostname && path.test(url.pathname));
 }
 
@@ -51,7 +51,12 @@ function segments(url: URL): string[] | undefined {
   catch { return undefined; }
 }
 
-function acceptablePublicPage(url: URL): boolean {
+/** Job boards and aggregators that republish other employers' jobs. */
+export function isJobPlatform(url: URL): boolean {
+  return url.hostname.split(".").some(label => excludedHostLabels.has(label)) || /(?:^|\.)talent\.com$/.test(url.hostname);
+}
+
+export function acceptablePublicPage(url: URL): boolean {
   const path = segments(url);
   return url.href.length <= 2048 && !isIP(url.hostname.replace(/^\[|\]$/g, "")) && !!path
     && !/(?:^|\.)talent\.com$/.test(url.hostname)
@@ -118,8 +123,7 @@ export async function importPublicJob(fetch: PublicFetch, input: string | URL, d
   robots = createRobotsGate(fetch), render?: RenderPosting): Promise<Job> {
   const url = publicUrl(input);
   if (!acceptablePublicPage(url)) {
-    const platform = url.hostname.split(".").some(label => excludedHostLabels.has(label)) || /(?:^|\.)talent\.com$/.test(url.hostname);
-    throw new Error(platform
+    throw new Error(isJobPlatform(url)
       ? "Automatic import is not supported for this job platform. Use the employer’s public posting URL or paste the job description."
       : "Use a public job detail URL without sign-in paths, private parameters or IP addresses, or paste the job description.");
   }
@@ -196,7 +200,7 @@ export function matchesJobGeography(job: Job, criteria: Pick<DiscoveryCriteria, 
 }
 
 export async function discoverPublicJobs(fetch: PublicFetch, criteria: DiscoveryCriteria, key: string,
-  report?: (coverage: WebCoverage) => void, purpose: "monitor" | "verification" = "monitor"): Promise<Job[]> {
+  report?: (coverage: WebCoverage) => void): Promise<Job[]> {
   const query = criteria.mode === "keywords"
     ? criteria.query.split(/[,，;；]/).map(group => group.trim()).filter(Boolean).join(" OR ")
     : criteria.query.trim();
@@ -218,7 +222,6 @@ export async function discoverPublicJobs(fetch: PublicFetch, criteria: Discovery
       const url = batch[rank];
       if (!url || matches.size >= 24 || !acceptablePublicPage(url)) continue;
       const posting = boardPosting(url);
-      if (purpose === "verification" && !posting && !officialEmployerPage(url)) continue;
       if (!posting && !possibleJobDetail(url)) continue;
       const publisher = posting ? `${posting.kind}:${posting.slug}:${!!posting.eu}` : url.hostname.replace(/^www\./, "");
       if ((publishers.get(publisher) ?? 0) >= 4) continue;
@@ -240,7 +243,7 @@ export async function discoverPublicJobs(fetch: PublicFetch, criteria: Discovery
   for (const job of results) {
     if (!job) continue;
     published++;
-    if (purpose === "verification" ? job.official : matchesJobGeography(job, criteria)) unique.set(job.id, job);
+    if (matchesJobGeography(job, criteria)) unique.set(job.id, job);
   }
   report?.({ regions: links.length, issues, checked: matches.size, published });
   return [...unique.values()];

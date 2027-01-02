@@ -7,6 +7,7 @@ import { createPublicFetcher, isPublicAddress, pinPublicHost, PublicFetchError, 
 import { parseLearningPage, searchLearning } from "../src/main/jobs/learning";
 import { parseEmployerPage } from "../src/main/jobs/parse";
 import { robotsAllows } from "../src/main/jobs/robots";
+import { employerSite } from "../src/main/jobs/employer";
 import { verifyPosting } from "../src/main/jobs/verification";
 
 const publicAnswers = async () => [{ address: "8.8.8.8", family: 4 }];
@@ -40,11 +41,10 @@ describe("official posting check", () => {
     expect(wire).not.toHaveBeenCalled();
     expect(await verifyPosting(wire, { url, ...fields }, [board])).toMatchObject({
       unreadable: true, status: "verified", boardsRead: 1,
-      evidence: [{ matched: ["Company", "Job title", "Requisition ID"], job: { official: true } }],
+      reason: "found", evidence: [{ matched: ["Company", "Job title", "Job ID"], job: { official: true } }],
     });
-    expect(wire).toHaveBeenCalledTimes(1);
-    expect(new URL(wire.mock.calls[0][0]).hostname).toBe("boards-api.greenhouse.io");
-    expect((await verifyPosting(wire, { ...fields, requisitionId: "" }, [board])).status).toBe("possible");
+    expect(wire.mock.calls.map(([target]) => new URL(target).hostname)).toEqual(["boards-api.greenhouse.io", "api.lever.co"]);
+    expect(await verifyPosting(wire, { ...fields, requisitionId: "" }, [board])).toMatchObject({ status: "unverified", reason: "similar", evidence: [{ status: "possible" }] });
     expect((await verifyPosting(wire, { ...fields, requisitionId: "R-777" }, [board])).status).toBe("unverified");
     const stale = async (url: string | URL) => ok(url, JSON.stringify({ jobs: [{ ...gh, application_deadline: "2000-01-01" }] }));
     expect((await verifyPosting(stale, fields, [board])).status).toBe("stale");
@@ -83,7 +83,63 @@ describe("official posting check", () => {
     }, 0);
     expect(await verifyPosting(fetch, { ...fields, company: "Apple", url: "https://example.com/jobs/123" }, [], "key"))
       .toMatchObject({ status: "unverified", unreadable: true, evidence: [] });
-    expect(requests.filter(url => url.hostname !== "api.search.brave.com").map(url => url.pathname)).toEqual(["/robots.txt", "/robots.txt"]);
+    expect(requests.filter(url => ["example.com", "jobs.apple.com"].includes(url.hostname)).map(url => url.pathname)).toEqual(["/robots.txt", "/robots.txt"]);
+  });
+
+  const text = "You will design and run the payment services that our customers rely on every day. Requirements: five years with Go, PostgreSQL and Kubernetes.";
+  const page = (changes = {}, extra = "") => structured({ ...posting, title: "AI Engineer", hiringOrganization: { name: "Stripe" }, description: text, validThrough: "2099-01-01", ...changes }) + extra;
+  const serve = (pages: Record<string, string | number>) => createPublicFetcher(publicAnswers, async url => {
+    const found = url.pathname === "/robots.txt" ? "User-agent: *\nAllow: /" : pages[url.origin + url.pathname];
+    return { response: typeof found === "string" ? new Response(found, { headers: { "content-type": url.pathname === "/robots.txt" ? "text/plain" : /^[[{]/.test(found) ? "application/json" : "text/html" } })
+      : new Response("", { status: found ?? 404 }), dispose: async () => {} };
+  }, 0);
+
+  it("verifies an open page on the employer's own site, and reports closed, removed and changed pages", async () => {
+    const url = "https://stripe.com/careers/listing/ai-engineer/8144196";
+    const check = (html: string | number, more = {}) => verifyPosting(serve({ [url]: html }), { url, ...more }, []);
+    expect(await check(page())).toMatchObject({ status: "verified", reason: "own-site", unreadable: false, evidence: [{ job: { url, official: true } }] });
+    expect(await check(page(), { description: text })).toMatchObject({ status: "verified" });
+    expect(await check(page(), { description: "Lead a bakery team, plan the morning shifts, order flour and keep the shop clean and friendly." })).toMatchObject({ status: "unverified", reason: "differs" });
+    expect(await check(page({}, "<body><p>This job is no longer available.</p></body>"))).toMatchObject({ status: "stale", reason: "closed" });
+    expect(await check(page({}, "<body><p hidden>This job is no longer available.</p></body>"))).toMatchObject({ status: "verified" });
+    expect(await check(page({ validThrough: "2020-01-01" }))).toMatchObject({ status: "stale", reason: "closed" });
+    expect(await check(404)).toMatchObject({ status: "stale", reason: "removed", unreadable: false });
+  });
+
+  it("tells an employer's own address from job platforms and unrelated sites", () => {
+    const own = (url: string, company: string) => employerSite(new URL(url), company);
+    for (const [url, company] of [
+      ["https://jobs.nvidia.com/careers/job?pid=1", "NVIDIA"], ["https://join.disneycareers.com/job/1", "The Walt Disney Company"],
+      ["https://nvidia.wd5.myworkdayjobs.com/en-US/External/job/1", "NVIDIA Corporation"], ["https://jobs.ashbyhq.com/linear/1", "Linear"],
+      ["https://careers.acme.co.uk/jobs/1", "Acme Ltd"],
+    ]) expect(own(url, company), url).toBe(true);
+    for (const [url, company] of [
+      ["https://www.linkedin.com/jobs/view/1", "LinkedIn"], ["https://www.jobleads.com/us/job/1", "Jobleads"], ["https://stripe-payroll.com/jobs/1", "Stripe"],
+      ["https://evil.wd5.myworkdayjobs.com/External/job/1", "NVIDIA"], ["https://technology.com/jobs/1", "Acme Technology"], ["http://stripe.com/jobs/1", "Stripe"],
+    ]) expect(own(url, company), url).toBe(false);
+  });
+
+  it("verifies a posting from a job platform only when the same text is open at the employer", async () => {
+    const url = "https://www.linkedin.com/jobs/view/77/";
+    const browse = (job = {}) => vi.fn(async () => ({ page: url, job: { title: "AI Engineer", company: "Stripe", location: "Kirkland, WA", description: text, url, ...job } }));
+    const board = (content: string) => serve({ "https://boards-api.greenhouse.io/v1/boards/stripe/jobs": JSON.stringify({ jobs: [{ ...active, id: 8144196, company_name: "Stripe", title: "AI Engineer", requisition_id: "JR1",
+      content, location: { name: "Seattle" }, absolute_url: "https://job-boards.greenhouse.io/stripe/jobs/8144196" }] }) });
+    const open = browse();
+    expect(await verifyPosting(board(`<p>${text}</p>`), { url: "https://www.linkedin.com/jobs/search/?currentJobId=77&trk=x" }, [], undefined, open))
+      .toMatchObject({ status: "verified", reason: "found", unreadable: false, evidence: [{ job: { source: "greenhouse" }, matched: ["Company", "Job title", "Job description"] }] });
+    expect(open).toHaveBeenCalledWith(url, true);
+    expect(await verifyPosting(board("<p>Help shops choose the right card reader and train their teams on site.</p>"), { url }, [], undefined, browse()))
+      .toMatchObject({ status: "unverified", reason: "similar" });
+    expect(await verifyPosting(board("<p>x</p>"), { url }, [], undefined, browse({ company: "Unheard Of Labs" }))).toMatchObject({ status: "unverified", reason: "not-found" });
+    expect(await verifyPosting(board("<p>x</p>"), { url }, [], undefined, async () => ({ reason: "signin" as const })))
+      .toMatchObject({ status: "unverified", unreadable: true, needsUser: true, reason: "no-details" });
+  });
+
+  it("reads script-built employer pages in the browser and names the employer after the site", async () => {
+    const url = "https://jobs.nvidia.com/careers/job?pid=893398806259";
+    const browse = vi.fn(async () => ({ page: url, closed: false, job: { title: "Developer", description: `NVIDIA builds chips. At NVIDIA, ${text}`, url } }));
+    const fetch = serve({ "https://jobs.nvidia.com/careers/job": "<div id=app></div><script src=/a.js></script>" });
+    expect(await verifyPosting(fetch, { url }, [], undefined, browse)).toMatchObject({ status: "verified", reason: "own-site", details: { company: "NVIDIA" } });
   });
 });
 

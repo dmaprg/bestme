@@ -54,6 +54,19 @@ async function currentPosting(tab) {
   return frame?.result
 }
 
+// Restores only the parameter that identifies the job, never tracking data.
+function postingAddress(url, page) {
+  const source = new URL(page)
+  if (url !== source.origin + source.pathname) return url
+  const id = source.searchParams.get('currentJobId')
+  if (/(^|\.)linkedin\.com$/.test(source.hostname) && /^\d+$/.test(id)) return `https://www.linkedin.com/jobs/view/${id}/`
+  const key = source.searchParams.get('jk') ?? source.searchParams.get('vjk')
+  if (/(^|\.)indeed\.com$/.test(source.hostname) && /^[\w-]{1,64}$/.test(key ?? '')) return `${source.origin}/viewjob?jk=${key}`
+  const [name, value] = [...source.searchParams].find(([key, value]) =>
+    /^(?:jl|gh_jid|job_?id|jobseqno|req(?:uisition)?_?id)$/i.test(key) && /^[\w-]{1,64}$/.test(value)) || []
+  return name ? `${url}?${name}=${value}` : url
+}
+
 // Runs in the active tab only after an explicit extraction request.
 // loose: 1 also accepts unfamiliar pages that read like one job posting, 2 accepts any main text.
 function extractPosting(expectedUrl, loose = 0) {
@@ -144,6 +157,46 @@ function extractPosting(expectedUrl, loose = 0) {
     if (loose < 2 && (description.length < 400 || signs.filter(sign => sign.test(description)).length < 3)) return null
     return { title, description, url: location.origin + location.pathname, ...facts(document, title) }
   }
+  // Signed-in LinkedIn pages have no stable names in their code, so the posting is cut out between the page's own headings.
+  function linkedIn() {
+    if (!/(^|\.)linkedin\.com$/.test(location.hostname)) return
+    const id = /^\/jobs\/view\/(?:[^/]*-)?(\d+)/.exec(location.pathname)?.[1] ?? /^\d+$/.exec(new URLSearchParams(location.search).get('currentJobId') ?? '')?.[0]
+    const lines = document.body.innerText.split('\n').map(line => line.trim())
+    const start = lines.findIndex(line => /^about the job$/i.test(line))
+    if (!id || start < 0) return
+    const toggle = /^(?:(?:\u2026|\.\.\.)\s*(?:see |show )?more|(?:see|show) (?:more|less))$/i
+    const ends = /^(?:set alert for similar jobs|job search faster with premium|more jobs|similar jobs|people also viewed|people you can reach out to|meet the hiring team|looking for talent\?|interested in working with us in the future\?|see how you compare.*|use ai to assess how you fit|company photos|trending employee content|accessibility|linkedin corporation.*)$/i
+    const tidy = part => part.filter(line => !toggle.test(line)).map(line => line.replace(/\s*\u2026\s*(?:see |show )?more$/i, '')).join('\n')
+      .replace(/\n{3,}/g, '\n\n').trim()
+    const rest = lines.slice(start + 1)
+    // An employer may use the same heading in its text. LinkedIn's own company card also counts followers.
+    const card = rest.findIndex((line, index) => /^about the company$/i.test(line) &&
+      rest.slice(index + 1, index + 15).some(next => /^[\d.,]+[KM]? followers$/i.test(next)))
+    const stop = rest.findIndex((line, index) => index === card || ends.test(line))
+    let description = tidy(rest.slice(0, stop < 0 ? rest.length : stop))
+    if (card >= 0) {
+      const about = rest.slice(card + 1)
+      const from = about.findIndex(line => / on linkedin$/i.test(line))
+      const to = about.findIndex((line, index) => index > from && (ends.test(line) || toggle.test(line)))
+      const profile = from >= 0 && to > from ? tidy(about.slice(from + 1, to)) : ''
+      if (profile) description += `\n\nAbout the company\n${profile}`
+    }
+    const head = lines.slice(0, start).filter(Boolean)
+    const posted = /^(.+?) \u00b7 (?:reposted )?(?:\d+|an?) (?:second|minute|hour|day|week|month|year)s? ago\b/i
+    const at = head.findLastIndex(line => posted.test(line))
+    const named = /^(?:\(\d+\+?\) )?(.+) \| ([^|]+) \| LinkedIn$/.exec(document.title)
+    // The tab title can still name the job that was open before.
+    const current = named && head.includes(named[1].trim())
+    const title = (current ? named[1] : head[at - 1] ?? '').trim()
+    if (!title || title.length > 250 || description.length < 20 || description.length > 60000) return
+    const near = head.slice(Math.max(0, at - 6), at)
+    const company = current ? named[2].trim() : [...document.querySelectorAll('a[href*="/company/"]')].map(link => link.innerText.trim()).find(name => name && near.includes(name))
+    const extras = at < 0 ? [] : head.slice(at + 1)
+    const workMode = extras.find(line => /^(?:remote|hybrid|on-site)$/i.test(line))
+    const payText = extras.find(line => /^(?:[A-Z]{2,3})?\$\s?\d[\d,.]*K?\s?(?:\/|per|-|\u2013)/i.test(line))
+    return { title, description, url: `https://www.linkedin.com/jobs/view/${id}/`, ...(company && { company: company.slice(0, 150) }),
+      ...(at >= 0 && { location: posted.exec(head[at])[1].slice(0, 150) }), ...(workMode && { workMode }), ...(payText && { payText: payText.slice(0, 150) }) }
+  }
   function scan(doc) {
     // Cookie and privacy banners are dialogs too, but not posting containers.
     const dialogs = all(doc, 'dialog[open],[role=dialog],[aria-modal=true]')
@@ -199,8 +252,9 @@ function extractPosting(expectedUrl, loose = 0) {
     }
   }
   scan(document)
-  if (jobs.length === 1) return jobs[0]
-  if (jobs.length) return null
+  if (jobs.length > 1) return null
+  const own = linkedIn()
+  if (own || jobs.length) return { ...own, ...jobs[0] }
   const frames = all(document, 'iframe[src]').map(frame => URL.parse(frame.src)).filter(url =>
     url?.protocol === 'https:' && !url.username && !url.password && !url.port &&
     (/^(boards|job-boards(?:\.eu)?)\.greenhouse\.io$/.test(url.hostname) ||

@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, session, shell, Tray } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { jobSchema, manualJobSchema, parseClipboardJob, type Job } from '../core/jobs'
@@ -210,12 +210,23 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
   handle('reviseResume', input => workflow.reviseResume(revisionSchema.parse(input)))
   handle('suggestSkills', (title, language) => workflow.suggestSkills(
     z.string().trim().min(1).max(500).parse(title), resumeSchema.shape.language.parse(language)))
-  handle('verifyPosting', input => verifyPosting(fetchPublic, input, store.sources(defaultSources), prefs.key('search')))
+  handle('choosePromptFile', async () => {
+    const choice = await dialog.showOpenDialog(window!, {
+      properties: ['openFile'], filters: [{ name: 'Text', extensions: ['txt', 'md'] }, { name: '*', extensions: ['*'] }]
+    })
+    return choice.canceled ? null : choice.filePaths[0] ?? null
+  })
+  const browserLabels = z.object({
+    hint: z.string().max(400), import: z.string().max(100), back: z.string().max(100), clear: z.string().max(100), failed: z.string().max(400)
+  })
+  handle('verifyPosting', (input, labels, visible) => {
+    const text = browserLabels.parse(labels)
+    return verifyPosting(fetchPublic, input, store.sources(defaultSources), prefs.key('search'),
+      (url, user) => browsePosting(window!, url, text, user && visible === true ? 'visible' : 'hidden'))
+  })
   handle('importJob', url => importPublicJob(fetchPublic, z.string().trim().min(1).max(2048).parse(url),
     false, undefined, renderPosting))
-  handle('browseJob', (url, labels, mode) => browsePosting(window!, z.string().trim().min(1).max(2048).parse(url), z.object({
-    hint: z.string().max(400), import: z.string().max(100), back: z.string().max(100), clear: z.string().max(100), failed: z.string().max(400)
-  }).parse(labels), z.enum(['hidden', 'visible', 'choose', 'signin']).parse(mode)))
+  handle('browseJob', (url, labels, mode) => browsePosting(window!, z.string().trim().min(1).max(2048).parse(url), browserLabels.parse(labels), z.enum(['hidden', 'visible', 'choose', 'signin']).parse(mode)))
   let currentMatch: MatchSession | undefined
   function activeMatch(id: string, answers: string[]) {
     if (!currentMatch || currentMatch.id !== identifier.parse(id)) throw new Error('Reopen the match before continuing.')
@@ -241,10 +252,15 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
     currentMatch = match
     return store.matchHistory()
   })
-  handle('draftMatch', async (id, answers) => {
+  handle('draftMatch', async (id, answers, choices) => {
     const match = activeMatch(id, answers)
-    const output = await workflow.draft(match, match.answers)
+    const output = await workflow.draft(match, match.answers, {
+      // The portable program unpacks itself elsewhere, so use the folder the user started it from.
+      base: process.env.PORTABLE_EXECUTABLE_DIR ?? dirname(app.getPath('exe')),
+      choices: z.record(z.string().max(10), z.enum(['mine', 'builtin'])).optional().parse(choices)
+    })
     if (currentMatch?.id !== match.id) throw new Error('The active match changed.')
+    if ('conflicts' in output) return output
     currentMatch = { ...match, ...output }
     return output
   })

@@ -53,6 +53,7 @@ export class Preferences {
       paperSize: this.store.preference('paperSize', 'Letter'),
       pageLayout: this.store.preference('pageLayout', 'Normal'),
       optimization: this.store.preference('optimization', undefined),
+      extraPrompt: this.store.preference('extraPrompt', ''),
       apiKeyConfigured: Boolean(encryptedKeys[selected[activeProvider]]),
       configuredAiProfileIds: Object.keys(encryptedKeys),
       searchKeyConfigured: Boolean(this.store.preference('encrypted:search', ''))
@@ -114,6 +115,7 @@ export class Preferences {
     if (input.paperSize) this.store.setPreference('paperSize', input.paperSize)
     if (input.pageLayout) this.store.setPreference('pageLayout', input.pageLayout)
     if (input.optimization) this.store.setPreference('optimization', input.optimization)
+    if (input.extraPrompt !== undefined) this.store.setPreference('extraPrompt', input.extraPrompt)
     return this.get()
   }
 
