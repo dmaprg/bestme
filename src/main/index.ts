@@ -247,6 +247,7 @@ function register(store: Store, prefs: Preferences, workflow: Workflows) {
     if (match.answers.some((answer, i) => answer !== currentMatch?.answers[i])) {
       delete match.draft
       delete match.generated
+      delete match.notes
     }
     store.saveMatch(match)
     currentMatch = match

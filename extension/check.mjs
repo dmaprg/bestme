@@ -311,13 +311,15 @@ try {
 // Text of a signed-in LinkedIn page, with the surroundings that must not be imported.
   const signedIn = (about = 'About the job', extra = '') => ['Home', 'Jobs', 'Other Role', 'Other Co', 'Bothell, WA · 1 week ago', 'Orbit Electric', 'Principal Engineer', 'Kirkland, WA · 2 days ago · 17 people clicked apply',
     'Responses managed off LinkedIn', '$180K/yr - $220K/yr', 'Hybrid', 'Apply', 'Saved', 'Use AI to assess how you fit', 'Get AI-powered advice on this job and more exclusive features with Premium. Claim Premium free trial',
-    'Show match details', 'Tailor my resume', about, 'About the company', 'We build power systems.', 'Responsibilities', job, '… more', extra, 'Job search faster with Premium', 'Access company insights',
-    'Yu and millions of other members use Premium', '1-month free trial. Easy to cancel.', 'About the company', 'Orbit Electric', '16,992 followers', 'Follow', 'Appliances, Electrical, and Electronics Manufacturing',
+    'Show match details', 'Tailor my resume', about, 'About the company', 'We build power systems.', 'Responsibilities', job, '… more', extra,
+    ...['faster', 'smarter'].flatMap(word => [`Job search ${word} with Premium`, 'See jobs where you’d be a top applicant', 'Message hiring managers with InMail', 'Get personalized cover letter and resume tips', 'A line we have not seen before',
+      'Plus! Get insider access to live talks with industry leaders.', 'Yu and millions of other members use Premium', 'Claim Premium free trial', '1-month free trial. Easy to cancel. We’ll remind you 7 days before your trial ends.']),
+    'Work with premium brands.', 'About the company', 'Orbit Electric', '16,992 followers', 'Follow', 'Appliances, Electrical, and Electronics Manufacturing',
     '51-200 employees', '360 on LinkedIn', 'Orbit Electric makes motors. … more', 'Show more', 'More jobs', 'Principal Platform Engineer', 'Altana', 'Brooklyn, NY (Hybrid)', 'Promoted'].map(line => `<p>${line}</p>`).join('')
   html = `<title>(2) Principal Engineer | Orbit Electric | LinkedIn</title>${signedIn()}`
   await page.goto('https://www.linkedin.com/jobs/search/?currentJobId=4507331929&trk=drop')
   await page.addScriptTag({ path: file('selection.js') })
-  const clean = { title: 'Principal Engineer', description: `About the company\n\nWe build power systems.\n\nResponsibilities\n\n${job}\n\nAbout the company\nOrbit Electric makes motors.`,
+  const clean = { title: 'Principal Engineer', description: `About the company\n\nWe build power systems.\n\nResponsibilities\n\n${job}\n\nWork with premium brands.\n\nAbout the company\nOrbit Electric makes motors.`,
     url: 'https://www.linkedin.com/jobs/view/4507331929/', company: 'Orbit Electric', location: 'Kirkland, WA', workMode: 'Hybrid', payText: '$180K/yr - $220K/yr' }
   assert.deepEqual(await page.evaluate(() => extractPosting(location.href)), clean)
   await page.evaluate(() => { document.title = 'Earlier job | Old Co | LinkedIn' })

@@ -31,7 +31,7 @@ const server = createServer(async (req, res) => {
   }
   if (input.rules) {
     return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ conflicts: [
-      { rule: 8, instruction: 'List the oldest job first.', reason: 'The order differs.' }, { rule: 2, instruction: 'Round numbers up.', reason: 'This would change facts.' }] }) } }] }))
+      { rule: 11, instruction: 'List the oldest job first.', reason: 'The order differs.' }, { rule: 4, instruction: 'Round numbers up.', reason: 'This would change facts.' }] }) } }] }))
   }
   let response = { summary: 'Engineer with Kubernetes experience.' }
   if (input.fields && input.section) {
@@ -62,7 +62,8 @@ const server = createServer(async (req, res) => {
       assert.match(request.messages[0].content, /Follow "List the oldest job first\." instead/)
       assert.match(request.messages[0].content, /Ignore "Round numbers up\."/)
     }
-    response = { technologies: ['Kubernetes'], draft: { title: 'Engineer', summary: 'Engineer with Kubernetes experience.',
+    assert.equal(input.match.supported[0].requirement, 'Kubernetes required.')
+    response = { plan: ['Moved Kubernetes to the top.'], technologies: ['Kubernetes'], draft: { title: 'Engineer', summary: 'Engineer with Kubernetes experience.',
       skills: ['Kubernetes'], experience: [], education: [] } }
   } else if (typeof input.jobSources === 'string') {
     await new Promise(resolve => setTimeout(resolve, 400))
@@ -779,6 +780,7 @@ try {
       await page.getByRole('button', { name: 'Regenerate resume' }).waitFor()
       await page.waitForFunction(() => [...document.querySelectorAll('button')].some(node => node.textContent === 'Regenerate resume' && !node.disabled))
       assert.equal(extraPromptUsed, true)
+      await page.locator('.revision-notes li', { hasText: 'Moved Kubernetes to the top.' }).waitFor()
       await page.getByRole('button', { name: 'Open in Resumes' }).click()
       await page.getByRole('dialog').getByText('Save the current match first?').waitFor()
       await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
@@ -899,6 +901,11 @@ try {
         await panel.getByRole('button', { name: 'Check posting' }).click()
         await panel.getByText('Verified official posting').first().waitFor({ timeout: 40000 })
         assert.equal(await panel.getByText(/own site\. The name matches/).count(), 1)
+        assert.deepEqual(await Promise.all(['Company', 'Job title'].map(label => panel.getByLabel(label, { exact: true }).inputValue())), ['Orbit Electric', 'Motor engineer'])
+        const spots = await Promise.all([panel.locator('h2'), panel.getByRole('button', { name: 'Paste job' }), panel.getByLabel('Job posting URL'), panel.getByRole('button', { name: 'Check posting' }), panel.getByLabel('Job ID')].map(node => node.boundingBox()))
+        const [heading, pasteButton, address, checkButton, jobId] = spots
+        assert(Math.abs(heading.x + heading.width + 22 - pasteButton.x) < 2 && Math.abs(heading.y + heading.height / 2 - pasteButton.y - pasteButton.height / 2) < 3, JSON.stringify(spots))
+        assert(Math.abs(address.x + address.width + 8 - checkButton.x) < 2 && Math.abs(jobId.x + jobId.width - checkButton.x - checkButton.width - 8) < 2, JSON.stringify(spots))
         if (process.env.BESTME_SHOTS) await page.screenshot({ path: process.env.BESTME_SHOTS + '-monitor.png', fullPage: true })
       }
       const scope = page.getByLabel('Companies to search')

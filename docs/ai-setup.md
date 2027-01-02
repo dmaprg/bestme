@@ -106,10 +106,19 @@ only to **Generate resume**, where it is added to the built-in prompt, and its t
 to your selected model. BestMe first asks the model whether the file conflicts with the
 built-in rules. If so, choose your file or the built-in rule for each conflict. Rules that
 protect facts, the chosen language and contact details always stay. Decisions are kept
-until the file, model or language changes, or BestMe restarts.
+until the file, model, language or writing goals change, or BestMe restarts.
 
-**Generate resume** separately sends the filtered resume, job, priorities
-and answered questions to your chosen model. **Settings → Generated Resume language**
+Write the file as a method: how to read the job, compare it with the resume and rewrite
+it. You need not paste either text. BestMe supplies the job description and the saved
+resume, and maps the result to the resume fields. Analysis that the file asks for appears
+in short form under **Revision notes**. Requests about page layout are handled by templates.
+
+**Generate resume** separately sends the filtered resume, job, answered questions, the
+selected **AI optimization** goals and the match findings (role and candidate profile, ATS
+notes, ratings with reasons, priorities, supported and unsupported requirements) to your
+chosen model. Requirements decided from your profile are left out. Findings guide emphasis
+only and are not evidence. Technology names missing from the resume and your answers cause
+one automatic retry, then an error. Work and school locations are copied back on this device. **Settings → Generated Resume language**
 controls the structured draft independently of the interface (default English).
 Verify every claim. **Open in Resumes** adds saved contact fields locally, not
 street address or application answers. Save a new version of any pending edits,

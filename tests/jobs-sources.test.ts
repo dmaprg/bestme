@@ -83,7 +83,7 @@ describe("official posting check", () => {
     }, 0);
     expect(await verifyPosting(fetch, { ...fields, company: "Apple", url: "https://example.com/jobs/123" }, [], "key"))
       .toMatchObject({ status: "unverified", unreadable: true, evidence: [] });
-    expect(requests.filter(url => ["example.com", "jobs.apple.com"].includes(url.hostname)).map(url => url.pathname)).toEqual(["/robots.txt", "/robots.txt"]);
+    expect([...new Set(requests.filter(url => ["example.com", "jobs.apple.com"].includes(url.hostname)).map(url => url.pathname))]).toEqual(["/robots.txt"]);
   });
 
   const text = "You will design and run the payment services that our customers rely on every day. Requirements: five years with Go, PostgreSQL and Kubernetes.";
@@ -133,6 +133,28 @@ describe("official posting check", () => {
     expect(await verifyPosting(board("<p>x</p>"), { url }, [], undefined, browse({ company: "Unheard Of Labs" }))).toMatchObject({ status: "unverified", reason: "not-found" });
     expect(await verifyPosting(board("<p>x</p>"), { url }, [], undefined, async () => ({ reason: "signin" as const })))
       .toMatchObject({ status: "unverified", unreadable: true, needsUser: true, reason: "no-details" });
+  });
+
+  it("finds a posting on the employer's Eightfold careers site without a search key, and fills in its job number", async () => {
+    const api = "https://jobs.nvidia.com/api/pcsx/";
+    const requests: string[] = [];
+    const positions = [{ id: 893398503905, name: "AI Engineer" }, { id: 893398806259, name: "AI Engineer" }, { id: 893398806000, name: "Other role" }];
+    const fetch = createPublicFetcher(publicAnswers, async url => {
+      requests.push(url.hostname + url.pathname);
+      const id = url.searchParams.get("position_id");
+      const response = url.pathname === "/robots.txt" ? new Response("User-agent: *\nDisallow: /\nAllow: /careers\nAllow: /api/pcsx", { headers: { "content-type": "text/plain" } })
+        : url.href.startsWith(api + "search") ? Response.json({ data: { positions } })
+        : id ? Response.json({ data: { name: "AI Engineer", displayJobId: id === "893398806259" ? "JR2030272" : "JR1", jobDescription: `<p>${text}</p>`, standardizedLocations: [id === "893398806259" ? "Santa Clara, CA, US" : "Pune, MH, IN"] } })
+        : url.pathname === "/careers/job/893398806259" ? new Response(page({ hiringOrganization: { name: "NVIDIA Corporation" }, identifier: undefined }), { headers: { "content-type": "text/html" } })
+        : new Response("", { status: 404 });
+      return { response, dispose: async () => {} };
+    }, 0);
+    const linkedin = "https://www.linkedin.com/jobs/view/senior-ai-engineer-at-nvidia-77/";
+    const browse = async () => ({ page: linkedin, job: { title: "AI Engineer", company: "NVIDIA", location: "Santa Clara, CA", description: text, url: linkedin } });
+    expect(await verifyPosting(fetch, { url: linkedin }, [], undefined, browse)).toMatchObject({ status: "verified", reason: "found",
+      evidence: [{ job: { url: "https://jobs.nvidia.com/careers/job/893398806259", requisitionId: "JR2030272" }, matched: ["Company", "Job title", "Location", "Job description"] }, {}] });
+    expect(requests.some(request => request.includes("myworkdayjobs"))).toBe(false);
+    expect(await verifyPosting(fetch, { url: "https://jobs.nvidia.com/careers/job/893398806259" }, [])).toMatchObject({ status: "verified", reason: "own-site", details: { requisitionId: "JR2030272" }, evidence: [{ job: { requisitionId: "JR2030272" } }] });
   });
 
   it("reads script-built employer pages in the browser and names the employer after the site", async () => {

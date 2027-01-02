@@ -11,13 +11,13 @@ export const monitorTranslations = {
     '«تم التحقق» تعني أن موقع صاحب العمل أو لوحة التوظيف الخاصة به يعرض الوظيفة ولا يشير إلى إغلاقها. ولا يثبت ذلك أنه يوظف فعليًا.',
     'Vérifiée signifie que le site ou le portail de recrutement de l’employeur affiche l’offre sans la déclarer close. Cela ne prouve pas qu’il recrute activement.',
     'Bestätigt heißt: Die eigene Website oder das Stellenportal des Arbeitgebers zeigt die Stelle und kennzeichnet sie nicht als geschlossen. Es beweist nicht, dass aktiv eingestellt wird.'),
-  'Reads the URL, then looks for the same job on the employer’s hiring boards. With a Brave key, job details are also used to search the web.': row(
-    '先读取链接，再到公司的招聘平台查找相同职位。如果已配置 Brave 密钥，也会用职位信息进行网络搜索。',
-    'Lee la URL y busca la misma oferta en los portales de empleo de la empresa. Con una clave de Brave, también busca en la web con los datos de la oferta.',
-    'URL を読み取り、企業の採用ページで同じ求人を探します。Brave キーがある場合は求人情報をウェブ検索にも使用します。',
-    'يقرأ الرابط ثم يبحث عن الوظيفة نفسها في لوحات توظيف صاحب العمل. عند توفر مفتاح Brave تُستخدم تفاصيل الوظيفة أيضًا للبحث على الويب.',
-    'Lit l’URL, puis cherche la même offre sur les portails de recrutement de l’employeur. Avec une clé Brave, les données du poste servent aussi à la recherche web.',
-    'Liest die URL und sucht dieselbe Stelle in den Stellenportalen des Arbeitgebers. Mit Brave-Schlüssel werden die Stellendaten auch für die Websuche verwendet.'),
+  'Check the employer’s hiring boards to confirm the job really exists. Brave key required (Settings / Search and background); job details can also be used to search the employer’s website.': row(
+    '在公司的招聘平台上查找，确认职位真实存在。需要 Brave 密钥（设置 / 搜索与后台）；也可用职位信息搜索公司网站。',
+    'Consulta los portales de empleo de la empresa para confirmar que la oferta existe. Requiere una clave de Brave (Ajustes / Búsqueda y segundo plano); los datos de la oferta también sirven para buscar en el sitio de la empresa.',
+    '企業の採用ページで求人が実在するか確認します。Brave キーが必要です（設定 / 検索とバックグラウンド）。求人情報は企業サイトの検索にも使用できます。',
+    'يفحص لوحات توظيف صاحب العمل للتأكد من وجود الوظيفة فعلًا. يلزم مفتاح Brave (الإعدادات / البحث والخلفية)، ويمكن استخدام تفاصيل الوظيفة أيضًا للبحث في موقع صاحب العمل.',
+    'Consulte les portails de recrutement de l’employeur pour confirmer que l’offre existe. Clé Brave requise (Réglages / Recherche et arrière-plan) ; les données du poste peuvent aussi servir à chercher sur le site de l’employeur.',
+    'Prüft in den Stellenportalen des Arbeitgebers, ob die Stelle wirklich existiert. Brave-Schlüssel erforderlich (Einstellungen / Suche und Hintergrund); Stellendaten können auch für die Suche auf der Website des Arbeitgebers verwendet werden.'),
   'The job is open on the employer’s own site. The name matches the address shown below; make sure it is the employer you know.': row(
     '该职位在公司自己的网站上开放。公司名称与下方网址相符，请确认这就是您要找的公司。', 'La oferta está abierta en el sitio de la empresa. El nombre coincide con la dirección de abajo; comprueba que es la empresa que conoces.',
     '企業の公式サイトで募集中です。社名は下記のアドレスと一致しています。目的の企業かどうかご確認ください。', 'الوظيفة متاحة على موقع صاحب العمل. يطابق الاسم العنوان أدناه؛ تأكد من أنها الشركة التي تعرفها.',

@@ -5,13 +5,14 @@ import { closedPosting, isExpired, verificationSchema, type VerificationInput, t
 import type { BrowseResult } from '../../shared/api.js'
 import { boardPosting, fetchBoard } from './boards.js'
 import { boundedMap, braveLinks } from './brave.js'
+import { eightfoldJobId, searchEightfold } from './eightfold.js'
 import { acceptablePublicPage, importPublicJob, isJobPlatform } from './discovery.js'
 import { employer, employerFromSite, employerSite, fold, sharedText } from './employer.js'
 import { PublicFetchError, publicUrl, type PublicFetch } from './http.js'
 
 /** Opens a page in BestMe's own browser. user: the address the person entered, so they may be asked to sign in there. */
 export type Browse = (url: string, user: boolean) => Promise<BrowseResult>
-type Reading = { job?: Job; closed?: boolean; removed?: boolean; needsUser?: boolean; refused?: boolean }
+type Reading = { job?: Job; text?: string; closed?: boolean; removed?: boolean; needsUser?: boolean; refused?: boolean }
 type Evidence = VerificationResult['evidence'][number]
 const rank = { verified: 3, possible: 2, stale: 1 }
 
@@ -31,7 +32,8 @@ async function readPosting(fetch: PublicFetch, link: string, user: boolean, brow
   let refused = false
   try {
     const job = await importPublicJob(watched, link)
-    return { job, closed: !!html && closedPosting.test(pageText(html)) }
+    const text = html && pageText(html)
+    return { job, text, closed: closedPosting.test(text) }
   } catch (error) {
     if (error instanceof PublicFetchError) {
       if (error.status === 404 || error.status === 410) return { removed: true }
@@ -47,6 +49,16 @@ async function readPosting(fetch: PublicFetch, link: string, user: boolean, brow
   return { closed, job: { ...job, id: `page:${page}`, source: 'web', url: page, company: job.company ?? '', location: job.location ?? '' } }
 }
 
+/** Compares places by city, because sites write regions and countries differently. */
+function samePlace(first = '', second = '') {
+  if (fold(first) && fold(first) === fold(second)) return true
+  const parts = (text: string) => text.split(/[;,|/()]/).map(fold).filter(part => part.length > 3 && !/^(?:united states(?: of america)?|canada|remote|hybrid|on site)$/.test(part))
+  const others = parts(second)
+  return parts(first).some(part => others.includes(part))
+}
+
+const statedId = /\b(?:requisition|req\.?|job|position|posting)\s*(?:requisition\s*)?(?:id|number|no\.?|#)\s*[:#]?\s*([A-Z]{0,5}[-_]?\d[\w-]{3,19})\b/i
+
 function sameEmployer(first: string, second: string) {
   const [a, b] = [employer(first), employer(second)]
   return !!a && !!b && (a === b || a.startsWith(`${b} `) || b.startsWith(`${a} `))
@@ -56,7 +68,7 @@ function compare(job: Job, details: VerificationInput, checkedAt: string, closed
   if (!details.company || !sameEmployer(job.company, details.company)) return
   const matched: Evidence['matched'] = ['Company']
   const title = !!fold(details.title) && fold(job.title) === fold(details.title)
-  const location = !!fold(details.location) && fold(job.location) === fold(details.location)
+  const location = samePlace(details.location, job.location)
   const id = !!details.requisitionId && details.requisitionId.toLowerCase() === job.requisitionId?.toLowerCase()
   const shared = details.description ? sharedText(details.description, job.description) : undefined
   const content = shared !== undefined && shared >= .6
@@ -120,6 +132,8 @@ export async function verifyPosting(fetch: PublicFetch, input: VerificationInput
   }
   if (first.removed && !isJobPlatform(new URL(link!))) return finish('stale', 'removed')
   if (source && (source.official || own(source.url))) {
+    source.requisitionId ||= await eightfoldJobId(fetch, new URL(source.url)) ?? statedId.exec(first.text ?? '')?.[1]
+    result.details.requisitionId = source.requisitionId || fields.requisitionId
     const ended = first.closed || isExpired(source, result.checkedAt)
     result.evidence.push({ job: { ...source, official: true }, status: ended ? 'stale' : 'verified',
       matched: ['Company', 'Job title', ...(source.location ? ['Location' as const] : []), 'Job description'] })
@@ -143,10 +157,20 @@ export async function verifyPosting(fetch: PublicFetch, input: VerificationInput
     result.boardsRead++
     for (const job of postings) consider(job)
   })
+  if (!verified() && details.title) {
+    const postings = await searchEightfold(fetch, details.company, details.title)
+    if (postings) result.boardsRead++
+    for (const job of postings ?? []) consider(job)
+  }
   if (key && !verified()) {
     result.web = 'incomplete'
     const query = [details.company, details.requisitionId, details.title, details.location?.slice(0, 60), 'careers jobs apply'].filter(Boolean).join(' ')
-    const links = await braveLinks(fetch, key, query, undefined, 20).then(urls => { result.web = 'checked'; return urls }, () => [])
+    const name = employer(details.company).replace(/[^a-z0-9]/g, '')
+    // The second search looks only at the employer's likely domain.
+    const searches = await Promise.allSettled([query, ...(name.length > 2 ? [`${details.title ?? details.requisitionId} site:${name}.com`] : [])]
+      .map(text => braveLinks(fetch, key, text, undefined, 20)))
+    if (searches[0].status === 'fulfilled') result.web = 'checked'
+    const links = [...new Map(searches.toReversed().flatMap(item => item.status === 'fulfilled' ? item.value : []).map(url => [url.href, url])).values()]
     const candidates = links.filter(url => acceptablePublicPage(url) && url.pathname !== '/' && (boardPosting(url) || own(url.href))).slice(0, 8)
     const unread: URL[] = []
     await boundedMap(candidates, 3, async url => {

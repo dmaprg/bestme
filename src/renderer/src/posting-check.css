@@ -1,0 +1,6 @@
+/* Gaps follow the width of four and two spaces. */
+.posting-check-heading { display: flex; align-items: center; gap: 22px; margin-bottom: 8px; }
+.panel .posting-check-heading h2 { margin: 0; }
+.posting-check-url { display: flex; align-items: end; gap: 8px; padding-inline-end: 8px; }
+.posting-check-url label { flex: 1; min-width: 0; }
+.posting-check-url button { white-space: nowrap; min-height: 36px; }

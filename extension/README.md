@@ -1,5 +1,9 @@
 # BestMe Job AutoFill · Chrome / Edge (Manifest V3)
 
+**1.4.5**：提取 LinkedIn 职位时，进一步去除夹在正文中的 Premium 推广内容。
+
+**1.4.5**: Removes Premium offers that LinkedIn places inside the job text.
+
 **1.4.4**：登录后的 LinkedIn 页面只提取职位正文、公司、地点、工资和公司简介。复制职位时保留识别职位所需的编号（如 LinkedIn、Indeed 职位号），其他网址参数仍会删除。调整弹窗文字、字号和说明。
 
 **1.4.4**: On signed-in LinkedIn pages, only the job text, employer, place, pay and company profile are extracted. Copied jobs keep the ID that identifies the posting, such as a LinkedIn or Indeed job number; other URL parameters are still removed. Revised popup text, sizes and description.

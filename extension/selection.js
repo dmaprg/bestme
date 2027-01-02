@@ -165,10 +165,17 @@ function extractPosting(expectedUrl, loose = 0) {
     const start = lines.findIndex(line => /^about the job$/i.test(line))
     if (!id || start < 0) return
     const toggle = /^(?:(?:\u2026|\.\.\.)\s*(?:see |show )?more|(?:see|show) (?:more|less))$/i
-    const ends = /^(?:set alert for similar jobs|job search faster with premium|more jobs|similar jobs|people also viewed|people you can reach out to|meet the hiring team|looking for talent\?|interested in working with us in the future\?|see how you compare.*|use ai to assess how you fit|company photos|trending employee content|accessibility|linkedin corporation.*)$/i
+    const ends = /^(?:set alert for similar jobs|more jobs|similar jobs|people also viewed|people you can reach out to|meet the hiring team|looking for talent\?|interested in working with us in the future\?|see how you compare.*|use ai to assess how you fit|company photos|trending employee content|accessibility|linkedin corporation.*)$/i
     const tidy = part => part.filter(line => !toggle.test(line)).map(line => line.replace(/\s*\u2026\s*(?:see |show )?more$/i, '')).join('\n')
       .replace(/\n{3,}/g, '\n\n').trim()
     const rest = lines.slice(start + 1)
+    // Premium offers can sit inside the posting. Each runs from its heading to the trial terms.
+    const offer = /^(?:job search \S+ with premium|.*members use premium|claim premium.*|\S+ free trial\. easy to cancel.*|see jobs where you.d be a top applicant|message hiring managers with inmail|get personalized cover letter.*|plus! get insider access.*)$/i
+    for (let from = rest.findIndex(line => /^job search \S+ with premium$/i.test(line)); from >= 0; from = rest.findIndex(line => /^job search \S+ with premium$/i.test(line))) {
+      const length = rest.slice(from, from + 40).findLastIndex(line => offer.test(line)) + 1
+      rest.splice(from, length)
+    }
+    for (let index = rest.length - 1; index >= 0; index--) if (/^(?:.*members use premium|claim premium.*|\S+ free trial\. easy to cancel.*)$/i.test(rest[index])) rest.splice(index, 1)
     // An employer may use the same heading in its text. LinkedIn's own company card also counts followers.
     const card = rest.findIndex((line, index) => /^about the company$/i.test(line) &&
       rest.slice(index + 1, index + 15).some(next => /^[\d.,]+[KM]? followers$/i.test(next)))

@@ -643,7 +643,7 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
         <textarea dir="auto" value={session.answers[index]} disabled={busy} rows={2} maxLength={2000} onChange={event => {
           const answers = [...session.answers]
           answers[index] = event.target.value
-          setSession({ ...session, answers, draft: undefined, generated: undefined })
+          setSession({ ...session, answers, draft: undefined, generated: undefined, notes: undefined })
           setDirty(true)
         }} />
       </label>)}
@@ -658,6 +658,11 @@ export function MatchingScreen({ api, onTransfer, onImprove, active = true, init
       {session.draft && <label>{t('Resume draft')}
         <textarea readOnly lang={session.generated?.language ?? 'en'} dir="auto" rows={18} value={session.draft} />
       </label>}
+      {session.draft && !!session.notes?.length && <div className="revision-notes">
+        <h3>{t('Revision notes')}</h3>
+        <small>{t('What changed and why, and what to confirm. These notes are not part of the resume.')}</small>
+        <ul dir="auto">{session.notes.map((note, index) => <li key={index}>{note}</li>)}</ul>
+      </div>}
     </section>}
     {actionError && !pending && <p role="alert" className="error">{actionError}</p>}
     {result && 'reviewError' in result && result.reviewError && <p className="error" role="alert">

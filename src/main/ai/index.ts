@@ -8,6 +8,8 @@ export { openCopilotLogin } from './copilot'
 export { providerUrl } from './endpoint'
 
 const timeout = 120_000
+// A tailored resume is long, and reasoning models need time before they answer.
+const manualTimeout = 300_000
 export type AiPurpose = 'manual' | 'background'
 export type AiSession = {
   label: string
@@ -89,7 +91,7 @@ export class AiService {
     if (client) await client.then(async (value) => { await value.forceStop() }).catch(() => undefined)
   }
 
-  private async request(config: AiConfig, apiKey: string | undefined, route: string, body?: unknown) {
+  private async request(config: AiConfig, apiKey: string | undefined, route: string, body?: unknown, limit = timeout) {
     const url = providerUrl(config)
     url.pathname = `${url.pathname.replace(/\/+$/, '')}/${route}`
     const headers: Record<string, string> = { accept: 'application/json' }
@@ -102,7 +104,7 @@ export class AiService {
     }
     if (body !== undefined) headers['content-type'] = 'application/json'
     const response = await fetch(url, {
-      headers, redirect: 'error', signal: AbortSignal.timeout(body === undefined ? 12_000 : timeout),
+      headers, redirect: 'error', signal: AbortSignal.timeout(body === undefined ? 12_000 : limit),
       ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) })
     })
     if (!response.ok) {
@@ -175,6 +177,7 @@ export class AiService {
       throw new Error(`Allow ${purpose} use of the cloud AI in Settings, or choose local AI.`)
     }
     if (!config.model) throw new Error('Choose an AI model in Settings first.')
+    const limit = purpose === 'manual' ? manualTimeout : timeout
     const endpointIdentity = config.provider === 'copilot' ? '' : `@${createHash('sha256')
       .update(providerUrl(config).href).digest('hex').slice(0, 12)}`
     return {
@@ -193,7 +196,7 @@ export class AiService {
             systemMessage: { mode: 'append', content: system }
           })
           try {
-            const result = await session.sendAndWait({ prompt: user }, timeout)
+            const result = await session.sendAndWait({ prompt: user }, limit)
             return parseModelJson(result?.data?.content ?? '')
           } catch (error) {
             await session.abort().catch(() => undefined)
@@ -206,7 +209,7 @@ export class AiService {
         const body = anthropic
           ? { model: config.model, max_tokens: 8192, system, messages: [{ role: 'user', content: user }] }
           : { model: config.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }
-        const data = await this.request(config, key, anthropic ? 'messages' : 'chat/completions', body)
+        const data = await this.request(config, key, anthropic ? 'messages' : 'chat/completions', body, limit)
         return parseModelJson(extractText(data, anthropic))
       }
     }

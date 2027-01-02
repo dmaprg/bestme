@@ -3,6 +3,7 @@ import type { Job } from '../../core/jobs'
 import { advertisedPay } from '../../core/market-data'
 import type { VerificationInput, VerificationResult } from '../../core/verification'
 import type { BestMeApi } from '../../shared/api'
+import './posting-check.css'
 import { browserLabels } from './features/matching/browserLabels'
 import { useLanguage } from './i18n'
 
@@ -19,6 +20,13 @@ const reasons: Record<VerificationResult['reason'], string> = {
   similar: 'A similar job was found at the employer, but not enough details match.',
   'not-found': 'This job was not found on the employer’s site or hiring boards.',
   'no-details': 'Enter the company and job title, or a URL that BestMe can read.'
+}
+/** Keeps whole entries of a long list of places and drops repeated parts, such as "CA,US, US". */
+function shortPlace(text = '') {
+  const places = [...new Set(text.split(';').map(place => [...new Set(place.split(',').map(part => part.trim()).filter(Boolean))].join(', ')))]
+  let result = ''
+  for (const place of places) if (place && result.length + place.length + 2 <= 150) result += (result && '; ') + place
+  return result || places[0]?.slice(0, 150)
 }
 const coverage = { off: 'Web search off', checked: 'Web search complete', incomplete: 'Web search incomplete' }
 
@@ -51,16 +59,20 @@ export function PostingCheck({ api }: { api: BestMeApi }) {
     event?.preventDefault()
     const visible = !event
     setBusy(true); setError(''); setResult(undefined)
-    try { setResult(await api.verifyPosting({ ...input, description: description || undefined }, browserLabels(t, visible ? 'visible' : 'hidden'), visible)) }
+    try {
+      const checked = await api.verifyPosting({ ...input, description: description || undefined }, browserLabels(t, visible ? 'visible' : 'hidden'), visible)
+      setResult(checked)
+      const official = checked.evidence.find(item => item.status === 'verified')?.job
+      if (checked.status === 'verified' && official) setInput({ url: input.url,
+        company: (official.company || checked.details.company)?.slice(0, 150), title: (official.title || checked.details.title)?.slice(0, 250),
+        location: shortPlace(official.location) || checked.details.location, requisitionId: (official.requisitionId || checked.details.requisitionId)?.slice(0, 100) })
+    }
     catch (error) { setError(String(error)) }
     finally { setBusy(false) }
   }
   return <section className="panel stack">
-    <div><h2>{t('Official posting check')}</h2>
-      <p className="muted">{t('Verified means the employer’s own site or hiring board shows this job and does not mark it as closed. It does not prove that the employer is actively hiring.')}</p></div>
-    <form className="form-section" onSubmit={check}>
-      {field('url', 'Job posting URL', 2048)}
-      <div><button type="button" disabled={busy} onClick={async () => {
+    <div><div className="posting-check-heading"><h2>{t('Official posting check')}</h2>
+      <button type="button" disabled={busy} onClick={async () => {
         setBusy(true); setError('')
         try {
           const job = await api.readJobClipboard()
@@ -69,14 +81,19 @@ export function PostingCheck({ api }: { api: BestMeApi }) {
         } catch { setError(t('Invalid job data on the clipboard.')) }
         finally { setBusy(false) }
       }}>{t('Paste job')}</button></div>
+      <p className="muted">{t('Verified means the employer’s own site or hiring board shows this job and does not mark it as closed. It does not prove that the employer is actively hiring.')}</p></div>
+    <form className="form-section" onSubmit={check}>
+      <div className="posting-check-url">
+        {field('url', 'Job posting URL', 2048)}
+        <button className="primary" type="submit" disabled={busy || !ready}>{busy ? t('Checking…') : t('Check posting')}</button>
+      </div>
+      <small className="muted">{t('Check the employer’s hiring boards to confirm the job really exists. Brave key required (Settings / Search and background); job details can also be used to search the employer’s website.')}</small>
       {description && <details><summary>{t('Job description')}</summary>
         <textarea readOnly rows={6} value={description} /></details>}
       <div className="fields">
         {field('company', 'Company', 150)}{field('title', 'Job title', 250)}
         {field('location', 'Location', 150)}{field('requisitionId', 'Job ID', 100)}
       </div>
-      <small className="muted">{t('Reads the URL, then looks for the same job on the employer’s hiring boards. With a Brave key, job details are also used to search the web.')}</small>
-      <div><button className="primary" type="submit" disabled={busy || !ready}>{busy ? t('Checking…') : t('Check posting')}</button></div>
     </form>
     {error && <div role="alert" className="error">{error}</div>}
     {result && <div role="status" className="stack">

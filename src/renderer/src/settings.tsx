@@ -343,7 +343,7 @@ export function SettingsScreen({ api, onDirtyChange, onLeave, cancelLeave }: {
               if (path) setSettings(previous => previous && ({ ...previous, extraPrompt: path }))
             }, error => setError(String(error)))}>{t('Choose file…')}</button>
           </div>
-          <small>{t('Used together with the built-in prompt when you click Generate resume. Plain text, sent to your selected AI. If it conflicts with a built-in rule, BestMe asks you first. Leave blank to turn it off.')}</small>
+          <small>{t('Used together with the built-in prompt when generating a new resume. Plain text only.')}</small>
         </div>
       </div>
     </section>

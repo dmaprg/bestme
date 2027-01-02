@@ -13,7 +13,8 @@ import { isExpired } from '../core/verification'
 import { AiService, type AiPurpose, type AiSession } from './ai'
 import { AiUnavailableError } from './ai/endpoint'
 import { extraInstructions, findConflicts, readExtraPrompt } from './ai/extra-prompt'
-import { draftResume, draftRules, reviewResume, type ResumeReview } from './ai/review'
+import { draftResume, draftRules } from './ai/draft'
+import { reviewResume, type ResumeReview } from './ai/review'
 import type { PromptChoice, PromptConflict } from '../core/promptConflicts'
 import type { MatchSession } from '../shared/api'
 import { jobHash, nowISO, Store } from './database'
@@ -195,23 +196,26 @@ Omit unchanged fields; return {"changes":[]} if no edits are warranted.`,
     if (!match.result.review) throw new Error('Run a detailed analysis first.')
     const resume = this.store.getResume(match.resumeVersionId).resume
     const session = this.session('manual')
-    const { extraPrompt, resumeLanguage } = this.preferences.get()
+    const { extraPrompt, resumeLanguage, optimization } = this.preferences.get()
+    const goals = (optimization ?? optimizationFocus.options).map(goal => writingGoals[goal])
+    const rules = draftRules(resumeLanguage, goals)
+    const notesLanguage = match.language ?? 'en'
     let extra: string | undefined
     if (extraPrompt) {
       const file = await readExtraPrompt(extraPrompt, options.base)
-      const key = JSON.stringify([file.digest, session.label, resumeLanguage])
-      // Decisions hold until the file, model or language changes, or BestMe restarts.
+      const key = JSON.stringify([file.digest, session.label, rules])
+      // Decisions hold until the file, model, language or writing goals change, or BestMe restarts.
       if (this.promptCheck?.key === key) this.promptCheck.choices = options.choices ?? this.promptCheck.choices
       else {
-        this.promptCheck = { key, conflicts: await findConflicts(file.text, draftRules(resumeLanguage),
-          manualGeneration(session, 'Prompt file check'), match.language ?? 'en') }
+        this.promptCheck = { key, conflicts: await findConflicts(file.text, rules, manualGeneration(session, 'Prompt file check'), notesLanguage) }
       }
       const { conflicts, choices } = this.promptCheck
       if (conflicts.length && (!choices || conflicts.some(item => !item.fixed && !choices[item.id]))) return { conflicts }
       extra = extraInstructions({ text: file.text,
         conflicts: conflicts.map(item => ({ ...item, choice: item.fixed ? 'builtin' : choices![item.id] })) })
     }
-    return draftResume(resume, match.job, match.result.review, answers, manualGeneration(session, 'Resume draft'), resumeLanguage, extra)
+    return draftResume({ resume, job: match.job, review: match.result.review, answers, goals, extra, notesLanguage,
+      items: 'items' in match.result ? match.result.items : [], language: resumeLanguage }, manualGeneration(session, 'Resume draft'))
   }
 
   async review(resumeVersionId: string, job: Job, promptPath: string, language = 'en') {

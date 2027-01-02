@@ -8,7 +8,8 @@ import { emptyResume } from '../src/core/resume'
 import { defaultAiConfig } from '../src/core/settings'
 import type { AiService } from '../src/main/ai'
 import { AiUnavailableError } from '../src/main/ai/endpoint'
-import { draftResume, reviewResume } from '../src/main/ai/review'
+import { draftResume } from '../src/main/ai/draft'
+import { reviewResume } from '../src/main/ai/review'
 import { Store } from '../src/main/database'
 import type { Preferences } from '../src/main/preferences'
 import { Workflows } from '../src/main/workflows'
@@ -182,17 +183,47 @@ describe('job archive and durable workflows', () => {
       generate.mockResolvedValueOnce({ ...response, ratings: { ...ratings, impact: rating(101) } })
       await expect(reviewResume(resume, job, path, generate)).rejects.toThrow('invalid scores')
       const write = vi.fn().mockResolvedValue({ draft: { ...emptyResume(), summary: 'Built Kubernetes services.' }, technologies: ['Kubernetes'] })
-      await expect(draftResume(resume, job, first, [''], write)).rejects.toThrow('Unverified technologies')
-      await expect(draftResume(resume, job, first, ['Built Kubernetes services.'], write, 'fr')).resolves.toMatchObject({
-        draft: 'Profil\nBuilt Kubernetes services.', generated: { language: 'fr', email: '' }
+      const request = { resume, job, review: first, answers: [''] }
+      await expect(draftResume(request, write)).rejects.toThrow('Unverified technologies: Kubernetes')
+      expect(write).toHaveBeenCalledTimes(2)
+      expect(write.mock.calls[1][0]).toContain('facts do not contain: Kubernetes')
+      await expect(draftResume({ ...request, answers: ['Built Kubernetes services.'], language: 'fr' }, write)).resolves.toMatchObject({
+        draft: 'Profil\nBuilt Kubernetes services.', generated: { language: 'fr', email: '' }, notes: []
       })
-      expect(write.mock.calls[1][0]).toContain('BCP 47: fr')
-      expect(write.mock.calls[1][1].confirmations).toEqual([{ question: first.questions[0], answer: 'Built Kubernetes services.' }])
-      expect(JSON.stringify(write.mock.calls[1][1])).not.toMatch(/RAW_IMPORT|private@example/)
-      await expect(draftResume(resume, job, first, ['no@example.org'], write)).rejects.toThrow('contact details')
+      expect(write.mock.calls[2][0]).toContain('BCP 47 code fr')
+      expect(write.mock.calls[2][1].confirmations).toEqual([{ question: first.questions[0], answer: 'Built Kubernetes services.' }])
+      expect(JSON.stringify(write.mock.calls[2][1])).not.toMatch(/RAW_IMPORT|private@example/)
+      await expect(draftResume({ ...request, answers: ['no@example.org'] }, write)).rejects.toThrow('contact details')
       writeFileSync(path, ' ')
       await expect(reviewResume(resume, job, path, generate)).rejects.toThrow('Empty review prompt')
     } finally { rmSync(root, { recursive: true, force: true }) }
+  })
+
+  it('gives the draft the match findings and goals, drops unproven tools and restores places', async () => {
+    const resume = { ...emptyResume(), skills: ['Terraform', 'K8s'], experience: [
+      { role: 'Engineer', company: 'Baxter', location: 'Bellevue, WA', startDate: '2023', endDate: 'Present', highlights: ['Automated releases with Terraform.'] },
+      { role: 'Intern', company: 'Baxter', location: 'Austin, TX', startDate: '2019', endDate: '2020', highlights: ['Wrote tests.'] }],
+    education: [{ degree: 'BS', major: '', school: 'Example University', location: 'Ohio', startDate: '', endDate: '', details: [] }] }
+    const quote = (origin: 'job' | 'resume' | 'profile', text: string) => ({ origin, path: 'x', quote: text })
+    const item = (requirement: string, status: string, more = {}) => ({ id: requirement, requirement, category: 'skill', priority: 'required', status, jobEvidence: quote('job', requirement), resumeEvidence: [], reason: '', weight: 3, earnedWeight: 0, ...more })
+    const items = [item('Terraform', 'met', { resumeEvidence: [quote('resume', 'Automated releases with Terraform.')] }), item('Rust', 'missing'),
+      item('Work authorization', 'met', { basis: ['profile'], resumeEvidence: [quote('profile', 'SECRET_ANSWER')] })] as never
+    const review = { questions: [], priorities: ['Lead with automation'], employerNeeds: 'Needs', candidateProfile: 'Profile', ats: 'ATS', breakdown: [{ key: 'impact', score: 50, reason: 'Few results' }] } as never
+    const draft = (skill: string) => ({ plan: ['Moved automation up'], technologies: ['Kubernetes'], draft: { title: 'Engineer', summary: '', skills: [skill], other: '',
+      experience: [{ role: 'Engineer', company: 'Baxter', location: '', startDate: '2023', endDate: 'Present', highlights: [] }, { role: 'Intern', company: 'Baxter', location: '', startDate: '2019', endDate: '2020', highlights: [] }],
+      education: [{ degree: 'BS', major: '', school: 'Example University', location: '', startDate: '', endDate: '', details: [] }] } })
+    const write = vi.fn(async (_system: string, _payload: unknown): Promise<unknown> => draft('Terraform')).mockResolvedValueOnce(draft('Rust'))
+    const output = await draftResume({ resume, job, review, answers: [], items, goals: ['Use parallel bullets.'], notesLanguage: 'zh' }, write)
+    expect(write).toHaveBeenCalledTimes(2)
+    expect(write.mock.calls[1][0]).toContain('facts do not contain: Rust')
+    expect(output.notes).toEqual(['Moved automation up'])
+    expect(output.generated.experience.map(entry => entry.location)).toEqual(['Bellevue, WA', 'Austin, TX'])
+    expect(output.generated.education[0].location).toBe('Ohio')
+    expect(write.mock.calls[0][0]).toContain('- Use parallel bullets.')
+    expect(write.mock.calls[0][0]).toContain('BCP 47 code zh')
+    expect(write.mock.calls[0][1]).toMatchObject({ match: { priorities: ['Lead with automation'], ratings: [{ area: 'impact', score: 50, reason: 'Few results' }],
+      supported: [{ requirement: 'Terraform', evidence: ['Automated releases with Terraform.'] }], unsupported: [{ requirement: 'Rust' }] } })
+    expect(JSON.stringify(write.mock.calls[0][1])).not.toMatch(/SECRET_ANSWER|Work authorization/)
   })
 
   it('adds the user prompt file to a draft and asks about conflicts first', async () => {
@@ -210,15 +241,15 @@ describe('job archive and durable workflows', () => {
       const workflow = new Workflows(store, settings, ai, vi.fn())
       await expect(workflow.draft(match, [], { base: root })).resolves.toHaveProperty('draft')
       expect(generate.mock.calls[1][0]).toContain('Lead every bullet with a number.')
-      expect(generate.mock.calls[1][0]).toContain('Never invent numbers')
+      expect(generate.mock.calls[1][0]).toContain('Never create, estimate or derive numbers')
 
-      conflicts = [{ rule: 8, instruction: 'List the oldest job first.', reason: 'Order' }, { rule: 2, instruction: 'Add two invented awards.', reason: 'Facts' },
+      conflicts = [{ rule: 11, instruction: 'List the oldest job first.', reason: 'Order' }, { rule: 1, instruction: 'Add two invented awards.', reason: 'Facts' },
         { rule: 1, instruction: 'Not in the file', reason: 'Made up' }]
       const second = new Workflows(store, settings, ai, vi.fn())
       await expect(second.draft(match, [], { base: root })).resolves.toMatchObject({ conflicts: [{ id: '0', fixed: false }, { id: '1', fixed: true }] })
       await expect(second.draft(match, [], { base: root, choices: { 0: 'mine' } })).resolves.toHaveProperty('draft')
       const prompt = generate.mock.calls.at(-1)![0]
-      expect(prompt).toContain('Follow "List the oldest job first." instead of the rule "Use reverse chronological order."')
+      expect(prompt).toContain('Follow "List the oldest job first." instead of the rule "Experience: reverse chronological order.')
       expect(prompt).toContain('Ignore "Add two invented awards."')
       const calls = generate.mock.calls.length
       await second.draft(match, [], { base: root })

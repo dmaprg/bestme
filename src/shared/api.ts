@@ -20,6 +20,8 @@ export type MatchSession = {
   answers: string[]
   draft?: string
   generated?: Resume
+  /** What the draft changed and why. */
+  notes?: string[]
   language?: string
 }
 export type HistoryRow = { id: string; savedAt: string; title: string; company: string; location: string; pay: string; score: number | null }
@@ -58,7 +60,7 @@ export interface BestMeApi {
   match(input: MatchInput): Promise<MatchSession>
   choosePromptFile(): Promise<string | null>
   /** Returns conflicts instead of a draft until the user has settled them. */
-  draftMatch(id: string, answers: string[], choices?: Record<string, PromptChoice>): Promise<{ draft: string; generated: Resume } | { conflicts: PromptConflict[] }>
+  draftMatch(id: string, answers: string[], choices?: Record<string, PromptChoice>): Promise<{ draft: string; generated: Resume; notes: string[] } | { conflicts: PromptConflict[] }>
   saveMatch(id: string, answers: string[]): Promise<HistoryRow[]>
   matchHistory(): Promise<HistoryRow[]>
   deleteMatches(ids: string[]): Promise<HistoryRow[]>
